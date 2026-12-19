@@ -4,7 +4,7 @@
 the Geofabrik Finland extract, serving the Overpass interpreter on
 `127.0.0.1:5002`. It is the upstream for `junctions-cache` — the only consumer.
 
-Original design (not rewritten; this unit is what runs, and the latch shipped as `isLocalDown` in `junctions-cache/src/overpass-target.ts`): `docs/plans/2026-08-31-self-hosted-overpass-design.md`.
+The local-down latch that sends traffic to public Overpass while this instance is unreachable is `isLocalDown` in `junctions-cache/src/overpass-target.ts`.
 
 ## Install
 
@@ -44,8 +44,8 @@ ssh shelly 'curl -s "http://127.0.0.1:5002/api/interpreter?data=[out:json];node(
 
 ## Freshness
 
-`OVERPASS_DIFF_URL` points at Geofabrik's `finland-updates/`, refreshed daily
-and public (no OAuth). The container applies diffs every hour
+`OVERPASS_DIFF_URL` points at Geofabrik's `finland-updates/`, which as of
+2026-09-01 is refreshed daily and public (no OAuth). The container applies diffs every hour
 (`OVERPASS_UPDATE_SLEEP=3600`), so there is no re-import and no outage window.
 
 ## Settings that matter
@@ -55,7 +55,7 @@ and public (no OAuth). The container applies diffs every hour
 | `wiktorn/overpass-api:v0.7.62.11` | Pinned. The volume holds a multi-hour import; an unpinned pull that changes the DB format on restart is a re-import, not a restart. |
 | `OVERPASS_META=no` | The public Geofabrik extract carries no metadata and Wander reads no changeset/user. Halves disk and import time. |
 | `OVERPASS_USE_AREAS=false` | Wander never issues an `area` query. Area generation would burn background CPU forever for output nothing reads. |
-| `OVERPASS_STOP_AFTER_INIT=false` | The image stops after init by default; under systemd it must keep serving. |
+| `OVERPASS_STOP_AFTER_INIT=false` | The image stops after init by default (as of v0.7.62.11, 2026-09-01); under systemd it must keep serving. |
 | `-p 127.0.0.1:5002:80` | Loopback only. `junctions-cache` is native on this host; nothing needs the tailnet. Port 5002 because 5000 is `osrm-foot` and 5001 is `wander-junctions`. |
 | `ExecStartPre=-docker rm -f` | A crash or unclean shutdown leaves the named container behind and every later `docker run --name` fails with "name already in use". |
 

@@ -7,8 +7,8 @@
 ## Binary and data move together
 
 osrm-routed loads only a set built by its own major.minor
-(`FingerPrint::IsDataCompatible`; 26.10 on a 26.8 set exits 8 on
-`osrm_fingerprint.meta`). A distro-packaged binary breaks that: pacman
+(`FingerPrint::IsDataCompatible`; observed 2026-10-24: 26.10 on a 26.8 set
+exits 8 on `osrm_fingerprint.meta`). A distro-packaged binary breaks that: pacman
 (shelly's 04:00 `omarchy-auto-update`) or a reboot can start a newer binary on
 last Sunday's graph and crash-loop it. Sunday's refresh cannot repair that,
 because it extracts before restarting and a reboot never gets that far. So
@@ -46,8 +46,8 @@ itself. It installs the script and units, then runs `osrm-refresh --check`. If
 `current` was not built by the pinned image, it starts `osrm-refresh.service`
 and waits (~20 min). The old set keeps serving until the swap.
 
-**To upgrade osrm-backend**, bump `IMAGE` (26.x publishes only `-debian`
-variants on `ghcr.io/project-osrm/osrm-backend`) and rerun the installer.
+**To upgrade osrm-backend**, bump `IMAGE` (as of 2026-10-24, 26.x publishes
+only `-debian` variants on `ghcr.io/project-osrm/osrm-backend`) and rerun the installer.
 Nothing else has to happen in any order.
 
 `--update-data` forces a rebuild with the current pin.

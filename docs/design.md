@@ -37,7 +37,7 @@ Self-hosted. `index.html` links `fonts/fonts.css?v=__COMMIT__`. The files (`font
 Tinted backgrounds for status indicators use low-opacity versions of semantic colors:
 
 - Error bg: `rgba(239, 68, 68, 0.15)` with `rgba(239, 68, 68, 0.3)` border
-- Badge backgrounds: `rgba(59, 130, 246, 0.15)`, `rgba(34, 197, 94, 0.15)`
+- Badge backgrounds: the badge's own colour at `0.15` (see Badges)
 
 ### Route color
 
@@ -277,16 +277,20 @@ Monospace data block inside card:
 
 ### Badges
 
-Small inline pill indicators:
+Small inline pill indicators in a `.badges-row` (flex, `gap: 6px`, wraps). One variant per result metric (`style-result.css`):
 
 ```css
 .badge {
     font-size: 12px; font-weight: 500;
     padding: 4px 8px; border-radius: 4px;
 }
-.badge-blue  { background: rgba(59,130,246,0.15); color: var(--accent); }
-.badge-green { background: rgba(34,197,94,0.15);  color: var(--success); }
+.badge-dist { background: rgba(59,130,246,0.15); color: var(--accent); }   /* distance */
+.badge-time { background: rgba(34,197,94,0.15);  color: var(--success); }  /* walk time */
+.badge-bike { background: rgba(251,191,36,0.15); color: #fbbf24; }         /* bike time */
+.badge-car  { background: rgba(167,139,250,0.15); color: #a78bfa; }        /* car time */
 ```
+
+Amber `#fbbf24` and violet `#a78bfa` are the only hues outside the tokens; they exist only on these two badges.
 
 ### Dropdown Menu
 
@@ -350,23 +354,27 @@ Pulsing dot + message:
 
 ### Error State
 
+`.notification` is hidden until `.active` is added, then slides in:
+
 ```css
-.error {
+.notification {
+    display: none;
     padding: 8px 10px; border-radius: var(--radius); font-size: 13px;
     background: rgba(239,68,68,0.15);
     color: #fca5a5;
     border: 1px solid rgba(239,68,68,0.3);
 }
+.notification.active { display: block; animation: slideDownFade 0.18s ease-out both; }
 ```
 
 ### Scrollbar
 
-Thin, unobtrusive:
+Thin, unobtrusive, on the panel's scroll container:
 
 ```css
-.scrollable::-webkit-scrollbar       { width: 4px; }
-.scrollable::-webkit-scrollbar-track { background: transparent; }
-.scrollable::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.panel-scroll::-webkit-scrollbar       { width: 4px; }
+.panel-scroll::-webkit-scrollbar-track { background: transparent; }
+.panel-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 ```
 
 ---

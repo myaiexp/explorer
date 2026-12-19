@@ -55,7 +55,7 @@ It evaluates with `vm.compileFunction` under the script's `file://` name, so v8 
 
 **Scoped runs of a root script: `pnpm test:related <file…>`, never `vitest related`.** vitest's related filter walks static imports, and `load.js` evaluates the root scripts from text, so `vitest related geometry.js` finds no test and exits 0. `scripts/test-related.mjs` resolves the edges the suite does have (`helpers/related-tests.js`): `loadScripts` names expanded through `SCRIPT_DEPS`, `readScript` names, any string literal naming a repo file or directory, `readdirSync(…)` filtered on `.js` (a whole-tree guard, related to every root script), and relative helper imports. A file that maps to no test exits 1; `--list` prints the files without running them, and args after `--` go to vitest.
 
-Examples that match the map today: `screening → [geo-utils, novelty]`, `osrm → [net, overpass, geometry, loop-quality]`, `elevation → [net, geo-utils]`. geo-utils is only transitive for osrm (via geometry / loop-quality) — do not list it as a direct osrm dep.
+Examples from the map: `screening → [geo-utils, novelty]`, `osrm → [net, geo-utils]` (geo-utils is direct — `snapToRoad` calls `haversineKm`), `loop-builders → [osrm, overpass, geometry, loop-quality]`. `helpers/script-deps.js` is the authority; read it rather than this list.
 
 `map-view.js` is loaded for real in `map-view.test.js` against a Leaflet stub, but it is not a SCRIPT_DEPS key: route-view tests fake it, and adding the key would force those tests to pull the real module via the reverse-completeness check. `app.js` is the same shape in `app.test.js` (faked render*/WanderSync collaborators; poi-types + settings loaded explicitly for the restore-order pin) — adding it as a key would pull the composition root into any suite that named it. `elevation` is a key (its tests load it for real, with net + geo-utils); route-view's Loaded-after sentence lists only the real-load collaborators so the same check does not pull elevation.js into those fakes.
 
@@ -82,7 +82,9 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup trio `syn
 | `route-view.js` | `route-view.test.js` (visited-button derivation still in `mark-visited.test.js`) |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
-| `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (restoreSections data-loss path), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
+| `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (restoreSections data-loss path), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
+| `sync-init.js`, `sync-accept.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases and `accept()` are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, the Case 4/5 restore failure in `sync-restore.test.js` |
+| `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` / `generate.test.js` |
 
 ## Sync harness
 
@@ -101,7 +103,7 @@ Dominant convention, not a hard rule:
 - Colocated **`src/**/*.unit.test.ts`** — pure / fake-Db unit tests (no Postgres).
 - **`server/tests/*.test.ts`** — mostly real-DB integration tests that truncate `wander_test`.
 
-The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`sections.unit.test.ts` vs `sections.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route.
+The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`src/routes/sections-*.unit.test.ts`, one per section family, vs `server/tests/sections.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route.
 
 A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `rate-limit-buckets.test.ts` mounts middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard (finding #7777). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts` (finding #7778).
 

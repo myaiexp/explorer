@@ -14,7 +14,7 @@
 | Dev-only FIT validators and smoke page (own `package.json`, never deployed) | `tools/` | — |
 | Design records | `docs/plans/` | read for rationale; never rewritten |
 
-One Generate end to end (geocode → candidate pool → water screening → loop build → map) and the degraded OSRM mode: `docs/architecture.md`.
+One Generate end to end (geocode → candidate pool → water screening → loop build → map) and the degraded OSRM mode: `docs/architecture.md`. So is the cloud-backup client (`sync*.js`: outbox, load-time state machine, and the rule that a reload merge never undoes a queued mutation).
 
 ## Rules that bite
 
@@ -29,7 +29,7 @@ One Generate end to end (geocode → candidate pool → water screening → loop
 ## Development
 
 ```bash
-python3 -m http.server 8080     # frontend, repo root
+python3 -m http.server 8080     # frontend, repo root — pools, junctions and sync 404 here (docs/architecture.md)
 pnpm test                       # frontend vitest; `pnpm test:related <file>` for a scoped run
 
 cd server
@@ -46,4 +46,4 @@ cd junctions-cache && pnpm typecheck && pnpm test
 
 ## Deploy
 
-`deploy` pushes to Forgejo; forgejo-deploy builds and migrates the server and rsyncs the frontend, then the local script restarts `wander-api`. Junctions-cache deploys separately through the `shelly` remote. Nginx/systemd files, the unit-install caveat and `ProtectHome=tmpfs`: `deploy/README.md`.
+`deploy` pushes to Forgejo; forgejo-deploy builds and migrates the server and rsyncs the frontend, then the local script restarts `wander-api`. The same push reaches the `shelly` remote, whose post-receive hook rebuilds junctions-cache only when it changed. That hook, nginx/systemd files, the unit-install caveat and `ProtectHome=tmpfs`: `deploy/README.md`.

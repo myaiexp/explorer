@@ -61,12 +61,23 @@ opts a remote TCP proxy in. Each bucket map is capped at 50k keys on insert.
 
 The human-readable username is only a public handle, not a credential.
 Missing-account and wrong-token both return an identical `401`, so the
-endpoint cannot be used to enumerate usernames. `GET /api/:username` and
-`DELETE /api/:username` share an IP token-bucket of 60/min (`readRateLimit`) so
-failed-auth probing is throttled before the Postgres lookup.
+endpoint cannot be used to enumerate usernames. `GET /api/:username`,
+`DELETE /api/:username` and `GET /api/:username/archive/:section` share an IP
+token-bucket of 60/min (`readRateLimit`) so failed-auth probing is throttled
+before the Postgres lookup.
+
+Writes — section PUT/DELETE and import — pass two more buckets
+(`src/middleware/rate-limit.ts`): 300/min per IP (`ipWriteRateLimit`, mounted
+before auth so unauthenticated probing is bounded) and 60/min per username
+(`usernameWriteRateLimit`, mounted after auth so a wrong token cannot spend the
+owner's budget). Every limiter answers `429` with `Retry-After`, which the
+client's flush worker honours.
 
 ## Caps
 
+- Request bodies: a section PUT is capped at 1 MiB (`MAX_WRITE_BODY_BYTES`),
+  an import at 5 MiB (`MAX_IMPORT_BODY_BYTES`); both are rejected before the
+  body is parsed.
 - Per-section PUT inserts and bulk import are capped at 10,000 rows
   (`MAX_ROWS_PER_SECTION`). Updates of an existing id are always allowed.
 - Per-account stored jsonb is capped at 32 MiB (`MAX_STORED_BYTES`, same
