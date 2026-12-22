@@ -2,9 +2,9 @@
 //
 // All the policy is in src/lib/migrate-guard.ts + src/lib/destructive-ddl.ts; this file
 // is the I/O half: which tree am I in (git), what is still pending (the migrations
-// table), and handing off to the real binary. forgejo-deploy deliberately calls
+// table), and handing off to the real binary. The server build deliberately calls
 // `pnpm drizzle-kit migrate` instead of coming through here — it migrates the main
-// checkout moments after the push lands, which is the exact case this guard exists to
+// checkout right after deploy's push, which is the exact case this guard exists to
 // route work TO, and a node shim in that path could only ever wedge a deploy.
 //
 // Ported from helm's scripts/db-migrate.ts.

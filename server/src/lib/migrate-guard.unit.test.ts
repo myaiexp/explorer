@@ -1,5 +1,5 @@
 // Ported from helm's src/db/migrate-guard.test.ts (idea #3965). The refusal
-// copy differs — wander migrates from forgejo-deploy, not from `deploy` — so
+// copy differs — wander migrates in the server build, not deploy's generic step — so
 // the renderRefusal cases assert wander's own resolution path.
 import { describe, it, expect } from 'vitest';
 import { decideMigrate, renderRefusal, type PendingMigration } from './migrate-guard.js';

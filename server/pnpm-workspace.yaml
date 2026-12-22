@@ -2,7 +2,7 @@
 # these live here rather than under a `pnpm` key in package.json (pnpm 11 ignores that
 # field). This file also keeps server/ its own pnpm root: without it, pnpm walks up to
 # the repo root's workspace file and `cd server && pnpm install` silently installs the
-# ROOT project's deps instead of this one — which would break the forgejo-deploy step
+# ROOT project's deps instead of this one — which would break the server build step
 # `cd $PROJECTS/wander/server && pnpm install --frozen-lockfile && pnpm build`.
 #
 # Unlike the root, this project has no `packageManager` pin, so a pnpm-11 host runs

@@ -93,7 +93,7 @@ describe('pnpm settings location', () => {
 
     test('the root does not claim the sub-projects as workspace members', () => {
         // `packages: []` keeps the four lockfiles separate, which is what the deploy
-        // chain installs against (forgejo-deploy runs `pnpm install --frozen-lockfile`
+        // chain installs against (the server build runs `pnpm install --frozen-lockfile`
         // in server/, the shelly post-receive hook does the same in junctions-cache/).
         // Converting this repo to a real workspace is a deliberate, deploy-affecting
         // change — it should trip this test rather than slip in.

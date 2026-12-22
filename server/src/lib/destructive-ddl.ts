@@ -9,8 +9,8 @@
 // into a verdict.
 //
 // The scan is deliberately conservative in ONE direction only: a false positive costs a
-// migration nothing but a slightly later application (forgejo-deploy runs drizzle-kit
-// migrate in ~/Projects/wander/server the moment the push lands), while a false
+// migration nothing but a slightly later application (deploy runs drizzle-kit
+// migrate in ~/Projects/wander/server right after its push), while a false
 // negative is helm's 2026-08-22 incident — four columns dropped from a worktree, 25
 // minutes of HTTP 500 — reproduced here.
 //

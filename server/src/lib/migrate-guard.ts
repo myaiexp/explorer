@@ -6,11 +6,11 @@
 // here breaks the deployed code and stays broken until that branch deploys. helm lived
 // this on 2026-08-22: four columns gone from a worktree, 25 minutes of HTTP 500.
 //
-// No new pipeline is needed: forgejo-deploy ALREADY runs `pnpm drizzle-kit migrate`
-// in ~/Projects/wander/server the moment a push lands, straight after the build. So
+// No new pipeline is needed: deploy ALREADY runs `pnpm drizzle-kit migrate`
+// in ~/Projects/wander/server after its push, straight after the build. So
 // the destructive half simply belongs there, and this guard's whole job is to send it
 // there. Additive DDL still applies straight from a worktree, because that is what a
-// session developing against a new column needs. Note forgejo-deploy calls the drizzle
+// session developing against a new column needs. Note the server build calls the drizzle
 // binary, not this script — the deploy path cannot be wedged by the guard.
 //
 // Ported from helm's src/db/migrate-guard.ts.
@@ -25,8 +25,8 @@ export interface PendingMigration {
 
 export interface MigrateGuardInput {
   /**
-   * Is the CWD the repo's MAIN checkout (~/Projects/wander, the tree forgejo-deploy
-   * checks out and migrates)?
+   * Is the CWD the repo's MAIN checkout (~/Projects/wander, the tree deploy
+   * builds and migrates)?
    *
    * `null` means git could not answer, which counts as "not the main checkout": the
    * escape is one flag, while guessing the other way reproduces the incident.
@@ -88,9 +88,9 @@ export function renderRefusal(
   }
 
   lines.push('   What to do:');
-  lines.push('     • Nothing. Commit the .sql alongside the code and run `deploy` — forgejo-deploy');
-  lines.push('       runs drizzle-kit migrate in ~/Projects/wander/server right after the push');
-  lines.push('       lands, so the drop ships with the code that stopped using the surface.');
+  lines.push('     • Nothing. Commit the .sql alongside the code and run `deploy` — it');
+  lines.push('       runs drizzle-kit migrate in ~/Projects/wander/server right after the push,');
+  lines.push('       so the drop ships with the code that stopped using the surface.');
   lines.push('     • Need the new schema to develop against? `pnpm db:reset:test` rebuilds');
   lines.push('       wander_test from the migration chain — prod is not involved at all.');
   lines.push('     • Split expand from contract: the additive migration applies from a worktree');

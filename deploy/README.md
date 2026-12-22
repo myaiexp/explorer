@@ -2,7 +2,7 @@
 
 Canonical nginx snippets, systemd units, and the shelly OSRM-foot tree for Wander.
 
-`deploy` pushes to Forgejo, which triggers `forgejo-deploy` to: check out into `~/Projects/wander`, run `pnpm install --frozen-lockfile && pnpm build` in `server/` (the only VPS `pnpm install`), apply migrations, and rsync top-level `*.html`/`*.js`/`*.css` plus the `fonts/` directory (`fonts.css`, `dm-sans.woff2`, `jetbrains-mono.woff2`; skipping `vitest.*`) to `/var/www/html/wander` with `--delete` so leftover non-assets (CLAUDE.md, `docs/`, `tools/`) cannot stay public from an older full-tree copy, replacing `__COMMIT__` with the short SHA. The local `deploy` script then restarts `wander-api.service`. Root and `tools/` are never installed on deploy. The same `deploy` also pushes `master` to the `shelly` remote, whose post-receive hook updates junctions-cache — see **Junctions-cache on shelly** below.
+`deploy` pushes to Forgejo, then runs helm's `scripts/server-build wander <sha>` to: in `~/Projects/wander`, run `pnpm install --frozen-lockfile && pnpm build` in `server/` (the only VPS `pnpm install`), apply migrations, and rsync top-level `*.html`/`*.js`/`*.css` plus the `fonts/` directory (`fonts.css`, `dm-sans.woff2`, `jetbrains-mono.woff2`; skipping `vitest.*`) to `/var/www/html/wander` with `--delete` so leftover non-assets (CLAUDE.md, `docs/`, `tools/`) cannot stay public from an older full-tree copy, replacing `__COMMIT__` with the short SHA. The local `deploy` script then restarts `wander-api.service`. Root and `tools/` are never installed on deploy. The same `deploy` also pushes `master` to the `shelly` remote, whose post-receive hook updates junctions-cache — see **Junctions-cache on shelly** below.
 
 ## Junctions-cache on shelly
 
@@ -14,7 +14,7 @@ Canonical nginx snippets, systemd units, and the shelly OSRM-foot tree for Wande
 
 The hook lives only in shelly's bare repo: it is not committed here, and neither drift check compares it, so read it on shelly before relying on anything beyond the above (idea #9053 tracks committing it with a drift check). It never installs the unit — see **Config drift**.
 
-The project was renamed `explorer` → `wander` (2026-09-01). `helm`'s `forgejo-deploy` accepts either repo name and derives its paths from it, but pins the webroot to `/var/www/html/wander`. Design docs under `docs/plans/` predate the rename and still say `explorer` throughout — they are records of what was built, not current state.
+The project was renamed `explorer` → `wander` (2026-09-01). The webroot is `/var/www/html/wander`. Design docs under `docs/plans/` predate the rename and still say `explorer` throughout — they are records of what was built, not current state.
 
 ## Config files in this directory
 

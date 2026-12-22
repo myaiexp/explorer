@@ -24,7 +24,7 @@ One Generate end to end (geocode → candidate pool → water screening → loop
 - **`server/.env` is production.** Helm copies it into every worktree, so `pnpm db:migrate` can hit prod (it refuses destructive DDL from a worktree). Tests derive `wander_test` and hard-throw on any other name — `server/README.md`, `tests/README.md`.
 - **The name was `explorer` until 2026-09-01.** Everything below the UI is now `wander`, except `docs/plans/` (records, never rewritten) and the permanent `/explorer` URL, kept because cloud-backup links travel as `/explorer/<username>#t=<token>`. The app reads either prefix and writes only `/wander/` (`parseUrlAccount` / `canonicalisePath` in `sync-init.js`).
 - **Comments state the current contract and the non-obvious why.** Ticket tags (`finding #N`, `idea #N`) and accounts of removed code go in the commit message: neither resolves from the repo.
-- **Four independent pnpm lockfiles** (root, `server/`, `junctions-cache/`, `tools/`) so pnpm does not hoist — `tests/README.md`. Only `server/` (forgejo-deploy) and `junctions-cache/` (shelly hook) are installed on deploy.
+- **Four independent pnpm lockfiles** (root, `server/`, `junctions-cache/`, `tools/`) so pnpm does not hoist — `tests/README.md`. Only `server/` (server build) and `junctions-cache/` (shelly hook) are installed on deploy.
 
 ## Development
 
@@ -46,4 +46,4 @@ cd junctions-cache && pnpm typecheck && pnpm test
 
 ## Deploy
 
-`deploy` pushes to Forgejo; forgejo-deploy builds and migrates the server and rsyncs the frontend, then the local script restarts `wander-api`. The same push reaches the `shelly` remote, whose post-receive hook rebuilds junctions-cache only when it changed. That hook, nginx/systemd files, the unit-install caveat and `ProtectHome=tmpfs`: `deploy/README.md`.
+`deploy` pushes to Forgejo, builds and migrates the server, rsyncs the frontend and restarts `wander-api`. Its push reaches the `shelly` remote, whose post-receive hook rebuilds junctions-cache only when it changed. That hook, nginx/systemd files, the unit-install caveat and `ProtectHome=tmpfs`: `deploy/README.md`.

@@ -19,7 +19,7 @@ Frontend coverage counts only the deployed repo-root `*.js`. The count is real o
 
 The repo is four independent pnpm projects — root (frontend test devDeps), `server/`, `junctions-cache/`, `tools/` — each with its own lockfile. They are not a workspace (`packages: []` at root). Every one carries a `pnpm-workspace.yaml`, and every new sub-project must too: pnpm resolves its root by walking up to the nearest such file, so a sub-project without one is silently absorbed into the root install (`pnpm install` there installs the *root's* deps and skips the sub-project — no error, no lockfile, no `node_modules`).
 
-Only two are `pnpm install`ed by the deploy chain: forgejo-deploy does `pnpm install --frozen-lockfile && pnpm build` in `server/`; the shelly post-receive hook does the same in `junctions-cache/`. Root is frontend test devDeps (frontend is copied as static files, no install). `tools/` is not part of the deployed site.
+Only two are `pnpm install`ed by the deploy chain: the server build does `pnpm install --frozen-lockfile && pnpm build` in `server/`; the shelly post-receive hook does the same in `junctions-cache/`. Root is frontend test devDeps (frontend is copied as static files, no install). `tools/` is not part of the deployed site.
 
 Overrides live in those `pnpm-workspace.yaml` files rather than a `pnpm` key in package.json because pnpm 11 no longer reads that key; both pins are security floors, so losing them is silent. `tests/pnpm-workspace-settings.test.js` guards both halves.
 

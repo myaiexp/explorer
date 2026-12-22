@@ -1,5 +1,5 @@
 {
-  // The emit config, used only by `pnpm build` (and so by forgejo-deploy).
+  // The emit config, used only by `pnpm build` (and so by the server build).
   //
   // The BASE tsconfig is deliberately the wide, no-emit one: `tsc --noEmit` with no
   // -p is what a session actually types before committing, so it covers src/, the

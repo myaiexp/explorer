@@ -21,7 +21,7 @@ pnpm build             # tsc → dist/
 guarded (`scripts/db-migrate.ts`): from a worktree it **refuses** a pending
 migration containing destructive DDL (drop, rename, truncate, `SET NOT NULL`,
 a type change) and points at `deploy`, which runs drizzle-kit from
-`~/Projects/wander` moments after the push lands. Additive DDL still applies
+`~/Projects/wander` right after the push. Additive DDL still applies
 straight from a worktree. `--force` overrides. The policy is two pure modules,
 `src/lib/migrate-guard.ts` and `src/lib/destructive-ddl.ts`, both unit-tested
 against this repo's own migrations.
