@@ -5,7 +5,7 @@
  *
  * result-panel.js, session-state.js and route-view.js are non-module browser
  * scripts; helpers/load.js evaluates them so their free identifiers resolve to
- * the stubs installed on globalThis.
+ * the fakes helpers/route-view-suite.js installs on globalThis.
  *
  * These pin the audit fix: the button used to be set imperatively at each call
  * site, so opening a history entry after marking a route visited left the
@@ -16,30 +16,10 @@
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import { loadScripts } from './helpers/load.js';
-
-const PANEL_HTML = `
-  <button id="markVisitedBtn">Mark as visited</button>
-  <button id="favoriteBtn"></button>
-  <div id="elevationContainer"></div>`;
-
-// Everything displayRoute writes into, beyond the button row above.
-const RESULT_HTML = `
-  <div id="resultPanel"></div>
-  <div id="destName"></div>
-  <div id="destCoords"></div>
-  <a id="streetViewLink"></a>
-  <a id="directionsLink"></a>
-  <span id="distanceBadge"></span>
-  <span id="walkBadge"></span>
-  <span id="bikeBadge"></span>
-  <span id="carBadge"></span>
-  <select id="locationTypeSelect"><option value="park">park</option></select>
-  <input id="spreadSlider" type="range" value="50">
-  <input type="checkbox" id="avoidBacktracking">`;
+import { RESULT_PANEL_HTML, installRouteViewFakes, displayed } from './helpers/route-view-suite.js';
 
 beforeEach(() => {
-  document.body.innerHTML = PANEL_HTML + RESULT_HTML;
-  globalThis.updateFavoriteBtn = () => {};
+  document.body.innerHTML = RESULT_PANEL_HTML;
   // result-panel pulls in session-state and measured-walk (SCRIPT_DEPS).
   loadScripts('result-panel');
 });
@@ -136,28 +116,8 @@ describe('syncMarkVisitedBtn', () => {
 
 describe('displayRoute derives the button from the session it displays', () => {
   beforeEach(() => {
-    // Collaborators displayRoute/renderRouteTail reach for, stubbed to the
-    // minimum shape each call site needs.
-    globalThis.getRouteColor = () => '#ff0000';
-    globalThis.addStartMarker = () => {};
-    globalThis.addDestMarker = () => {};
-    globalThis.addRadiusCircles = () => {};
-    globalThis.drawRoutePair = () => [];
-    globalThis.drawRouteGlow = () => {};
-    globalThis.map = { fitBounds: () => {} };
-    globalThis.L = { latLngBounds: () => ({ pad: () => ({}) }) };
-    globalThis.haversineKm = () => 3;
-    globalThis.computeRouteTotals = () => ({ totalWalkKm: 6, totalDuration: 4200 });
-    globalThis.routeSessionFields = () => ({});
-    globalThis.fetchElevations = () => Promise.resolve([]);
-    globalThis.renderElevationChart = () => {};
-    loadScripts('route-view');
-  });
-
-  const displayed = (over = {}) => displayRoute({
-    startLat: 62.1, startLng: 25.7, destLat: 62.2, destLng: 25.8,
-    outbound: null, ret: null, locationInput: 'Jyväskylä',
-    destName: 'Park', tripMode: 'round', ...over,
+    installRouteViewFakes();
+    loadScripts('route-view', 'session');
   });
 
   test('restoring an entry after marking a route visited clears the stale label', () => {
