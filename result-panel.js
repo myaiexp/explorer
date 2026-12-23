@@ -1,6 +1,6 @@
 // Result-panel button state, derived from the session on screen. Loaded after
-// session-state.js, measured-walk.js (isMeasuredSession) and favorites.js
-// (updateFavoriteBtn); resolved as globals at call time.
+// session-state.js and measured-walk.js (isMeasuredSession); resolved as globals
+// at call time.
 
 // The mark-visited button is DERIVED state, never independent DOM state: it
 // always reflects whether the session currently displayed has a recorded visit.
@@ -28,15 +28,4 @@ function syncMarkVisitedBtn() {
     btn.textContent = visited ? 'Visited! (undo)' : 'Mark as visited';
 }
 
-// Clear the panel ahead of a build that hasn't produced a route yet (the session
-// is null by then, so the two syncs below reset the label and drop the star).
-// Also hides any stale elevation chart — renderRouteTail re-hides it per render,
-// but only once the new route has coords.
-function resetResultPanel() {
-    syncMarkVisitedBtn();
-    updateFavoriteBtn();
-    document.getElementById('elevationContainer').classList.remove('active');
-}
-
 globalThis.syncMarkVisitedBtn = syncMarkVisitedBtn;
-globalThis.resetResultPanel = resetResultPanel;

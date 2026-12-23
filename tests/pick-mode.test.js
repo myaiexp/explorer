@@ -25,7 +25,6 @@ let errors;
 let warnings;
 let successes;
 let sessionClears;
-let panelResets;
 let clickHandlers;
 let mapCursorEl;
 let resolveStart;
@@ -55,13 +54,11 @@ beforeEach(() => {
     warnings = [];
     successes = [];
     sessionClears = 0;
-    panelResets = 0;
 
     globalThis.showError = (msg) => { errors.push(msg); };
     globalThis.showWarning = (msg) => { warnings.push(msg); };
     globalThis.showSuccess = (msg) => { successes.push(msg); };
     globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
-    globalThis.resetResultPanel = () => { panelResets++; };
 
     resolveStart = vi.fn(async () => ({
         startLat: 62.24, startLng: 25.75, locationInput: 'Jyväskylä',
@@ -135,7 +132,6 @@ describe('handlePickClick — rejectIfBuilding before exitPickMode', () => {
         expect(pickBtn().classList.contains('active')).toBe(true);
         expect(clickHandlers).toEqual([handlePickClick]);
         expect(sessionClears).toBe(0);
-        expect(panelResets).toBe(0);
         expect(resolveStart).not.toHaveBeenCalled();
         expect(buildAndDisplay).not.toHaveBeenCalled();
 
@@ -153,7 +149,6 @@ describe('handlePickClick — rejectIfBuilding before exitPickMode', () => {
         // The previous route stays up until buildAndDisplay has a replacement.
         // Clearing here used to blank the session before a build that can throw.
         expect(sessionClears).toBe(0);
-        expect(panelResets).toBe(0);
         expect(resolveStart).toHaveBeenCalledOnce();
         expect(buildAndDisplay).toHaveBeenCalledOnce();
         expect(buildAndDisplay.mock.calls[0][0]).toBe(62.24);
@@ -176,13 +171,12 @@ describe('handlePickClick — rejectIfBuilding before exitPickMode', () => {
         expect(errors).toEqual(['Could not geocode that location.']);
         expect(buildAndDisplay).not.toHaveBeenCalled();
         expect(sessionClears).toBe(0);
-        expect(panelResets).toBe(0);
         // Exit still happens first — the click consumed the armed mode.
         expect(pickBtn().textContent).toBe('Pick on map');
         expect(clickHandlers).toHaveLength(0);
     });
 
-    test('a throwing build does not clear the session or the panel', async () => {
+    test('a throwing build does not clear the session', async () => {
         togglePickMode();
         buildAndDisplay.mockRejectedValue(new Error('osrm down'));
 
@@ -190,6 +184,5 @@ describe('handlePickClick — rejectIfBuilding before exitPickMode', () => {
 
         expect(errors).toEqual(['osrm down']);
         expect(sessionClears).toBe(0);
-        expect(panelResets).toBe(0);
     });
 });

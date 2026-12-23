@@ -42,7 +42,6 @@ const RETURN = { coords: [[61, 25], [60, 24]], distance: 3000, duration: 2000 };
 let errors;
 let warnings;
 let sessionClears;
-let panelResets;
 let clearMapCalls;
 let saveSettingsCalls;
 let displayRouteCalls;
@@ -59,7 +58,6 @@ beforeEach(() => {
   errors = [];
   warnings = [];
   sessionClears = 0;
-  panelResets = 0;
   clearMapCalls = 0;
   saveSettingsCalls = 0;
   displayRouteCalls = [];
@@ -72,7 +70,6 @@ beforeEach(() => {
   globalThis.showError = (msg) => { errors.push(msg); };
   globalThis.showWarning = (msg) => { warnings.push(msg); };
   globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
-  globalThis.resetResultPanel = () => { panelResets++; };
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.saveSettings = () => { saveSettingsCalls++; };
   globalThis.getVisits = () => [{ destLat: 62, destLng: 26 }];
@@ -128,12 +125,11 @@ function resolveOpts() {
 }
 
 describe('rejectIfBuilding runs before any mutation', () => {
-  test('bails without clearing the session, panel, or starting the pipeline', async () => {
+  test('bails without clearing the session or starting the pipeline', async () => {
     rejectBuilding = true;
     await generate();
 
     expect(sessionClears).toBe(0);
-    expect(panelResets).toBe(0);
     expect(errors).toHaveLength(0);
     expect(resolveStart).not.toHaveBeenCalled();
     expect(inflight).toBeUndefined();
@@ -157,7 +153,6 @@ describe('min/max distance guards', () => {
 
     expect(errors).toEqual([message]);
     expect(sessionClears).toBe(0);
-    expect(panelResets).toBe(0);
     expect(resolveStart).not.toHaveBeenCalled();
     expect(displayRouteCalls).toHaveLength(0);
     expect(saveToHistoryCalls).toHaveLength(0);
@@ -353,9 +348,8 @@ describe('pipeline wiring', () => {
     expect(displayRouteCalls).toHaveLength(0);
     expect(saveToHistoryCalls).toHaveLength(0);
     // The previous route stays. Clearing before resolveStart left a null
-    // session and a reset panel over whatever was still on the map.
+    // session under whatever was still on the map.
     expect(sessionClears).toBe(0);
-    expect(panelResets).toBe(0);
     expect(clearMapCalls).toBe(0);
   });
 
@@ -369,7 +363,6 @@ describe('pipeline wiring', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
     expect(clearMapCalls).toBe(0);
     expect(sessionClears).toBe(0);
-    expect(panelResets).toBe(0);
   });
 });
 

@@ -86,6 +86,10 @@ function buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode, outb
 
 // ─── Display route results on map ────────────────────────────────────────────
 
+// Numbers the renders, so an elevation response can tell whether the route it was
+// requested for is still the one on screen.
+let elevationRender = 0;
+
 // Shared render tail for the two route-drawing paths — first render (displayRoute)
 // and spread reroute (rerouteWithCurrentSpread): draw the outbound + return
 // polylines in the glow style, fit the map to them, update the duration badges +
@@ -117,15 +121,18 @@ function renderRouteTail(startLat, startLng, destLat, destLng, outbound, ret, tr
     document.getElementById('directionsLink').href =
         buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode, outbound, ret);
 
-    // Fetch elevation profile (non-blocking); hide any stale chart while it loads.
+    // Fetch elevation profile (non-blocking). The previous route's chart goes
+    // whether or not this route has geometry to chart, and a response that lands
+    // after a later render is dropped.
+    const thisRender = ++elevationRender;
+    document.getElementById('elevationContainer').classList.remove('active');
     const routeCoords = [
         ...(outbound ? outbound.coords : []),
         ...(ret ? ret.coords : [])
     ];
     if (routeCoords.length > 0) {
-        document.getElementById('elevationContainer').classList.remove('active');
         fetchElevations(routeCoords)
-            .then(el => renderElevationChart(el, color))
+            .then(el => { if (thisRender === elevationRender) renderElevationChart(el, color); })
             .catch(() => {});
     }
 

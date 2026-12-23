@@ -10,7 +10,8 @@
  *
  * route-restore.js resolves clearMap / buildRouteForMode / displayRoute /
  * readRouteBuildOptions / saveToHistory as free globals at call time; this
- * suite stubs them and loads only route-restore.
+ * suite stubs them. loading.js is real, so restoreResult meets the production
+ * mutex.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -20,12 +21,15 @@ const SPREAD = { offsetKm: 1, spreadFactor: 0.5 };
 
 const FORM_HTML = `
   <input type="checkbox" id="winterMode">
-  <input id="maxDistance" value="5">`;
+  <input id="maxDistance" value="5">
+  <div id="loading"><p></p></div>
+  <button id="generateBtn"></button>`;
 
 let clearMapCalls;
 let displayRouteCalls;
 let saveToHistoryCalls;
 let buildRouteCalls;
+let warnings;
 
 beforeEach(() => {
   document.body.innerHTML = FORM_HTML;
@@ -33,7 +37,9 @@ beforeEach(() => {
   displayRouteCalls = [];
   saveToHistoryCalls = [];
   buildRouteCalls = [];
+  warnings = [];
 
+  globalThis.showWarning = (msg) => { warnings.push(msg); };
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.displayRoute = (args) => {
     displayRouteCalls.push(args);
@@ -56,7 +62,7 @@ beforeEach(() => {
 
   // measured-walk.js for real: buildAndDisplay's persist gate is its isMeasuredWalk,
   // a pure predicate with no collaborators of its own to clobber.
-  loadScripts('measured-walk', 'session', 'route-restore');
+  loadScripts('measured-walk', 'session', 'loading', 'route-restore');
 });
 
 function sampleEntry(over = {}) {
@@ -172,6 +178,30 @@ describe('restoreResult — re-display must not persist', () => {
     expect(displayRouteCalls[0].outbound).toBeNull();
     expect(displayRouteCalls[0].ret).toBeNull();
     expect(saveToHistoryCalls).toHaveLength(0);
+  });
+});
+
+// The history and favorites rows stay clickable during a build. A build draws
+// its result over whatever is on screen, so a restore in between would leave the
+// panel naming one route while the lines and the session belong to another.
+describe('restoreResult — while a build is running', () => {
+  test('warns and leaves the map and panel alone, then works once the build ends', async () => {
+    const held = Promise.withResolvers();
+    const build = withLoading(() => held.promise);
+
+    restoreResult(sampleEntry());
+
+    expect(warnings).toEqual(['Still building your route — hang tight.']);
+    expect(clearMapCalls).toBe(0);
+    expect(displayRouteCalls).toHaveLength(0);
+
+    held.resolve();
+    await build;
+    restoreResult(sampleEntry());
+
+    expect(warnings).toHaveLength(1);
+    expect(clearMapCalls).toBe(1);
+    expect(displayRouteCalls).toHaveLength(1);
   });
 });
 

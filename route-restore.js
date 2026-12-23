@@ -2,8 +2,8 @@
 // going" flows: build a route to a chosen point (pick-on-map, shared link) and
 // re-display a stored history/favorite entry. Loaded after route-options.js
 // (readRouteBuildOptions), route-view.js (displayRoute), route-dispatch.js (buildRouteForMode),
-// map-view.js (clearMap) and history.js (saveToHistory); resolved as globals at
-// call time. Neither picks a destination — that's generate.js.
+// map-view.js (clearMap), loading.js (rejectIfBuilding) and history.js (saveToHistory);
+// resolved as globals at call time. Neither picks a destination — that's generate.js.
 
 // Shared 'build → clear → display → save' body for pick-on-map and shared-link
 // restore. Both build a route for the chosen trip mode (options from
@@ -47,6 +47,11 @@ async function buildAndDisplay(startLat, startLng, destLat, destLng, {
 // history.js because it is a render, not history CRUD — favorites.js does
 // not depend on history.js.
 function restoreResult(entry) {
+    // The list rows stay clickable during a build, and a build draws over
+    // whatever is on screen when it resolves. A spread reroute also puts back the
+    // session it started from, so the panel would name this entry while the lines,
+    // the session and its visitId belonged to the other route.
+    if (rejectIfBuilding()) return;
     clearMap();
     // Prefer the real per-leg distances when the entry has them. Legacy entries
     // (saved before per-leg distances existed, or pulled from the cloud where

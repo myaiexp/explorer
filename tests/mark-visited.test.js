@@ -132,17 +132,6 @@ describe('syncMarkVisitedBtn', () => {
       globalThis.isMeasuredSession = real;
     }
   });
-
-  test('resetResultPanel clears the label and hides a stale elevation chart', () => {
-    document.getElementById('elevationContainer').classList.add('active');
-    setCurrentSession({ visitId: 'v1' });
-    syncMarkVisitedBtn();
-
-    setCurrentSession(null);
-    resetResultPanel();
-    expect(btn().textContent).toBe('Mark as visited');
-    expect(document.getElementById('elevationContainer').classList.contains('active')).toBe(false);
-  });
 });
 
 describe('displayRoute derives the button from the session it displays', () => {
