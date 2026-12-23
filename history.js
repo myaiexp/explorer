@@ -2,7 +2,7 @@
 
 // HISTORY_KEY + getHistory live in storage.js; syncedPut/syncedDelete/
 // maybeRequestConsent in sync-helpers.js; snapshotSession in session.js;
-// renderDestRows + destListDistance in list-item.js; byDateNewestFirst in
+// renderDestRows, destListDistance + storedRowIndex in list-item.js; byDateNewestFirst in
 // visit-shape.js; restoreResult in route-restore.js — all resolved as globals at call time.
 
 const HISTORY_MAX = 20;
@@ -36,11 +36,15 @@ function saveToHistory(session) {
     renderHistorySection();
 }
 
-function deleteHistoryEntry(index) {
+// `entry` is the row as rendered; one another tab already removed only needs the
+// re-render.
+function deleteHistoryEntry(entry) {
     const history = getHistory();
-    const removed = history[index];
-    history.splice(index, 1);
-    if (!syncedDelete(HISTORY_KEY, history, 'history', String(removed.id))) return;
+    const index = storedRowIndex(history, entry);
+    if (index >= 0) {
+        const [removed] = history.splice(index, 1);
+        if (!syncedDelete(HISTORY_KEY, history, 'history', String(removed.id))) return;
+    }
     renderHistorySection();
 }
 
@@ -64,9 +68,8 @@ function renderHistorySection() {
             const date = new Date(entry.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
             return [destListDistance(entry), date].filter(Boolean).join(' · ');
         },
-        // `shown` is a prefix of the stored order, so its index is the stored index.
-        onSelect: (i) => restoreResult(getHistory()[i]),
-        onDelete: (i, e) => { e.stopPropagation(); deleteHistoryEntry(i); },
+        onSelect: restoreResult,
+        onDelete: (entry, e) => { e.stopPropagation(); deleteHistoryEntry(entry); },
         warnLabel: 'renderHistorySection',
     });
     section.classList.toggle('visible', rendered > 0);

@@ -213,8 +213,8 @@ describe('selectSavedLocation', () => {
   });
 });
 
-describe('deleteSavedLocation: index-based delete', () => {
-  test("deletes by index, mirrors removed.id || String(value), and stops propagation", () => {
+describe('deleteSavedLocation', () => {
+  test("deletes the given entry's row, mirrors removed.id || String(value), and stops propagation", () => {
     const seed = [
       { id: 'a', label: 'A', value: 'one' },
       { id: 7, label: 'B', value: 'two' },
@@ -224,7 +224,7 @@ describe('deleteSavedLocation: index-based delete', () => {
     window.renderSavedLocations();
 
     let stopped = false;
-    window.deleteSavedLocation(1, { stopPropagation: () => { stopped = true; } });
+    window.deleteSavedLocation(seed[1], { stopPropagation: () => { stopped = true; } });
 
     expect(stopped).toBe(true);
     expect(stored().map((s) => s.value)).toEqual(['one', 'three']);
@@ -240,7 +240,7 @@ describe('deleteSavedLocation: index-based delete', () => {
     ]));
     window.renderSavedLocations();
 
-    window.deleteSavedLocation(0, { stopPropagation: () => {} });
+    window.deleteSavedLocation(stored()[0], { stopPropagation: () => {} });
 
     expect(stored()).toHaveLength(0);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'helsinki' }]);
@@ -253,7 +253,7 @@ describe('deleteSavedLocation: index-based delete', () => {
     window.renderSavedLocations();
     setWriteOk(false);
 
-    window.deleteSavedLocation(0, { stopPropagation: () => {} });
+    window.deleteSavedLocation(stored()[0], { stopPropagation: () => {} });
 
     expect(stored()).toEqual([{ id: 'keep', label: 'Keep', value: 'stay' }]);
     expect(deleteCalls).toHaveLength(0);
