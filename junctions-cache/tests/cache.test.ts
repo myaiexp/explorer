@@ -42,6 +42,7 @@ vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
 const BBOX: Bbox = { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 };
+const CLIENT = '203.0.113.7';   // whose share of the Overpass slots a miss uses
 
 // Fresh module instance + isolated state, with CACHE_PATH pointed at `cachePath`.
 // The 200ms debounce is local to this file: production default is 2000ms, and
@@ -185,8 +186,8 @@ describe('getJunctions', () => {
         let resolveFetch: (v: { lat: number; lng: number }[]) => void = () => {};
         fetchMock.mockReturnValue(new Promise(r => { resolveFetch = r; }));
 
-        const p1 = cache.getJunctions(BBOX, 'default');
-        const p2 = cache.getJunctions(BBOX, 'default');
+        const p1 = cache.getJunctions(CLIENT, BBOX, 'default');
+        const p2 = cache.getJunctions(CLIENT, BBOX, 'default');
         // The second call sees the first's inflight promise — fetch fired once.
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -206,8 +207,8 @@ describe('getJunctions', () => {
         let rejectFetch: (e: Error) => void = () => {};
         fetchMock.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectFetch = reject; }));
 
-        const p1 = cache.getJunctions(BBOX, 'default');
-        const p2 = cache.getJunctions(BBOX, 'default');
+        const p1 = cache.getJunctions(CLIENT, BBOX, 'default');
+        const p2 = cache.getJunctions(CLIENT, BBOX, 'default');
         // p2 shares p1's inflight promise — only one fetch is in flight.
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -226,7 +227,7 @@ describe('getJunctions', () => {
         // The `finally` cleared the inflight entry (and nothing was stored), so a
         // fresh call re-fetches rather than re-awaiting the dead rejected promise.
         fetchMock.mockResolvedValueOnce([{ lat: 60.5, lng: 24.5 }]);
-        const retry = await cache.getJunctions(BBOX, 'default');
+        const retry = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(retry).toEqual({ cache: 'miss', points: [{ lat: 60.5, lng: 24.5 }], overpassMs: expect.any(Number) });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
@@ -236,8 +237,8 @@ describe('getJunctions', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
-        const first = await cache.getJunctions(BBOX, 'default');
-        const second = await cache.getJunctions(BBOX, 'default');
+        const first = await cache.getJunctions(CLIENT, BBOX, 'default');
+        const second = await cache.getJunctions(CLIENT, BBOX, 'default');
 
         expect(first.cache).toBe('miss');
         expect(second).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
@@ -249,8 +250,8 @@ describe('getJunctions', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
-        await cache.getJunctions(BBOX, 'default');                              // miss
-        const near = await cache.getJunctions({ ...BBOX, minLat: 60.00001 }, 'default'); // q→60.0000
+        await cache.getJunctions(CLIENT, BBOX, 'default');                              // miss
+        const near = await cache.getJunctions(CLIENT, { ...BBOX, minLat: 60.00001 }, 'default'); // q→60.0000
 
         expect(near.cache).toBe('hit');
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -261,8 +262,8 @@ describe('getJunctions', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
-        await cache.getJunctions(BBOX, 'default');
-        const winter = await cache.getJunctions(BBOX, 'winter');
+        await cache.getJunctions(CLIENT, BBOX, 'default');
+        const winter = await cache.getJunctions(CLIENT, BBOX, 'winter');
 
         expect(winter.cache).toBe('miss');
         expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -286,7 +287,7 @@ describe('getJunctionsAnchored', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue(WIDE_SET);
 
-        const r = await cache.getJunctionsAnchored(start, 'default', requested);
+        const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
         expect(r.cache).toBe('miss');
         expect(r.total).toBe(4);                                   // full stored set
@@ -301,11 +302,11 @@ describe('getJunctionsAnchored', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue(WIDE_SET);
 
-        await cache.getJunctionsAnchored(start, 'default', requested);
+        await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
         // 60.2004→"60.200", 24.4996→"24.500", ceil(49.7)=50 → same start key.
         const start2 = { startLat: 60.2004, startLng: 24.4996, maxKm: 49.7 };
         const narrow: Bbox = { minLat: 60.4, minLng: 24.4, maxLat: 60.6, maxLng: 24.6 };
-        const r = await cache.getJunctionsAnchored(start2, 'default', narrow);
+        const r = await cache.getJunctionsAnchored(CLIENT, start2, 'default', narrow);
 
         expect(r.cache).toBe('hit');
         expect(fetchMock).toHaveBeenCalledTimes(1);                // no second fetch
@@ -319,8 +320,8 @@ describe('getJunctionsAnchored', () => {
         let resolveFetch: (v: { lat: number; lng: number }[]) => void = () => {};
         fetchMock.mockReturnValue(new Promise(r => { resolveFetch = r; }));
 
-        const p1 = cache.getJunctionsAnchored(start, 'default', requested);
-        const p2 = cache.getJunctionsAnchored(start, 'default', requested);
+        const p1 = cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
+        const p2 = cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
         resolveFetch(WIDE_SET);
@@ -370,7 +371,7 @@ describe('filterToBbox boundary inclusivity', () => {
         ];
         fetchMock.mockResolvedValue(onBoundary);
 
-        const r = await cache.getJunctionsAnchored(start, 'default', requested);
+        const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
         // >= / <= on every edge → no on-edge point is filtered out.
         expect(r.points).toEqual(onBoundary);
@@ -388,7 +389,7 @@ describe('filterToBbox boundary inclusivity', () => {
         ];
         fetchMock.mockResolvedValue(justOutside);
 
-        const r = await cache.getJunctionsAnchored(start, 'default', requested);
+        const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
         // Each point fails exactly one comparison → all four are excluded.
         expect(r.points).toEqual([]);
@@ -406,7 +407,7 @@ describe('filterToBbox boundary inclusivity', () => {
         ];
         fetchMock.mockResolvedValue(mixed);
 
-        const r = await cache.getJunctionsAnchored(start, 'default', requested);
+        const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
         expect(r.points).toEqual([{ lat: 60, lng: 24 }, { lat: 61, lng: 25 }]);
         expect(r.total).toBe(4);
@@ -444,7 +445,7 @@ describe('loadCache', () => {
         expect(cache.cacheSize()).toBe(1);
         expect(log).toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_loaded', entries: 1 }));
 
-        const r = await cache.getJunctions(BBOX, 'default');
+        const r = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -507,7 +508,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         const { cache, fetchMock, log } = await loadFresh(file);
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
-        await cache.getJunctions(BBOX, 'default');     // miss → schedules the debounced save
+        await cache.getJunctions(CLIENT, BBOX, 'default');     // miss → schedules the debounced save
         expect(existsSync(file)).toBe(false);          // not written synchronously — debounce pending
 
         await waitFor(() => existsSync(file));         // the debounced rename lands the file
@@ -526,7 +527,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         const fresh = await loadFresh(file);
         await fresh.cache.loadCache();
         expect(fresh.cache.cacheSize()).toBe(1);
-        const r = await fresh.cache.getJunctions(BBOX, 'default'); // 'hit' ⇒ served from the loaded file, not re-fetched
+        const r = await fresh.cache.getJunctions(CLIENT, BBOX, 'default'); // 'hit' ⇒ served from the loaded file, not re-fetched
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
     });
 
@@ -539,7 +540,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         try {
             const { cache, fetchMock } = await loadFresh(file);
             fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
-            await cache.getJunctions(BBOX, 'default');
+            await cache.getJunctions(CLIENT, BBOX, 'default');
             await waitFor(() => existsSync(file));
             expect(statSync(file).mode & 0o777).toBe(0o600);
         } finally {
@@ -557,7 +558,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         try {
             const { cache, fetchMock } = await loadFresh(file);
             fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
-            await cache.getJunctions(BBOX, 'default');
+            await cache.getJunctions(CLIENT, BBOX, 'default');
             await waitFor(() => existsSync(file));
             expect(existsSync(file + '.tmp')).toBe(false);
             expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -582,11 +583,11 @@ describe('TTL on read', () => {
         fetchMock.mockResolvedValueOnce([{ lat: 60.5, lng: 24.5 }]);
         fetchMock.mockResolvedValueOnce([{ lat: 61.5, lng: 25.5 }]);
 
-        expect((await cache.getJunctions(BBOX, 'default')).cache).toBe('miss');   // stored at t0
-        expect((await cache.getJunctions(BBOX, 'default')).cache).toBe('hit');    // still within TTL
+        expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('miss');   // stored at t0
+        expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('hit');    // still within TTL
 
         vi.setSystemTime(Date.now() + 61_000);        // advance the clock past the TTL
-        const afterTtl = await cache.getJunctions(BBOX, 'default');
+        const afterTtl = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(afterTtl.cache).toBe('miss');          // expired → refetched, not served stale
         expect(afterTtl.points).toEqual([{ lat: 61.5, lng: 25.5 }]);  // the fresh fetch, not the old data
         expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -599,10 +600,10 @@ describe('TTL on read', () => {
         fetchMock.mockResolvedValueOnce([{ lat: 1, lng: 1 }]);
         fetchMock.mockResolvedValueOnce([{ lat: 2, lng: 2 }]);
 
-        await cache.getJunctions(BBOX, 'default');    // miss → {1,1}
+        await cache.getJunctions(CLIENT, BBOX, 'default');    // miss → {1,1}
         vi.setSystemTime(Date.now() + 61_000);
-        await cache.getJunctions(BBOX, 'default');    // expired → refetch → {2,2}
-        const next = await cache.getJunctions(BBOX, 'default');
+        await cache.getJunctions(CLIENT, BBOX, 'default');    // expired → refetch → {2,2}
+        const next = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(next).toEqual({ cache: 'hit', points: [{ lat: 2, lng: 2 }] }); // fresh value now cached
     });
 });
@@ -627,16 +628,16 @@ describe('empty-result TTL', () => {
         fetchMock.mockResolvedValueOnce([{ lat: 1, lng: 1 }]);     // FULL, miss 1
         fetchMock.mockResolvedValueOnce([{ lat: 2, lng: 2 }]);     // EMPTY, refetch
 
-        expect((await cache.getJunctions(EMPTY, 'default')).cache).toBe('miss');
-        expect((await cache.getJunctions(FULL, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, EMPTY, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, FULL, 'default')).cache).toBe('miss');
         // Both cached: an empty answer is still worth holding briefly.
-        expect((await cache.getJunctions(EMPTY, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, EMPTY, 'default')).cache).toBe('hit');
 
         vi.setSystemTime(Date.now() + 6_000);   // past the empty TTL, inside the full one
-        const empty = await cache.getJunctions(EMPTY, 'default');
+        const empty = await cache.getJunctions(CLIENT, EMPTY, 'default');
         expect(empty.cache).toBe('miss');
         expect(empty.points).toEqual([{ lat: 2, lng: 2 }]);   // the transient empty is gone
-        expect((await cache.getJunctions(FULL, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, FULL, 'default')).cache).toBe('hit');
     });
 
     test('prune drops an empty entry on the short TTL, keeping a same-age full one', async () => {
@@ -662,8 +663,8 @@ describe('empty-result TTL', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([]);
 
-        expect((await cache.getJunctions(BBOX, 'default')).cache).toBe('miss');
-        expect((await cache.getJunctions(BBOX, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('hit');
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
@@ -679,17 +680,17 @@ describe('max-entry cap (oldest-first eviction)', () => {
         const B = { minLat: 62, minLng: 26, maxLat: 63, maxLng: 27 };
         const C = { minLat: 64, minLng: 28, maxLat: 65, maxLng: 29 };
 
-        await cache.getJunctions(A, 'default');       // oldest
+        await cache.getJunctions(CLIENT, A, 'default');       // oldest
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(B, 'default');
+        await cache.getJunctions(CLIENT, B, 'default');
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(C, 'default');        // 3rd insert → cap 2 → evicts A
+        await cache.getJunctions(CLIENT, C, 'default');        // 3rd insert → cap 2 → evicts A
 
         expect(cache.cacheSize()).toBe(2);
         // A was evicted → re-requesting it re-fetches; B and C are still hits.
-        expect((await cache.getJunctions(B, 'default')).cache).toBe('hit');
-        expect((await cache.getJunctions(C, 'default')).cache).toBe('hit');
-        const a = await cache.getJunctions(A, 'default');
+        expect((await cache.getJunctions(CLIENT, B, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, C, 'default')).cache).toBe('hit');
+        const a = await cache.getJunctions(CLIENT, A, 'default');
         expect(a.cache).toBe('miss');
     });
 });
@@ -709,13 +710,13 @@ describe('max-points cap (oldest-first eviction)', () => {
         // later refetch (the miss assertion) still has a junctions array.
         fetchMock.mockResolvedValue([{ lat: 1, lng: 1 }, { lat: 1.1, lng: 1.1 }]);
 
-        await cache.getJunctions(A, 'default');
+        await cache.getJunctions(CLIENT, A, 'default');
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(B, 'default');
+        await cache.getJunctions(CLIENT, B, 'default');
 
         expect(cache.cacheSize()).toBe(1);
-        expect((await cache.getJunctions(B, 'default')).cache).toBe('hit');
-        expect((await cache.getJunctions(A, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, B, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, A, 'default')).cache).toBe('miss');
     });
 
     test('a single entry larger than the point budget is kept — no miss-loop', async () => {
@@ -724,9 +725,9 @@ describe('max-points cap (oldest-first eviction)', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, { lat: 3, lng: 3 }]);
 
-        expect((await cache.getJunctions(A, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, A, 'default')).cache).toBe('miss');
         // Evicting the only entry would force every subsequent request to miss.
-        expect((await cache.getJunctions(A, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, A, 'default')).cache).toBe('hit');
         expect(cache.cacheSize()).toBe(1);
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -737,13 +738,13 @@ describe('max-points cap (oldest-first eviction)', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, { lat: 3, lng: 3 }, { lat: 4, lng: 4 }]); // 4 pts each
 
-        await cache.getJunctions(A, 'default');
+        await cache.getJunctions(CLIENT, A, 'default');
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(B, 'default');
+        await cache.getJunctions(CLIENT, B, 'default');
 
         expect(cache.cacheSize()).toBe(1);
-        expect((await cache.getJunctions(B, 'default')).cache).toBe('hit');
-        expect((await cache.getJunctions(A, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, B, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, A, 'default')).cache).toBe('miss');
     });
 
     test('point budget and entry cap both apply — whichever is tighter wins', async () => {
@@ -753,16 +754,16 @@ describe('max-points cap (oldest-first eviction)', () => {
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValue([{ lat: 1, lng: 1 }]); // 1 pt each — entry cap binds
 
-        await cache.getJunctions(A, 'default');
+        await cache.getJunctions(CLIENT, A, 'default');
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(B, 'default');
+        await cache.getJunctions(CLIENT, B, 'default');
         vi.setSystemTime(Date.now() + 1000);
-        await cache.getJunctions(C, 'default');
+        await cache.getJunctions(CLIENT, C, 'default');
 
         expect(cache.cacheSize()).toBe(2);
-        expect((await cache.getJunctions(B, 'default')).cache).toBe('hit');
-        expect((await cache.getJunctions(C, 'default')).cache).toBe('hit');
-        expect((await cache.getJunctions(A, 'default')).cache).toBe('miss');
+        expect((await cache.getJunctions(CLIENT, B, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, C, 'default')).cache).toBe('hit');
+        expect((await cache.getJunctions(CLIENT, A, 'default')).cache).toBe('miss');
     });
 });
 
@@ -804,7 +805,7 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         await cache.loadCache();
 
         expect(cache.cacheSize()).toBe(1);
-        const r = await cache.getJunctions(BBOX, 'default');
+        const r = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }, { lat: 60.6, lng: 24.6 }] });
         await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === 1);
     });
@@ -826,7 +827,7 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
 
         expect(cache.cacheSize()).toBe(1);
         // The newer entry survived the cap; the older one was evicted.
-        const r = await cache.getJunctions(BBOX, 'default');
+        const r = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
         // Drain the prune-on-load save (real timer) so its debounced write can't
         // leak past this test into a later one's JSON.stringify save counter.
@@ -866,8 +867,8 @@ describe('bumpAndSave', () => {
                 && Object.keys(o as object).some((k) => k.includes('|'));
         }).length;
 
-        await cache.getJunctions({ minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 }, 'default'); // miss → schedule
-        await cache.getJunctions({ minLat: 61, minLng: 25, maxLat: 62, maxLng: 26 }, 'default'); // miss → generation++, no 2nd chain
+        await cache.getJunctions(CLIENT, { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 }, 'default'); // miss → schedule
+        await cache.getJunctions(CLIENT, { minLat: 61, minLng: 25, maxLat: 62, maxLng: 26 }, 'default'); // miss → generation++, no 2nd chain
 
         await new Promise((r) => setTimeout(r, 60));   // still inside the 200ms debounce window
         expect(saves()).toBe(0);                       // nothing written yet — the burst is held
@@ -887,7 +888,7 @@ describe('bumpAndSave', () => {
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
         try {
-            await cache.getJunctions(BBOX, 'default');
+            await cache.getJunctions(CLIENT, BBOX, 'default');
             // The debounced write has not started. A mode the owner cannot
             // write makes saveCache reject; the catch must clear `saving` or
             // every later bumpAndSave returns early and the snapshot stops.
@@ -897,7 +898,7 @@ describe('bumpAndSave', () => {
             expect(existsSync(file)).toBe(false);
 
             chmodSync(dir, 0o755);
-            await cache.getJunctions({ minLat: 61, minLng: 25, maxLat: 62, maxLng: 26 }, 'default');
+            await cache.getJunctions(CLIENT, { minLat: 61, minLng: 25, maxLat: 62, maxLng: 26 }, 'default');
             await waitFor(() => existsSync(file));
         } finally {
             chmodSync(dir, 0o755);

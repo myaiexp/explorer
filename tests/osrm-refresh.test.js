@@ -26,16 +26,22 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = resolve(ROOT, 'deploy/shelly-osrm/osrm-refresh.sh');
 const UNIT = resolve(ROOT, 'deploy/shelly-osrm/osrm-foot.service');
-const DIGEST_REF = 'ghcr.io/project-osrm/osrm-backend@sha256:feed';
 
-const pinnedImage = () => readFileSync(SCRIPT, 'utf8').match(/^IMAGE=(\S+)$/m)?.[1];
+const scriptVar = (name) => readFileSync(SCRIPT, 'utf8').match(new RegExp(`^${name}=(\\S+)$`, 'm'))?.[1];
+const pinnedImage = () => scriptVar('IMAGE');
+const DIGEST_REF = `${pinnedImage().replace(/:[^:]*$/, '')}@${scriptVar('IMAGE_DIGEST')}`;
+const OTHER_REF = `ghcr.io/project-osrm/osrm-backend@sha256:${'0'.repeat(64)}`;
+// The version label the image publishes for the pinned tag: v26.10.0-amd64-debian.
+const PINNED_LABEL = pinnedImage().replace(/^.*:(v[\d.]+)-/, '$1-amd64-');
 
 const STUBS = {
     docker: `#!/bin/sh
 printf '%s\\n' "$*" >> "$STUB_LOG"
 case "$1" in
-  image) case "$*" in *--format*) echo "${DIGEST_REF}";; esac; exit 0;;
-  pull) exit 0;;
+  image)
+    [ -n "$STUB_NOT_PULLED" ] && [ ! -e "$STUB_LOG.pulled" ] && exit 1
+    case "$*" in *--format*) echo "\${STUB_LABEL-${PINNED_LABEL}}";; esac; exit 0;;
+  pull) [ -n "$STUB_FAIL_PULL" ] && exit 1; : > "$STUB_LOG.pulled"; exit 0;;
   run)
     data=""; prev=""
     for a in "$@"; do
@@ -104,13 +110,13 @@ describe('osrm-refresh.sh', () => {
     }
 
     // A processed set; `pin` writes the stamp a finished refresh leaves behind.
-    function set(name, { pin = null } = {}) {
+    function set(name, { pin = null, ref = DIGEST_REF } = {}) {
         mkdirSync(join(processed, name));
         writeFileSync(join(processed, name, 'finland-latest.osrm'), '');
         if (pin) {
             writeFileSync(
                 join(processed, name, 'osrm.env'),
-                `OSRM_IMAGE=${DIGEST_REF}\nOSRM_IMAGE_PIN=${pin}\nOSRM_SET=${name}\n`,
+                `OSRM_IMAGE=${ref}\nOSRM_IMAGE_PIN=${pin}\nOSRM_SET=${name}\n`,
             );
         }
     }
@@ -119,8 +125,42 @@ describe('osrm-refresh.sh', () => {
     const sets = () => readdirSync(processed).filter((n) => n !== 'current').sort();
     const calls = () => readFileSync(log, 'utf8');
 
-    test('pins an image', () => {
+    test('pins an image by tag and digest', () => {
         expect(pinnedImage()).toMatch(/^ghcr\.io\/project-osrm\/osrm-backend:v\d+\.\d+\.\d+/);
+        expect(scriptVar('IMAGE_DIGEST')).toMatch(/^sha256:[0-9a-f]{64}$/);
+    });
+
+    // A tag can be re-pushed. Docker verifies content against a digest reference,
+    // so one command naming the tag is one that could run a substituted image.
+    test('every docker command names the image by digest, the first pull included', () => {
+        const { code, out } = run([], { STUB_NOT_PULLED: '1' });
+        expect(code, out).toBe(0);
+        const docker = calls().split('\n').filter((l) => /^(image|pull|run) /.test(l));
+        expect(docker.some((l) => l.startsWith('pull '))).toBe(true);
+        expect(docker.filter((l) => !l.includes(DIGEST_REF))).toEqual([]);
+        expect(calls()).not.toContain(pinnedImage());
+    });
+
+    test('an image already present is not pulled again', () => {
+        expect(run().code).toBe(0);
+        expect(calls()).not.toMatch(/^pull /m);
+    });
+
+    // Docker ignores the tag once a digest is given, so bumping one of the two
+    // lines would build with an image other than the one the tag names.
+    test.each([
+        ['another version', 'v26.8.0-amd64-debian'],
+        ['another variant', PINNED_LABEL.replace('-debian', '-alpine')],
+        ['a longer version', PINNED_LABEL.replace(/^(v[\d.]+)/, '$11')],
+        ['no version', ''],
+    ])('refuses a digest whose image is labelled %s', (_what, label) => {
+        set('20200101T000000Z', { pin: pinnedImage() });
+        point('20200101T000000Z');
+        const { code, out } = run([], { STUB_LABEL: label });
+        expect(code).not.toBe(0);
+        expect(out).toMatch(/IMAGE_DIGEST/);
+        expect(calls()).not.toMatch(/^run /m);
+        expect(current()).toBe('20200101T000000Z');
     });
 
     describe('--check', () => {
@@ -135,7 +175,20 @@ describe('osrm-refresh.sh', () => {
         });
 
         test('stale when the current set was built by another image', () => {
+            set('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian', ref: OTHER_REF });
+            point('20261018T000003Z');
+            expect(run(['--check']).code).toBe(3);
+        });
+
+        // Otherwise the installer would report an upgrade that never happened.
+        test('stale when only the tag was bumped, so the refresh gets to refuse it', () => {
             set('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian' });
+            point('20261018T000003Z');
+            expect(run(['--check']).code).toBe(3);
+        });
+
+        test('stale when the same tag resolved to another digest', () => {
+            set('20261018T000003Z', { pin: pinnedImage(), ref: OTHER_REF });
             point('20261018T000003Z');
             expect(run(['--check']).code).toBe(3);
         });

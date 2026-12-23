@@ -3,6 +3,7 @@
 import type { Context } from 'hono';
 import { overpassMsOf, type AnchoredLookupResult, type LookupResult } from '../cache.js';
 import { log, type Fields } from '../log.js';
+import { ClientShareError } from '../overpass-limit.js';
 
 // Never at full precision — a start is usually the walker's home, and these
 // lines land in the service log.
@@ -11,7 +12,7 @@ export function logStart(start: { startLat: number; startLng: number }): string 
 }
 
 export type LookupResponse = {
-    event: string;                          // failures log `${event}_failed`
+    event: string;                          // failures log `${event}_failed` or `_refused`
     pointsKey: 'junctions' | 'candidates';  // the response field holding the points
     logFields: Fields;                      // context for the INFO and the ERROR line
 };
@@ -32,6 +33,10 @@ export async function respondLookup(
         return c.json({ cache: result.cache, count, total, overpassMs, [pointsKey]: result.points });
     } catch (e) {
         const err = e as Error;
+        if (e instanceof ClientShareError) {
+            log('WARN', { event: `${event}_refused`, ...logFields, err: err.message });
+            return c.json({ error: 'Too many lookups in progress. Please try again.' }, 429);
+        }
         log('ERROR', { event: `${event}_failed`, ...logFields, err: err.message });
         return c.json({ error: 'POI search is busy. Please try again.' }, 502);
     }

@@ -20,10 +20,10 @@
             <span class="brand">Wander</span>
             <div class="top-bar-right">
                 <span class="visited-count" id="visitedCount">0 visited</span>
-                <button type="button" class="overflow-btn" id="prefsBtn" onclick="openPreferencesModal()" title="Preferences" aria-label="Preferences">
+                <button type="button" class="overflow-btn" id="prefsBtn" title="Preferences" aria-label="Preferences">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
-                <button type="button" class="overflow-btn" id="overflowBtn" onclick="toggleOverflowMenu()" title="More" aria-label="More">
+                <button type="button" class="overflow-btn" id="overflowBtn" title="More" aria-label="More">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
                 </button>
                 <div class="overflow-menu" id="overflowMenu">
@@ -31,15 +31,15 @@
                         <span class="overflow-status-label">Account:</span>
                         <span class="overflow-status-value" id="syncUsername"></span>
                     </div>
-                    <button type="button" id="enableCloudBackupBtn" onclick="enableCloudBackup()" style="display:none">Enable cloud backup</button>
-                    <button type="button" id="copyBackupLinkBtn" onclick="copyBackupLink()" style="display:none">Copy backup link</button>
-                    <button type="button" id="deleteCloudDataBtn" onclick="confirmDeleteCloudData()" style="display:none">Delete cloud data</button>
-                    <button type="button" id="toggleVisitedLayerBtn" onclick="toggleVisitedLayer()">Hide visited routes</button>
-                    <button type="button" onclick="exportVisits()">Export visits</button>
-                    <button type="button" onclick="exportGPX()">Export GPX</button>
-                    <button type="button" onclick="openFITModal()">Export FIT (Garmin)</button>
-                    <button type="button" onclick="document.getElementById('importInput').click()">Import visits</button>
-                    <input type="file" id="importInput" accept=".json" style="display:none" onchange="importVisits(event)">
+                    <button type="button" id="enableCloudBackupBtn" style="display:none">Enable cloud backup</button>
+                    <button type="button" id="copyBackupLinkBtn" style="display:none">Copy backup link</button>
+                    <button type="button" id="deleteCloudDataBtn" style="display:none">Delete cloud data</button>
+                    <button type="button" id="toggleVisitedLayerBtn">Hide visited routes</button>
+                    <button type="button" id="exportVisitsBtn">Export visits</button>
+                    <button type="button" id="exportGpxBtn">Export GPX</button>
+                    <button type="button" id="exportFitBtn">Export FIT (Garmin)</button>
+                    <button type="button" id="importVisitsBtn">Import visits</button>
+                    <input type="file" id="importInput" accept=".json" style="display:none">
                 </div>
             </div>
         </div>
@@ -59,12 +59,10 @@
                         <div class="location-row">
                             <input type="text" id="location"
                                 placeholder="Address or coordinates">
-                            <button type="button" class="icon-btn" id="saveLocationBtn"
-                                onclick="toggleSaveLocation()" title="Save this location">
+                            <button type="button" class="icon-btn" id="saveLocationBtn" title="Save this location">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>
                             </button>
-                            <button type="button" class="icon-btn" id="useLocationBtn"
-                                onclick="useMyLocation()" title="Use my location">
+                            <button type="button" class="icon-btn" id="useLocationBtn" title="Use my location">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>
                             </button>
                         </div>
@@ -83,8 +81,8 @@
                     </div>
 
                     <div class="action-row">
-                        <button type="button" class="btn-primary" id="generateBtn" onclick="generateDestination()">Walk to a random...</button>
-                        <button type="button" class="btn-ghost" id="surpriseBtn" onclick="surpriseMe()" title="Random POI type and distance">Surprise me</button>
+                        <button type="button" class="btn-primary" id="generateBtn">Walk to a random...</button>
+                        <button type="button" class="btn-ghost" id="surpriseBtn" title="Random POI type and distance">Surprise me</button>
                     </div>
 
                     <select id="locationTypeSelect" class="poi-select"></select>
@@ -96,8 +94,8 @@
                                 <div class="num-input">
                                     <input type="number" id="minDistance" min="0" max="100" step="0.5" value="0" placeholder="Min">
                                     <div class="num-btns">
-                                        <button type="button" class="num-btn" onclick="stepNumInput('minDistance',0.5)" tabindex="-1">&plus;</button>
-                                        <button type="button" class="num-btn" onclick="stepNumInput('minDistance',-0.5)" tabindex="-1">&minus;</button>
+                                        <button type="button" class="num-btn" data-step-input="minDistance" data-step="0.5" tabindex="-1">&plus;</button>
+                                        <button type="button" class="num-btn" data-step-input="minDistance" data-step="-0.5" tabindex="-1">&minus;</button>
                                     </div>
                                 </div>
                             </div>
@@ -106,8 +104,8 @@
                                 <div class="num-input">
                                     <input type="number" id="maxDistance" min="0.5" max="100" step="0.5" value="5" placeholder="Max">
                                     <div class="num-btns">
-                                        <button type="button" class="num-btn" onclick="stepNumInput('maxDistance',0.5)" tabindex="-1">&plus;</button>
-                                        <button type="button" class="num-btn" onclick="stepNumInput('maxDistance',-0.5)" tabindex="-1">&minus;</button>
+                                        <button type="button" class="num-btn" data-step-input="maxDistance" data-step="0.5" tabindex="-1">&plus;</button>
+                                        <button type="button" class="num-btn" data-step-input="maxDistance" data-step="-0.5" tabindex="-1">&minus;</button>
                                     </div>
                                 </div>
                             </div>
@@ -116,8 +114,8 @@
                                 <div class="num-input">
                                     <input type="number" id="maxMinutes" min="6" max="1200" step="5" placeholder="Time" aria-label="Max walking time in minutes, at 5 km/h">
                                     <div class="num-btns">
-                                        <button type="button" class="num-btn" onclick="stepBudgetMinutes(5)" tabindex="-1">&plus;</button>
-                                        <button type="button" class="num-btn" onclick="stepBudgetMinutes(-5)" tabindex="-1">&minus;</button>
+                                        <button type="button" class="num-btn" data-step-minutes="5" tabindex="-1">&plus;</button>
+                                        <button type="button" class="num-btn" data-step-minutes="-5" tabindex="-1">&minus;</button>
                                     </div>
                                 </div>
                             </div>
@@ -128,11 +126,11 @@
                     <div class="input-group">
                         <label for="spreadSlider">Route spread</label>
                         <div class="slider-row">
-                            <button type="button" class="spread-adj" onclick="adjustSpread(-5)">&minus;</button>
+                            <button type="button" class="spread-adj" data-step-spread="-5">&minus;</button>
                             <span class="slider-label">Direct</span>
                             <input type="range" id="spreadSlider" min="0" max="100" value="50" step="5">
                             <span class="slider-label">Wide</span>
-                            <button type="button" class="spread-adj" onclick="adjustSpread(5)">+</button>
+                            <button type="button" class="spread-adj" data-step-spread="5">+</button>
                         </div>
                     </div>
 
@@ -146,7 +144,7 @@
                         <span>Avoid backtracking <span class="hint">(wider loops, closer to your distance)</span></span>
                     </label>
 
-                    <button type="button" class="btn-ghost btn-full" id="pickDestBtn" onclick="togglePickMode()">Pick on map</button>
+                    <button type="button" class="btn-ghost btn-full" id="pickDestBtn">Pick on map</button>
 
                     <div class="loading" id="loading">
                         <div class="loading-pulse"></div>
@@ -172,17 +170,17 @@
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
                             </a>
                             <a href="#" id="streetViewLink" target="_blank">Street View</a>
-                            <button type="button" class="link-icon-btn" onclick="openFITModal()" title="Send to Garmin watch">
+                            <button type="button" class="link-icon-btn" id="sendToWatchBtn" title="Send to Garmin watch">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><polyline points="12 10 12 12 13 13"/><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05"/><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/></svg>
                             </button>
-                            <button type="button" class="link-icon-btn" onclick="copyRouteLink()" title="Copy link">
+                            <button type="button" class="link-icon-btn" id="copyRouteLinkBtn" title="Copy link">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                             </button>
                         </div>
                         <div class="elevation-container" id="elevationContainer"></div>
                         <div class="result-actions">
-                            <button type="button" class="btn-visited" id="markVisitedBtn" onclick="toggleVisited()">Mark as visited</button>
-                            <button type="button" class="btn-favorite" id="favoriteBtn" onclick="toggleFavorite()">
+                            <button type="button" class="btn-visited" id="markVisitedBtn">Mark as visited</button>
+                            <button type="button" class="btn-favorite" id="favoriteBtn">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>
                             </button>
                         </div>
@@ -198,7 +196,7 @@
                     <div class="history-section" id="historySection">
                         <div class="history-header">Recent</div>
                         <div class="history-list" id="historyList"></div>
-                        <button type="button" class="history-more" id="historyMoreBtn" onclick="toggleHistoryExpanded()"></button>
+                        <button type="button" class="history-more" id="historyMoreBtn"></button>
                     </div>
 
                     <p class="explored-count" id="exploredCount" style="display:none"></p>
@@ -207,8 +205,8 @@
         </div>
 
         <!-- FIT export modal -->
-        <div class="modal-backdrop" id="fitModal" onclick="closeFITModal(event)">
-            <div class="modal" role="dialog" aria-labelledby="fitModalTitle" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" id="fitModal">
+            <div class="modal" role="dialog" aria-labelledby="fitModalTitle">
                 <div class="modal-header" id="fitModalTitle">Send to Garmin watch</div>
                 <p class="modal-intro">Download the route as a Garmin <code>.fit</code> course file, then transfer it to your watch:</p>
                 <ol class="modal-steps">
@@ -230,15 +228,15 @@
                     </ul>
                 </details>
                 <div class="modal-actions">
-                    <button type="button" class="btn-ghost" onclick="closeFITModal()">Cancel</button>
-                    <button type="button" class="btn-primary" onclick="confirmFITExport()">Download .fit</button>
+                    <button type="button" class="btn-ghost" id="fitCancelBtn">Cancel</button>
+                    <button type="button" class="btn-primary" id="fitDownloadBtn">Download .fit</button>
                 </div>
             </div>
         </div>
 
         <!-- Preferences modal -->
-        <div class="modal-backdrop" id="prefsModal" onclick="closePreferencesModal(event)">
-            <div class="modal" role="dialog" aria-labelledby="prefsModalTitle" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" id="prefsModal">
+            <div class="modal" role="dialog" aria-labelledby="prefsModalTitle">
                 <div class="modal-header" id="prefsModalTitle">Preferences</div>
                 <div class="prefs-section">
                     <div class="prefs-label">Route color</div>
@@ -246,7 +244,7 @@
                     <div class="swatch-grid" id="routeColorSwatches"></div>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn-primary" onclick="closePreferencesModal()">Done</button>
+                    <button type="button" class="btn-primary" id="prefsDoneBtn">Done</button>
                 </div>
             </div>
         </div>
@@ -307,6 +305,7 @@
     <script src="overflow-menu.js?v=__COMMIT__" defer></script>
     <script src="time-budget.js?v=__COMMIT__" defer></script>
     <script src="form-controls.js?v=__COMMIT__" defer></script>
+    <script src="page-controls.js?v=__COMMIT__" defer></script>
     <script src="app.js?v=__COMMIT__" defer></script>
 </body>
 </html>

@@ -38,13 +38,14 @@ function annulusKey(anchor: PoolAnchor): string {
 // (`out center` versus `out body; >; out skel qt;`), so a shared key would serve
 // junction points as road candidates.
 export async function getPoisAnchored(
+    client: string,
     anchor: PoolAnchor,
     typesKey: string,
     filters: string[],
 ): Promise<AnchoredLookupResult> {
     const wide = wideBboxFromStart(anchor);
     const key = anchoredKey('p', anchor, `${typesKey}|${annulusKey(anchor)}`);
-    const result = await lookupOrFetch(key, async () => {
+    const result = await lookupOrFetch(client, key, async () => {
         const pois = await fetchPoisFromOverpass(wide, filters);
         return filterToAnnulus(pois, anchor.startLat, anchor.startLng, anchor.minKm, anchor.maxKm);
     });
@@ -52,12 +53,13 @@ export async function getPoisAnchored(
 }
 
 export async function getRoadsAnchored(
+    client: string,
     anchor: PoolAnchor,
     exclude: ExcludePreset,
 ): Promise<AnchoredLookupResult> {
     const wide = wideBboxFromStart(anchor);
     const key = anchoredKey('r', anchor, `${exclude}|${annulusKey(anchor)}`);
-    const result = await lookupOrFetch(key, async () => {
+    const result = await lookupOrFetch(client, key, async () => {
         const roads = await fetchRoadsFromOverpass(wide, exclude);
         return filterToAnnulus(roads, anchor.startLat, anchor.startLng, anchor.minKm, anchor.maxKm);
     });

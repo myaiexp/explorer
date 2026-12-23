@@ -219,6 +219,16 @@ describe('deploy/nginx-wander-headers.conf (finding #7059)', () => {
         expect(connect).toContain('https://api.open-meteo.com');
     });
 
+    test('script-src refuses inline script; only style-src keeps the exception', () => {
+        // An injected on* attribute or <script> would run beside the backup bearer.
+        const csp = cspFrom(headers);
+        const script = cspTokens(csp, 'script-src');
+        expect(script).toContain("'self'");
+        expect(script.filter((token) => /^'(unsafe-|nonce-|sha\d)/.test(token))).toEqual([]);
+        // index.html has style= attributes.
+        expect(cspTokens(csp, 'style-src')).toContain("'unsafe-inline'");
+    });
+
     test('CSP does not allow the Cloudflare beacon (finding #12872)', () => {
         // The apex sub_filter injects an unpinned beacon.min.js into every HTML
         // response. This page holds the backup bearer, so the header must not

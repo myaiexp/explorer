@@ -2,7 +2,7 @@
 
 import type { Hono, Context } from 'hono';
 import type { AnchoredLookupResult } from '../cache.js';
-import { ipRateLimit } from '../rate-limit.js';
+import { clientIp, ipRateLimit } from '../rate-limit.js';
 import { parsePoiRequest, parseRoadRequest, type PoolAnchor } from '../lib/parse-pool-request.js';
 import { readParsedBody } from '../lib/post-body.js';
 import { filtersForTypes } from '../poi-catalog.js';
@@ -48,13 +48,13 @@ export function registerPoolRoutes(app: Hono): void {
         const resolved = filtersForTypes(parsed.types);
         if (!resolved.ok) return c.json({ error: resolved.error }, 400);
         return respondWithPool(c, 'pois', parsed.anchor, resolved.typesKey,
-            () => getPoisAnchored(parsed.anchor, resolved.typesKey, resolved.filters));
+            () => getPoisAnchored(clientIp(c), parsed.anchor, resolved.typesKey, resolved.filters));
     });
 
     app.post('/roads', roadsRateLimit, async c => {
         const parsed = await readParsedBody(c, parseRoadRequest);
         if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
         return respondWithPool(c, 'roads', parsed.anchor, parsed.exclude,
-            () => getRoadsAnchored(parsed.anchor, parsed.exclude));
+            () => getRoadsAnchored(clientIp(c), parsed.anchor, parsed.exclude));
     });
 }

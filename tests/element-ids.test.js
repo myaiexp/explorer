@@ -33,8 +33,12 @@ const VARIABLE_LOOKUPS = {
         /\bid: '([\w-]+)'/g),
     'form-controls.js: id': [
         ...quoted(capture(sourceOf('form-controls.js'), /for \(const id of \[([^\]]*)\]\)/)),
-        ...all(INDEX_HTML, /stepNumInput\('([\w-]+)'/g),
+        ...all(INDEX_HTML, /\bdata-step-input="([\w-]+)"/g),
     ],
+    'page-controls.js: id': all(
+        ['CLICKS', 'BACKDROPS'].map((table) =>
+            capture(sourceOf('page-controls.js'), new RegExp(`const PAGE_${table} = \\{([\\s\\S]*?)\\n\\};`))).join('\n'),
+        /^\s+([\w-]+): \(\) =>/gm),
 };
 
 /** Every lookup: `ids` it can ask for, or `variable` when the argument names none. */
@@ -91,5 +95,7 @@ describe('element ids the scripts look up', () => {
         expect(VARIABLE_LOOKUPS['settings.js: f.id']).toContain('winterMode');
         expect(VARIABLE_LOOKUPS['form-controls.js: id']).toEqual(
             expect.arrayContaining(['location', 'minDistance']));
+        expect(VARIABLE_LOOKUPS['page-controls.js: id']).toEqual(
+            expect.arrayContaining(['generateBtn', 'fitModal']));
     });
 });

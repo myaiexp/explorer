@@ -80,4 +80,15 @@ describe('post', () => {
         expect(seen[1]!.url).toBe('http://localhost/roads');
         expect(await seen[1]!.text()).toBe('{not json');
     });
+
+    test('passes `client` as the TCP peer, and no env without one', async () => {
+        const envs: unknown[] = [];
+        const fetch = async (_req: Request, env?: unknown) => {
+            envs.push(env);
+            return new Response('{}');
+        };
+        await post(fetch, '/pois', {}, { client: '203.0.113.7' });
+        await post(fetch, '/pois', {});
+        expect(envs).toEqual([{ incoming: { socket: { remoteAddress: '203.0.113.7' } } }, undefined]);
+    });
 });

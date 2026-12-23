@@ -7,8 +7,8 @@
 // route-restore.js (route to a known destination), result-panel.js (the panel's derived button state), generate.js
 // (the pick-a-new-destination pipeline), pick-mode.js, share-link.js,
 // spread-control.js, visited.js, location-input.js, poi-types.js, prefs-modal.js,
-// overflow-menu.js and form-controls.js. Each states what it is loaded after in
-// its own header.
+// overflow-menu.js, form-controls.js and page-controls.js (what each button runs).
+// Each states what it is loaded after in its own header.
 
 // Re-render every localStorage-backed view. Fired on wander-sync-state-change
 // so a cloud sync that lands AFTER the initial paint — the own-device merge or

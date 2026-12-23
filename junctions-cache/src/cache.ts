@@ -93,7 +93,10 @@ export function overpassMsOf(result: LookupResult): number | undefined {
 // Shared hit / inflight-join / Overpass-miss protocol. Key derivation and the
 // result projection (identity vs filterToBbox) stay in the wrappers so a TTL,
 // inflight, or persist fix cannot fork between bbox and anchored modes.
+// `client` is the rate-limit key (clientIp) a miss is charged to; hits and
+// inflight joins cost Overpass nothing, so they are never charged.
 export async function lookupOrFetch(
+    client: string,
     key: string,
     fetchFn: () => Promise<CachedPoint[]>,
 ): Promise<LookupResult> {
@@ -110,7 +113,7 @@ export async function lookupOrFetch(
     // t0 spans any throttle-queue wait too, so overpassMs reflects total miss
     // latency under contention (it equals raw fetch time when slots are free).
     const t0 = Date.now();
-    const promise = runWithOverpassSlot(fetchFn);
+    const promise = runWithOverpassSlot(client, fetchFn);
     inflight.set(key, promise);
     try {
         const points = await promise;
@@ -124,19 +127,21 @@ export async function lookupOrFetch(
     }
 }
 
-export async function getJunctions(bbox: Bbox, exclude: ExcludePreset): Promise<LookupResult> {
-    return lookupOrFetch(keyFor(bbox, exclude), () => fetchJunctionsFromOverpass(bbox, exclude));
+export async function getJunctions(client: string, bbox: Bbox, exclude: ExcludePreset): Promise<LookupResult> {
+    return lookupOrFetch(client, keyFor(bbox, exclude), () => fetchJunctionsFromOverpass(bbox, exclude));
 }
 
 // Cache a wide-bbox fetch by (start, maxKm, exclude); filter to `requested`
 // before returning so the wire payload stays small.
 export async function getJunctionsAnchored(
+    client: string,
     anchor: Anchor,
     exclude: ExcludePreset,
     requested: Bbox
 ): Promise<AnchoredLookupResult> {
     const wide = wideBboxFromStart(anchor);
     const result = await lookupOrFetch(
+        client,
         startKeyFor(anchor, exclude),
         () => fetchJunctionsFromOverpass(wide, exclude)
     );

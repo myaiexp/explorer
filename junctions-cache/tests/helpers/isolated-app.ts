@@ -70,7 +70,8 @@ export async function resetCacheModules<T>(cachePath: string, load: () => Promis
     return load();
 }
 
-export type AppFetch = (req: Request) => Promise<Response>;
+// `env` is what @hono/node-server hands the app: the TCP peer clientIp() reads.
+export type AppFetch = (req: Request, env?: unknown) => Promise<Response>;
 
 export async function loadServer<T extends object>(
     pick: () => Promise<T>,
@@ -87,6 +88,7 @@ export async function loadServer<T extends object>(
 export type PostOptions = {
     raw?: string;
     headers?: Record<string, string>;
+    client?: string;    // the TCP peer address; absent, every call is one client
 };
 
 // One POST shape for every route suite. Path is positional — a default of
@@ -96,12 +98,12 @@ export async function post(
     fetch: AppFetch,
     path: string,
     body: unknown,
-    { raw, headers }: PostOptions = {},
+    { raw, headers, client }: PostOptions = {},
 ): Promise<{ status: number; body: any }> {
     const res = await fetch(new Request('http://localhost' + path, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
         body: raw ?? JSON.stringify(body),
-    }));
+    }), client === undefined ? undefined : { incoming: { socket: { remoteAddress: client } } });
     return { status: res.status, body: await res.json() };
 }
