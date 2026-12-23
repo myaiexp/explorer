@@ -2,13 +2,61 @@
 // copy differs — wander migrates in the server build, not deploy's generic step — so
 // the renderRefusal cases assert wander's own resolution path.
 import { describe, it, expect } from 'vitest';
-import { decideMigrate, renderRefusal, type PendingMigration } from './migrate-guard.js';
+import { decideMigrate, renderRefusal, selectPending, type PendingMigration } from './migrate-guard.js';
 
 const destructive = (tag: string): PendingMigration => ({
   tag,
   findings: [{ line: 21, kind: 'DROP COLUMN', statement: 'ALTER TABLE visits DROP COLUMN c' }],
 });
 const additive = (tag: string): PendingMigration => ({ tag, findings: [] });
+
+describe('selectPending', () => {
+  const older = { tag: '0001_a', when: 100 };
+  const newest = { tag: '0002_b', when: 200 };
+  const unapplied = { tag: '0003_c', when: 300 };
+  const entries = [older, newest, unapplied];
+
+  it('selects every entry on a database that has never been migrated', () => {
+    expect(selectPending(entries, null)).toEqual(entries);
+  });
+
+  it('selects only entries newer than the last applied one, which is itself applied', () => {
+    expect(selectPending(entries, 200)).toEqual([unapplied]);
+  });
+
+  it('selects nothing once the newest entry is applied', () => {
+    expect(selectPending(entries, 300)).toEqual([]);
+  });
+
+  it('treats an applied `when` of 0 as a value, not as never migrated', () => {
+    expect(selectPending([{ tag: '0000_z', when: 0 }, older], 0)).toEqual([older]);
+  });
+
+  it('leaves out an entry older than the last applied one, as drizzle does', () => {
+    // A branch's migration generated before one that has already landed: drizzle compares
+    // against the single greatest created_at and skips it, so it cannot bite here.
+    expect(selectPending([{ tag: '0003_late', when: 150 }], 200)).toEqual([]);
+  });
+});
+
+describe('selectPending into decideMigrate', () => {
+  // 0002 drops indexes and stays on disk forever, so only the filter keeps it from
+  // refusing every later migration.
+  const history = [
+    { when: 100, ...destructive('0002_x') },
+    { when: 200, ...additive('0003_x') },
+  ];
+  const decide = (applied: number | null) =>
+    decideMigrate({ mainCheckout: false, pending: selectPending(history, applied), force: false });
+
+  it('ignores a destructive migration that is already applied', () => {
+    expect(decide(100)).toEqual({ action: 'run' });
+  });
+
+  it('refuses the same migration while it is still pending', () => {
+    expect(decide(99)).toMatchObject({ action: 'refuse', offenders: [{ tag: '0002_x' }] });
+  });
+});
 
 describe('decideMigrate', () => {
   it('refuses destructive pending DDL from a worktree', () => {
@@ -38,12 +86,6 @@ describe('decideMigrate', () => {
     expect(decideMigrate({ mainCheckout: false, pending: [destructive('0004_x')], force: true })).toEqual({
       action: 'run',
     });
-  });
-
-  it('ignores an already-applied destructive migration — only pending ones can bite', () => {
-    // The caller filters by drizzle's own gate. 0002 drops four indexes and stays on
-    // disk forever; nothing pending means nothing to refuse.
-    expect(decideMigrate({ mainCheckout: false, pending: [], force: false })).toEqual({ action: 'run' });
   });
 
   it('reports only the offending members of a mixed pending set', () => {

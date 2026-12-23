@@ -74,7 +74,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
 | `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` |
-| `visits-io.js` | `visits-import.test.js` |
+| `visits-io.js` | `visits-import.test.js`, `export-download.test.js` (export contents, export → import round trip) |
 | `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js` |
 | `loop-builders.js` | `loop-builders.test.js`, `junction-loop.test.js` (shared setup: `helpers/loop-builders-suite.js`) |
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |

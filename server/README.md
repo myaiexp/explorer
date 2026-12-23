@@ -23,8 +23,9 @@ migration containing destructive DDL (drop, rename, truncate, `SET NOT NULL`,
 a type change) and points at `deploy`, which runs drizzle-kit from
 `~/Projects/wander` right after the push. Additive DDL still applies
 straight from a worktree. `--force` overrides. The policy is two pure modules,
-`src/lib/migrate-guard.ts` and `src/lib/destructive-ddl.ts`, both unit-tested
-against this repo's own migrations.
+`src/lib/migrate-guard.ts` and `src/lib/destructive-ddl.ts`. Their inputs come from
+`src/lib/main-checkout.ts` (worktree or main checkout, tested against real git) and
+`src/lib/last-applied-migration.ts` (what is applied, tested against `wander_test`).
 
 Use `db:reset:test` for the test DB; it resolves the same guarded `*_test` URL
 the suite uses, so it cannot point at prod.

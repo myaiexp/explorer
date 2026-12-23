@@ -42,6 +42,15 @@ export type MigrateGuardVerdict =
   | { action: 'refuse'; offenders: PendingMigration[] };
 
 /**
+ * The journal entries drizzle-kit would apply. This is drizzle's own gate, not an
+ * approximation of it: its migrator applies every entry whose `when` exceeds the
+ * single greatest `created_at` in its table (`applied`; null = never migrated).
+ */
+export function selectPending<T extends { when: number }>(entries: T[], applied: number | null): T[] {
+  return entries.filter((e) => applied === null || e.when > applied);
+}
+
+/**
  * Refuse only when all three hold: destructive DDL, pending (so drizzle really would
  * apply it), and a tree that is not the one prod runs. Anything else runs.
  */
