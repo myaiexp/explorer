@@ -1,8 +1,8 @@
 // Route file export — GPX + Garmin FIT course files and the FIT modal open/close.
 // Reads the active route via getCurrentSession() (session-state.js) and turns it
 // into a downloadable file; uses FitEncoder (fit-encoder.js) and fetchElevations
-// (elevation.js). The functions are called from index.html onclick handlers as
-// globals; the FIT modal owns its own Escape wiring at the bottom of this file.
+// (elevation.js). The buttons are bound in page-controls.js; the FIT modal owns
+// its own Escape wiring at the bottom of this file.
 
 function exportGPX() {
     const session = getCurrentSession();
