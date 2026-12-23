@@ -6,8 +6,9 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
+    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip, drainFlushPump,
 } from './helpers/sync-harness.js';
+import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
 
 describe('WanderSync.accept', () => {
@@ -166,11 +167,108 @@ describe('WanderSync.accept', () => {
         // edit or delete would address a cloud row that does not exist.
         const mintedId = JSON.parse(localStorage.getItem('walk_saved_locations'))[1].id;
         expect(mintedId).toEqual(expect.any(String));
-        expect(JSON.parse(init.body)).toEqual({
+        expect(JSON.parse(init.body)).toMatchObject({
             visits: [visit],
             favorites: [favorite],
             savedLocations: [withId, { ...legacy, id: mintedId }],
             history: [trip],
         });
+    });
+
+    // One row the server refuses would fail the import, and every later attempt too.
+    test('a numeric-id visit is repaired and an unusable one left out, so the good rows upload', async () => {
+        const good = serverTrip({ id: 'visit-1' });
+        const numeric = serverTrip({ id: 1714500000000 });
+        const unusable = serverTrip({ id: 'visit-3', destLat: null });
+        setLocation('/wander/');
+        setLocalStorage({ walk_visits: JSON.stringify([good, numeric, unusable]) });
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 204 },
+        });
+        loadSync();
+        await expect(window.WanderSync.accept()).resolves.toEqual({ skipped: 1 });
+
+        const [, init] = global.fetch.mock.calls.find(([url]) => url.endsWith('/import'));
+        expect(JSON.parse(init.body).visits.map((v) => v.id)).toEqual(['visit-1', '1714500000000']);
+        expect(JSON.parse(localStorage.getItem('walk_visits')))
+            .toEqual([good, { ...numeric, id: '1714500000000' }, unusable]);
+    });
+
+    test('fails, rather than upload ids this device does not hold, when they cannot be stored', async () => {
+        setLocation('/wander/');
+        setLocalStorage({ walk_visits: JSON.stringify([serverTrip({ id: 5 })]) });
+        mockFetch({ 'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' } });
+        loadSync();
+        const write = vi.spyOn(globalThis, 'writeStoredArray').mockReturnValue(false);
+        await expect(window.WanderSync.accept()).rejects.toThrow(/repaired/);
+        write.mockRestore();
+        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/import'))).toBe(false);
+        expect(window.WanderSync.getState().state).toBe('anonymous');
+    });
+});
+
+// The import carries the sections as they were when it was sent. mergeSection never
+// uploads a local-only row, so a change made during the upload has to be queued.
+describe('changes made while the upload is in flight', () => {
+    // Start accept() and stop it at the import request.
+    async function acceptUntilImport() {
+        setLocation('/wander/');
+        setLocalStorage({ walk_visits: JSON.stringify([serverTrip({ id: 'old' })]) });
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'PUT /wander/api/rugged-pine-42/visits/new': { status: 204 },
+            'DELETE /wander/api/rugged-pine-42/visits/old': { status: 204 },
+            'DELETE /wander/api/rugged-pine-42': { status: 204 },
+        });
+        const answer = global.fetch;
+        let respond;
+        global.fetch = vi.fn((url, opts) => (url.endsWith('/import')
+            ? new Promise((resolve) => { respond = (status) => resolve(jsonResponse({}, { status })); })
+            : answer(url, opts)));
+        loadSync();
+        const accepting = window.WanderSync.accept();
+        await vi.waitFor(() => expect(respond).toBeDefined());
+        return { accepting, respond };
+    }
+    const rowRequests = () => global.fetch.mock.calls
+        .filter(([url]) => url.includes('/visits/'))
+        .map(([url, o]) => [o.method, url.split('/').pop(), o.body && JSON.parse(o.body)]);
+
+    test('are sent, in order, once the account is bound', async () => {
+        const { accepting, respond } = await acceptUntilImport();
+        const row = serverTrip({ id: 'new' });
+        window.WanderSync.mutate('visits', 'put', 'new', row);
+        window.WanderSync.mutate('visits', 'delete', 'old');
+        await drainFlushPump();
+        expect(rowRequests()).toEqual([]);
+
+        respond(204);
+        await accepting;
+        await drainFlushPump();
+        expect(rowRequests()).toEqual([['PUT', 'new', row], ['DELETE', 'old', undefined]]);
+        expect(window.WanderSync.getState().outboxLength).toBe(0);
+    });
+
+    test('are dropped when the import fails, so no later account receives them', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { accepting, respond } = await acceptUntilImport();
+        window.WanderSync.mutate('visits', 'delete', 'old');
+        respond(500);
+        await expect(accepting).rejects.toThrow();
+        window.WanderSync.mutate('visits', 'put', 'new', serverTrip({ id: 'new' }));
+        await drainFlushPump();
+        expect(rowRequests()).toEqual([]);
+        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+    });
+
+    test('are still sent when the address bar cannot be updated', async () => {
+        const { accepting, respond } = await acceptUntilImport();
+        window.WanderSync.mutate('visits', 'delete', 'old');
+        vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
+        respond(204);
+        await expect(accepting).rejects.toThrow('SecurityError');
+        await drainFlushPump();
+        expect(rowRequests()).toEqual([['DELETE', 'old', undefined]]);
     });
 });

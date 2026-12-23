@@ -18,10 +18,12 @@ beforeAll(() => {
 
 const errors = [];
 const successes = [];
+const warnings = [];
 
 beforeEach(() => {
     errors.length = 0;
     successes.length = 0;
+    warnings.length = 0;
     // Match index.html: all three controls start hidden so a missed
     // updateSyncMenu cannot pass as "copy already visible".
     document.body.innerHTML =
@@ -31,6 +33,7 @@ beforeEach(() => {
         '<button id="deleteCloudDataBtn" style="display:none"></button>';
     globalThis.showError = (m) => errors.push(m);
     globalThis.showSuccess = (m) => successes.push(m);
+    globalThis.showWarning = (m) => warnings.push(m);
     globalThis.closeOverflowMenuIfOpen = vi.fn();
     // harness deletes WanderSyncUI each test so the toast hook doesn't
     // intercept requestConsent in other suites; re-bind the real one.
@@ -185,6 +188,22 @@ describe('showConsentToast', () => {
         expect(errors).toHaveLength(1);
         expect(errors[0]).toMatch(/too large/i);
         expect(errors[0]).not.toMatch(/try again later/i);
+    });
+
+    test.each([
+        [1, 'Cloud backup enabled. 1 damaged entry could not be backed up and is on this device only.'],
+        [2, 'Cloud backup enabled. 2 damaged entries could not be backed up and are on this device only.'],
+    ])('says how many rows were left out of the backup (%i)', async (count, message) => {
+        localStorage.setItem('walk_visits', JSON.stringify(Array(count).fill({ destName: 'no coordinates' })));
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 204 },
+        });
+        const pending = globalThis.showConsentToast();
+        button('Accept').click();
+        await expect(pending).resolves.toBe('accepted');
+        expect(warnings).toEqual([message]);
+        expect(successes).toEqual([]);
     });
 
     test('timer does not decline() while Accept is in flight', async () => {

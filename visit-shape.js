@@ -1,18 +1,19 @@
 // Visit-row shape rules — what a usable visit looks like, owned in one place.
 
-// Two consumers, one rule set: importVisits (visits-io.js) gates an untrusted
+// One rule set for every consumer: importVisits (visits-io.js) gates an untrusted
 // backup file through normalizeVisit before anything is persisted, and
 // renderVisitedLayer (map-view.js) asks visitRenderParts what it can safely draw
-// for a row that is ALREADY in storage. Sharing the rules is what guarantees a
-// row that survives import can always be rendered — separate rules could
-// disagree (import accepting anything array-shaped, render dereferencing fields
-// blind), and a single bad row would abort app.js's top-level init on every
-// later page load.
+// for a row that is ALREADY in storage. sync-repair.js puts stored rows through
+// normalizeVisit and idOrNull before the first cloud upload. Sharing the rules
+// is what guarantees a row that survives import can always be rendered — separate
+// rules could disagree (import accepting anything array-shaped, render
+// dereferencing fields blind), and a single bad row would abort app.js's
+// top-level init on every later page load.
 // destCoordsOrNull is the dest-only slice of that gate: favorites.js and
 // history.js skip a stored row that lacks drawable dest coords the same way.
 // Pure: no DOM, no network, no storage — depends on nothing, so
-// it only has to be loaded before its consumers (map-view.js, favorites.js,
-// history.js, then visits-io.js).
+// it only has to be loaded before its consumers (sync-repair.js, map-view.js,
+// favorites.js, history.js, then visits-io.js).
 
 // TWIN: server/src/lib/route-coords.ts (MAX_ROUTE_COORDS, LAT_*/LNG_* bounds) and
 // server/src/lib/validate-fields.ts (MAX_LABEL_LEN / MAX_NAME_LEN / MAX_DATE_LEN /
@@ -200,6 +201,8 @@ function visitRenderParts(visit) {
     };
 }
 
+globalThis.MAX_LABEL_LEN = MAX_LABEL_LEN;
+globalThis.idOrNull = idOrNull;
 globalThis.normalizeVisit = normalizeVisit;
 globalThis.destCoordsOrNull = destCoordsOrNull;
 globalThis.visitRenderParts = visitRenderParts;

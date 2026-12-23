@@ -169,7 +169,7 @@
         // Last-write-wins by updatedAt per id
         var local = readSection(section);
         var byId = {};
-        local.forEach(function (row) { if (row.id) { byId[row.id] = row; } });
+        local.forEach(function (row) { if (row && row.id) { byId[row.id] = row; } });
         serverRows.forEach(function (row) {
             if (!row.id) { return; }
             var op = pending[row.id];

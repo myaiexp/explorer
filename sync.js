@@ -1,12 +1,13 @@
 // Cloud-backup sync engine — the auth triple + public API. It owns the
-// account/consent state and the authenticated transport; the three data-heavy
+// account/consent state and the authenticated transport; the data-heavy
 // sub-concerns live in sibling modules this file composes:
 //   • sync-flush.js    — the single-flight backoff flush worker, over the durable
 //                        outbox (sync-outbox.js) and the account-full hold
 //                        (sync-quota-hold.js)
 //   • sync-sections.js — read/merge/normalize/write of the four synced sections
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
-//   • sync-accept.js   — account creation + the first upload of this device
+//   • sync-accept.js   — account creation + the first upload of this device, with
+//                        its stored rows repaired by sync-repair.js
 //
 // Consent-toast hook contract:
 //   Register: window.WanderSyncUI = { showConsentToast: function() { return Promise<'accepted'|'declined'> } }
@@ -14,7 +15,7 @@
 //   If window.WanderSyncUI?.showConsentToast is not set, requestConsent() falls back to window.confirm().
 //
 // Load order: net.js (for fetchWithTimeout) + sync-outbox.js + sync-quota-hold.js
-// + sync-flush.js + sync-sections.js + sync-init.js + sync-accept.js BEFORE this; this BEFORE app.js.
+// + sync-flush.js + sync-sections.js + sync-init.js + sync-repair.js + sync-accept.js BEFORE this; this BEFORE app.js.
 
 (function () {
     'use strict';
@@ -141,13 +142,13 @@
 
     // ── Account creation ─────────────────────────────────────────────────────────
 
-    // accept() lives in sync-accept.js, writing the auth triple back through the
-    // same two setters sync-init.js uses.
-    var acceptAccount = globalThis.createSyncAccept({
+    // Writes the auth triple back through the same two setters sync-init.js uses.
+    var accountCreator = globalThis.createSyncAccept({
         apiFetch: apiFetch,
         writeConsentRecord: writeConsentRecord,
         setAuth: setAuth,
         setToken: setToken,
+        enqueue: function (entry) { flushWorker.enqueue(entry); },
         fireStateChange: fireStateChange
     });
 
@@ -245,7 +246,7 @@
         },
 
         accept: function () {
-            return acceptAccount();
+            return accountCreator.accept();
         },
 
         decline: function () {
@@ -270,8 +271,9 @@
         },
 
         mutate: function (section, op, id, data) {
-            if (_state !== 'accepted') { return; }
-            flushWorker.enqueue({ section: section, op: op, id: id, data: data });
+            var entry = { section: section, op: op, id: id, data: data };
+            if (accountCreator.hold(entry) || _state !== 'accepted') { return; }
+            flushWorker.enqueue(entry);
         },
 
         // Test/inspection hook onto the flush worker's outbox. whenDrained()

@@ -63,8 +63,10 @@ export const SCRIPT_DEPS = {
     // The state machine reads the section helpers directly (mergeSection /
     // populateSection / wipeSections), so it needs them loaded too.
     'sync-init':    ['sync-sections'],
-    // accept() reads and rewrites the local sections it uploads.
-    'sync-accept':  ['sync-sections'],
+    // Stored rows go through the real normalizeVisit / idOrNull rules.
+    'sync-repair':  ['visit-shape'],
+    // accept() reads, repairs and rewrites the local sections it uploads.
+    'sync-accept':  ['sync-sections', 'sync-repair'],
     // restoreFromHash gates on inFinland so a shared Stockholm link never
     // hits OSRM-foot. Tests load share-link for real; bbox is the one
     // collaborator that is not faked.

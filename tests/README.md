@@ -65,7 +65,7 @@ Examples from the map: `screening → [geo-utils, novelty]`, `osrm → [net, geo
 
 ### File naming
 
-Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `sync` / `sync-accept` / `sync-flush` / `sync-sections` each have their own). Some suites are named after the behavior they pin, not the source file — grep the source name rather than assuming `tests/foo.test.js` exists:
+Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `sync` / `sync-accept` / `sync-flush` / `sync-repair` / `sync-sections` each have their own). Some suites are named after the behavior they pin, not the source file — grep the source name rather than assuming `tests/foo.test.js` exists:
 
 | Source | Tests |
 | --- | --- |

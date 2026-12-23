@@ -1,6 +1,6 @@
 // Cloud-backup UI — consent toast plus the overflow-menu sync controls.
 
-// WanderSync lives in sync.js; showError/showSuccess in toast.js — both loaded
+// WanderSync lives in sync.js; showError/showSuccess/showWarning in toast.js — both loaded
 // before this and used as globals.
 
 function showConsentToast() {
@@ -56,8 +56,15 @@ function showConsentToast() {
             acceptBtn.disabled = true;
             declineBtn.disabled = true;
             acceptBtn.textContent = 'Saving…';
-            WanderSync.accept().then(() => {
-                showSuccess('Cloud backup enabled.');
+            WanderSync.accept().then((result) => {
+                const skipped = result ? result.skipped : 0;
+                if (skipped > 0) {
+                    showWarning(`Cloud backup enabled. ${skipped} damaged ${skipped === 1
+                        ? 'entry could not be backed up and is'
+                        : 'entries could not be backed up and are'} on this device only.`);
+                } else {
+                    showSuccess('Cloud backup enabled.');
+                }
                 settle('accepted');
             }).catch((err) => {
                 console.warn('Cloud backup enable failed', err);

@@ -1,0 +1,149 @@
+// @vitest-environment node
+/**
+ * Tests for sync-repair.js — SyncRepair.prepareRows(section, rows), which makes a
+ * stored section acceptable to POST /import. The server rejects the whole import
+ * over one bad row, so every uploaded row is checked against the real server
+ * validators here, not against a copy of their rules.
+ */
+import { describe, test, expect, beforeAll } from 'vitest';
+import { loadScripts } from './helpers/load.js';
+import {
+    validateFavoriteRow, validateSavedLocationRow, validateTripRow, validateVisitRow,
+} from '../server/src/lib/validate-rows.ts';
+import { MAX_FAVORITE_PAYLOAD_LEN } from '../server/src/lib/limits.ts';
+import { MAX_LABEL_LEN } from '../server/src/lib/validate-fields.ts';
+
+const VALIDATORS = {
+    visits: validateVisitRow,
+    favorites: validateFavoriteRow,
+    savedLocations: validateSavedLocationRow,
+    history: validateTripRow,
+};
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+beforeAll(() => { loadScripts('sync-repair'); });
+
+const prepare = (section, rows) => globalThis.SyncRepair.prepareRows(section, rows);
+
+function trip(over) {
+    return {
+        id: 'v1', date: '2026-07-01T08:30:00.000Z', distance: 4.2,
+        startLat: 62.24, startLng: 25.75, destLat: 62.28, destLng: 25.8, ...over,
+    };
+}
+
+// What import.ts requires of a section: each row valid, ids unique.
+function expectServerAccepts(section, upload) {
+    for (const row of upload) {
+        const result = VALIDATORS[section](row.id, 'alice', row);
+        expect(result, JSON.stringify(result).slice(0, 200)).toHaveProperty('row');
+    }
+    expect(new Set(upload.map((r) => r.id)).size).toBe(upload.length);
+}
+
+// One good row, the same row under every id problem, and rows of junk.
+const GOOD = {
+    visits: trip(),
+    favorites: { id: 'v1', destLat: 62.3, destLng: 25.3, destName: 'Lake' },
+    savedLocations: { id: 'v1', label: 'home', value: 'Home St 1' },
+    history: trip(),
+};
+
+describe.each(Object.keys(GOOD))('prepareRows(%s)', (section) => {
+    const good = GOOD[section];
+
+    test('leaves a section with nothing wrong unchanged', () => {
+        const out = prepare(section, [good]);
+        expect(out).toMatchObject({ upload: [good], local: [good], changed: false, skipped: 0 });
+        expectServerAccepts(section, out.upload);
+    });
+
+    test('gives every row a valid unique id, the same one locally and in the upload', () => {
+        const { id, ...idless } = good;
+        const rows = [
+            { ...good, id: 17 }, { ...good, id: '17' }, good, good,
+            idless, { ...good, id: null }, { ...good, id: '../x' }, { ...good, id: 'a'.repeat(129) },
+        ];
+        const out = prepare(section, rows);
+        expect(out).toMatchObject({ changed: true, skipped: 0 });
+        expect(out.upload).toHaveLength(rows.length);
+        expectServerAccepts(section, out.upload);
+        expect(out.local.map((r) => r.id)).toEqual(out.upload.map((r) => r.id));
+        expect(out.local[0].id).toBe('17');
+        expect(out.local[2].id).toBe(id);
+        for (const i of [1, 3, 4, 5, 6, 7]) expect(out.local[i].id).toMatch(UUID);
+    });
+
+    test('leaves out rows that are not objects, and keeps them locally', () => {
+        const junk = [null, 'walk', 7, []];
+        const out = prepare(section, [...junk, good]);
+        expect(out.upload).toMatchObject([good]);
+        expect(out.local).toEqual([...junk, good]);
+        expect(out.skipped).toBe(junk.length);
+    });
+
+    test('does not modify the rows it was given', () => {
+        const row = { ...good, id: 5 };
+        prepare(section, [row]);
+        expect(row).toEqual({ ...good, id: 5 });
+    });
+});
+
+describe('row contents', () => {
+    test.each(['visits', 'history'])('%s: repairs a legacy walk for the upload only', (section) => {
+        const tooLong = Array.from({ length: 5001 }, () => [62.2, 25.7]);
+        const legacy = trip({ date: 'last tuesday', startLat: '62.24', startLabel: 'x'.repeat(501), routeCoords: tooLong });
+        const out = prepare(section, [legacy]);
+        expect(out.upload).toHaveLength(1);
+        expectServerAccepts(section, out.upload);
+        // The device keeps the geometry the server would not take.
+        expect(out.local).toEqual([legacy]);
+        expect(out.changed).toBe(false);
+    });
+
+    test.each(['visits', 'history'])('%s: skips a walk with no usable destination but gives it an id', (section) => {
+        const bad = trip({ id: undefined, destLat: null });
+        const out = prepare(section, [bad, trip()]);
+        expect(out.upload.map((r) => r.id)).toEqual(['v1']);
+        expect(out.skipped).toBe(1);
+        // mergeSection drops an id-less local row, so an unusable one needs an id to survive.
+        expect(out.local[0]).toEqual({ ...bad, id: expect.stringMatching(UUID) });
+    });
+
+    test('favorites: skips a malformed or oversized payload', () => {
+        const rows = [
+            { id: 'null', payload: null },
+            { id: 'list', payload: [] },
+            { id: 'text', payload: 'x' },
+            { id: 'big', destName: 'x'.repeat(MAX_FAVORITE_PAYLOAD_LEN) },
+            { id: 'wrapped', payload: { destLat: 62.3 } },
+        ];
+        const out = prepare('favorites', rows);
+        expect(out.upload.map((r) => r.id)).toEqual(['wrapped']);
+        expect(out.skipped).toBe(4);
+        expectServerAccepts('favorites', out.upload);
+    });
+
+    test('favorites: a payload exactly at the size cap is uploaded', () => {
+        const row = { id: 'f', destName: '' };
+        row.destName = 'x'.repeat(MAX_FAVORITE_PAYLOAD_LEN - JSON.stringify(row).length);
+        expect(prepare('favorites', [row]).upload).toHaveLength(1);
+        expectServerAccepts('favorites', [row]);
+    });
+
+    test('savedLocations: repairs the label, skips a place with no usable address', () => {
+        const long = 'x'.repeat(MAX_LABEL_LEN + 1);
+        const out = prepare('savedLocations', [
+            { id: 'a', value: 'Home St 1' },
+            { id: 'b', label: long, value: 'Work St 2' },
+            { id: 'c', label: 'no address' },
+            { id: 'd', label: 'long', value: long },
+        ]);
+        expect(out.upload).toEqual([
+            { id: 'a', label: 'Home St 1', value: 'Home St 1' },
+            { id: 'b', label: long.slice(1), value: 'Work St 2' },
+        ]);
+        expect(out.skipped).toBe(2);
+        expectServerAccepts('savedLocations', out.upload);
+    });
+});

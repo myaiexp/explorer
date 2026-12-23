@@ -1,14 +1,14 @@
 // Cloud-backup account creation — create an account and upload this device.
 // accept() is the one-time handoff from anonymous to accepted: POST /accounts,
-// give any id-less saved location a UUID, then import all four local sections
-// before the account counts as bound. Nothing else in sync.js calls into it.
+// repair the stored rows (sync-repair.js), then import all four local sections
+// before the account counts as bound.
 //
-// Like sync-init.js it holds no state of its own — the host injects an
-// authenticated apiFetch, the consent-record writer, and the two auth setters,
-// so the auth triple (_state/_username/_token) keeps a single owner in sync.js.
+// It holds the mutations made during that import and no account state — the host
+// injects an authenticated apiFetch, the consent-record writer, and the two auth
+// setters, so the auth triple (_state/_username/_token) keeps a single owner in sync.js.
 //
-// Load order: sync-sections.js BEFORE this (the section helpers are read off
-// globalThis.SyncSections at construction); this BEFORE sync.js.
+// Load order: sync-sections.js + sync-repair.js BEFORE this (both are read off
+// globalThis at construction); this BEFORE sync.js.
 
 (function () {
     'use strict';
@@ -23,44 +23,73 @@
     //   setAuth(state, username, token)  replace the whole auth triple
     //   setToken(token)                  set the token alone — the import below
     //                                    needs it, and a failed import rolls it back
+    //   enqueue(mutation)                queue a mutation for the bound account
     //   fireStateChange()
-    // Returns accept(): Promise that resolves once the account is bound. A failed
-    // import rejects with an Error whose .status is the HTTP status, if there was one.
+    // Returns:
+    //   accept()       Promise of { skipped }, resolved once the account is bound;
+    //                  skipped counts the local rows the backup could not take. A
+    //                  failed import rejects with an Error whose .status is the HTTP
+    //                  status, if there was one.
+    //   hold(mutation) true when it took a mutation made during the import, which
+    //                  is then queued on success and dropped on failure.
     globalThis.createSyncAccept = function (deps) {
         var apiFetch = deps.apiFetch;
         var writeConsentRecord = deps.writeConsentRecord;
         var setAuth = deps.setAuth;
         var setToken = deps.setToken;
         var fireStateChange = deps.fireStateChange;
+        var enqueue = deps.enqueue;
         var Sections = globalThis.SyncSections;
+        var Repair = globalThis.SyncRepair;
 
-        // async, so a throw while reading or rewriting local data rejects and is
-        // rolled back like a failed request.
-        async function uploadSections(username) {
-            // Assign missing UUIDs to savedLocations
-            var locs = Sections.readSection('savedLocations');
-            var changed = false;
-            locs.forEach(function (loc) {
-                if (!loc.id) {
-                    loc.id = crypto.randomUUID();
-                    changed = true;
+        // The mutations made since the import payload was read, or null when no
+        // import is in flight. They are in neither that payload nor the outbox, and
+        // no later merge uploads them. Kept in memory because the outbox outlives
+        // the page: closing it mid-import abandons this account, and entries left
+        // behind would be replayed into the next one.
+        var _held = null;
+
+        function hold(mutation) {
+            if (_held === null) { return false; }
+            _held.push(mutation);
+            return true;
+        }
+
+        function takeHeld() {
+            var held = _held || [];
+            _held = null;
+            return held;
+        }
+
+        // The import payload, plus how many rows it leaves out. Repaired ids are
+        // stored first: a later edit or delete has to name the row the cloud holds.
+        function preparePayload() {
+            var payload = {};
+            var skipped = 0;
+            Sections.DATA_SECTIONS.forEach(function (section) {
+                var rows = Repair.prepareRows(section, Sections.readSection(section));
+                if (rows.changed && !Sections.writeSection(section, rows.local)) {
+                    throw new Error('Could not store the repaired ids of ' + section);
                 }
+                payload[section] = rows.upload;
+                skipped += rows.skipped;
             });
-            if (changed) {
-                Sections.writeSection('savedLocations', locs);
-            }
+            return { payload: payload, skipped: skipped };
+        }
 
-            var res = await apiFetch('POST', [username, 'import'], {
-                visits: Sections.readSection('visits'),
-                favorites: Sections.readSection('favorites'),
-                savedLocations: Sections.readSection('savedLocations'),
-                history: Sections.readSection('history')
-            }, IMPORT_TIMEOUT_MS);
+        // Resolves to the number of rows left out. async, so a throw while reading or
+        // rewriting local data rejects and is rolled back like a failed request.
+        async function uploadSections(username) {
+            var prepared = preparePayload();
+            // Same tick as the read above, so no mutation falls between the two.
+            _held = [];
+            var res = await apiFetch('POST', [username, 'import'], prepared.payload, IMPORT_TIMEOUT_MS);
             if (!res.ok) {
                 var err = new Error('POST /import failed: ' + res.status);
                 err.status = res.status;
                 throw err;
             }
+            return prepared.skipped;
         }
 
         // The token is issued once and never recorded on a failed accept, so the
@@ -76,7 +105,7 @@
             setToken(null);
         }
 
-        return function accept() {
+        function accept() {
             return apiFetch('POST', ['accounts']).then(function (res) {
                 if (!res.ok) { throw new Error('POST /accounts failed: ' + res.status); }
                 return res.json();
@@ -86,20 +115,26 @@
                 // Set the token before the import below — that request is now authenticated.
                 setToken(token);
 
-                return uploadSections(username).then(function () {
+                return uploadSections(username).then(function (skipped) {
                     writeConsentRecord({ state: 'accepted', username: username, token: token });
+                    return skipped;
                 }).catch(function (e) {
+                    takeHeld();
                     discardAccount(username);
                     throw e;
-                }).then(function () {
+                }).then(function (skipped) {
                     // Past the rollback: the record is stored, so an error from here on
                     // must not delete the account it names.
                     setAuth('accepted', username, token);
+                    takeHeld().forEach(enqueue);
                     // Carry the secret in the fragment so the link itself is the credential.
                     history.replaceState(null, '', '/wander/' + username + '#t=' + token);
                     fireStateChange();
+                    return { skipped: skipped };
                 });
             });
-        };
+        }
+
+        return { accept: accept, hold: hold };
     };
 }());

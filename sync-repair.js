@@ -1,0 +1,77 @@
+// Makes this device's stored rows acceptable to the first cloud upload.
+// POST /import refuses the whole backup over one bad row, and stored rows can
+// predate every shape rule: numeric ids, no id, missing coordinates. Pure: rows
+// in, rows out. sync-accept.js does the reading, writing and sending.
+//
+// Loaded after visit-shape.js (normalizeVisit, idOrNull, MAX_LABEL_LEN).
+
+(function () {
+    'use strict';
+
+    // TWIN: server/src/lib/limits.ts MAX_FAVORITE_PAYLOAD_LEN. tests/sync-repair.test.js
+    // runs a favorite of exactly this size through the server's own validator.
+    var MAX_FAVORITE_PAYLOAD_LEN = 512000;
+
+    function isRow(row) {
+        return !!row && typeof row === 'object' && !Array.isArray(row);
+    }
+
+    // Any object is a favorite the server can store, so there is nothing to repair:
+    // it fits or it does not. A row with a payload key is the server's own
+    // { id, payload } shape; otherwise the row itself is the payload.
+    function favoriteForUpload(row) {
+        var payload = 'payload' in row ? row.payload : row;
+        if (!isRow(payload)) { return null; }
+        return JSON.stringify(payload).length <= MAX_FAVORITE_PAYLOAD_LEN ? row : null;
+    }
+
+    // The label is cosmetic, so it is repaired. The value is the address that gets
+    // geocoded, and a cut-off address is a different place.
+    function savedLocationForUpload(row) {
+        var max = globalThis.MAX_LABEL_LEN;
+        if (typeof row.value !== 'string' || row.value.length > max) { return null; }
+        var label = typeof row.label === 'string' ? row.label : row.value;
+        return { id: row.id, label: label.slice(0, max), value: row.value };
+    }
+
+    // The row as the server will accept it, or null when it cannot be repaired.
+    function forUpload(section, row) {
+        if (section === 'favorites') { return favoriteForUpload(row); }
+        if (section === 'savedLocations') { return savedLocationForUpload(row); }
+        return globalThis.normalizeVisit(row);
+    }
+
+    // Returns:
+    //   upload   the rows to send, each one valid and with an id of its own
+    //   local    every row given, with those same ids, to be stored on this device
+    //   changed  whether local differs from the rows given
+    //   skipped  how many rows were left out of upload
+    // Only ids are repaired in local. Everything else stays as stored, because some
+    // repairs discard data (a route over the point cap is uploaded without its line).
+    // A row left out of upload gets an id too: mergeSection drops a row without one.
+    function prepareRows(section, rows) {
+        var out = { upload: [], local: [], changed: false, skipped: 0 };
+        var seen = new Set();
+        rows.forEach(function (row) {
+            if (!isRow(row)) {
+                out.local.push(row);
+                out.skipped++;
+                return;
+            }
+            var id = globalThis.idOrNull(row.id);
+            if (id === null || seen.has(id)) { id = crypto.randomUUID(); }
+            seen.add(id);
+            if (id !== row.id) {
+                row = Object.assign({}, row, { id: id });
+                out.changed = true;
+            }
+            out.local.push(row);
+            var accepted = forUpload(section, row);
+            if (accepted) { out.upload.push(accepted); } else { out.skipped++; }
+        });
+        return out;
+    }
+
+    globalThis.SyncRepair = { prepareRows: prepareRows };
+
+}());

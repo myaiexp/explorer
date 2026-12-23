@@ -201,6 +201,18 @@ describe('#1566 mergeSection last-write-wins', () => {
 // transient failure must never be permanent data loss. Sibling of the
 // success-path wipe test above; this pins the failure path.
 
+describe('mergeSection with junk in local storage', () => {
+    // accept() leaves a row it cannot repair on the device, so a null can still be
+    // there on the first merge after backup is enabled.
+    test('a null local row does not stop the section from merging', () => {
+        const local = { id: 'a', label: 'home', value: 'Home St 1' };
+        const server = { id: 'b', label: 'work', value: 'Work St 2' };
+        setLocalStorage({ walk_saved_locations: JSON.stringify([null, local]) });
+        window.SyncSections.mergeSection('savedLocations', [server], []);
+        expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toEqual([local, server]);
+    });
+});
+
 describe('account switch: a failed download after confirm preserves local data', () => {
     function setupSwitch(fetchConfig) {
         setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
