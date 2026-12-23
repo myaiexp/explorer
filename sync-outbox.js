@@ -62,8 +62,8 @@
         }));
     }
 
-    // The row as this device has it now, or undefined. SyncSections is resolved at
-    // call time because sync-sections.js loads after this script.
+    // The row as this device has it now, or undefined. SyncSections, and storableJson
+    // below, are resolved at call time because their scripts load after this one.
     function localRow(entry) {
         return globalThis.SyncSections.readSection(entry.section).find(function (row) {
             return row && String(row.id) === String(entry.id);
@@ -86,8 +86,10 @@
     }
 
     // A put's request body; undefined when a shrunk entry's local row is gone.
+    // Cleaned here rather than when queued, so an entry already in storage is too:
+    // the server refuses a row whose text it cannot store, and the pump drops it.
     function payloadOf(entry) {
-        return entry.data === undefined ? localRow(entry) : entry.data;
+        return globalThis.storableJson(entry.data === undefined ? localRow(entry) : entry.data);
     }
 
     // Run send() while holding the origin-wide flush lock. The pump's own

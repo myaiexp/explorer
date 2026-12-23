@@ -73,6 +73,27 @@ describe('restoreFromHash', () => {
     expect(document.getElementById('roundTrip').checked).toBe(true);
   });
 
+  // The session built from a link is saved and backed up, so the link cannot
+  // choose text the backup server is unable to store.
+  test.each([
+    ['NUL', 'a%00b', 'a b'],
+    ['newline and escape', 'a%0A%1Bb', 'a b'],
+    ['C1 control', 'a%C2%85b', 'a b'],
+    ['nothing but control characters', '%00%01', null],
+    ['letters outside ASCII', '%C3%84ij%C3%A4l%C3%A4 %F0%9F%8C%B2', 'Äijälä 🌲'],
+  ])('destination name: %s', async (_label, encoded, expected) => {
+    location.hash = `#s=62.1,25.7&d=62.2,25.8&n=${encoded}`;
+    await restoreFromHash();
+    expect(built[0][4].destName).toBe(expected);
+  });
+
+  test('a trip mode that is not one of the two is a round trip', async () => {
+    location.hash = '#s=62.1,25.7&d=62.2,25.8&m=round%00';
+    await restoreFromHash();
+    expect(built[0][4].tripMode).toBe('round');
+    expect(document.getElementById('roundTrip').checked).toBe(true);
+  });
+
   test.each([
     ['no hash at all', ''],
     ['missing dest', '#s=62.1,25.7'],

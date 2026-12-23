@@ -21,6 +21,7 @@ import {
   wouldExceedStoredBudget,
 } from '../lib/snapshot-size.js';
 import { createServiceStorage, SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
+import { hasNul } from '../lib/validate-fields.js';
 import {
   validateTripRow,
   validateVisitRow,
@@ -161,6 +162,8 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
   app.delete(`/:username/${path}/:id`, ...writeGuards, async (c) => {
     const username = c.req.param('username')!;
     const id = c.req.param('id')!;
+    // Not parseRowId: a row stored under an id PUT now refuses must stay deletable.
+    if (hasNul(id)) return c.json({ error: 'id contains invalid characters' }, 400);
 
     await db.delete(table).where(and(eq(table.id, id), eq(table.username, username)));
 

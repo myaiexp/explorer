@@ -156,7 +156,10 @@ in `src/lib/validate-fields.ts` / `src/lib/validate-rows.ts`. Trip-row scalar co
 `routeCoords` (`[-90, 90]` / `[-180, 180]`); `distance` must be finite and
 ≥ 0; a bare `typeof === 'number'` check would accept lat 999 and Infinity.
 `date` must be one `timestamptz` will store (`isIsoDate`): a date only Postgres
-refuses would be a 500, which the client's sync queue retries forever.
+refuses would be a 500, which the client's sync queue retries forever. For the
+same reason a U+0000 in any stored string is a 400 (`textError`), and so is a
+U+0000 or an unpaired surrogate in a favorites payload, keys included
+(`hasUnstorableJsonText`): `jsonb` refuses both.
 
 ## Client contract
 

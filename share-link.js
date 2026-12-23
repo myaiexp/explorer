@@ -51,8 +51,10 @@ async function restoreFromHash() {
     const params = new URLSearchParams(hash);
     const s = params.get('s');
     const d = params.get('d');
-    const m = params.get('m') || 'round';
-    const n = params.get('n') || null;
+    // The restored route is saved to history and backed up, so a link's mode and
+    // name are untrusted input to both. %00 decodes to a real NUL.
+    const m = params.get('m') === 'one-way' ? 'one-way' : 'round';
+    const n = (params.get('n') || '').replace(/\p{Cc}+/gu, ' ').trim() || null;
     if (!s || !d) return;
 
     const start = parseCoordPair(s);

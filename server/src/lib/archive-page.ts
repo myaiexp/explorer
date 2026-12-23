@@ -5,6 +5,7 @@ import { schema } from '../db.js';
 import { SECTIONS, type ArchiveSection } from './cloud-sections.js';
 import { ARCHIVE_PAGE_MAX_BYTES } from './limits.js';
 import { resultRows } from './result-rows.js';
+import { hasNul } from './validate-fields.js';
 
 // ── Cursor ───────────────────────────────────────────────────────────────────
 
@@ -35,7 +36,7 @@ export function decodeCursor(raw: string): Cursor | null {
   }
   if (!parsed || typeof parsed !== 'object') return null;
   const { k, i } = parsed as { k?: unknown; i?: unknown };
-  if (typeof k !== 'string' || typeof i !== 'string' || !i) return null;
+  if (typeof k !== 'string' || typeof i !== 'string' || !i || hasNul(i)) return null;
   if (!CURSOR_STAMP.test(k)) return null;
   return { k, i };
 }

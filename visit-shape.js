@@ -4,7 +4,8 @@
 // backup file through normalizeVisit before anything is persisted, and
 // renderVisitedLayer (map-view.js) asks visitRenderParts what it can safely draw
 // for a row that is ALREADY in storage. sync-repair.js puts stored rows through
-// normalizeVisit and idOrNull before the first cloud upload. Sharing the rules
+// normalizeVisit and idOrNull before the first cloud upload, and every queued put is
+// sent through storableJson (sync-outbox.js). Sharing the rules
 // is what guarantees a row that survives import can always be rendered — separate
 // rules could disagree (import accepting anything array-shaped, render
 // dereferencing fields blind), and a single bad row would abort app.js's
@@ -17,9 +18,9 @@
 
 // TWIN: server/src/lib/route-coords.ts (MAX_ROUTE_COORDS, LAT_*/LNG_* bounds) and
 // server/src/lib/validate-fields.ts (MAX_LABEL_LEN / MAX_NAME_LEN / MAX_DATE_LEN /
-// MAX_ID_LEN / SAFE_ID / ISO_DATE / isIsoDate). Scalar start/dest coords are
-// validated in validate-rows.ts with those same bounds. Separate deployables — static
-// frontend, no shared build — so tests/visit-shape-parity.test.js is the
+// MAX_ID_LEN / SAFE_ID / ISO_DATE / isIsoDate / hasUnstorableJsonText). Scalar
+// start/dest coords are validated in validate-rows.ts with those same bounds.
+// Separate deployables — static frontend, no shared build — so tests/visit-shape-parity.test.js is the
 // enforcement. A normalized row is one the API will accept: an imported row
 // that reaches the cloud outbox must not come back a silent 400.
 const MAX_ROUTE_COORDS = 5000;
@@ -69,11 +70,29 @@ function coordPairsOrNull(v) {
     return pairs;
 }
 
-// Non-empty string truncated to the server's column cap, else null. Truncating
-// beats rejecting: an over-long label is cosmetic, losing the walk is not.
+// Text without the characters the backup's Postgres refuses: U+0000 anywhere, and
+// in a favorite also half of a surrogate pair. Neither is visible, so nothing the
+// user would miss is lost. With the u flag \p{Cs} matches only an unpaired surrogate.
+// TWIN: UNSTORABLE_IN_JSONB in server/src/lib/validate-fields.ts.
+function storableText(s) {
+    return s.replace(/[\0\p{Cs}]/gu, '');
+}
+
+// A copy of a JSON value with every string and key in it storable.
+function storableJson(v) {
+    if (typeof v === 'string') return storableText(v);
+    if (typeof v !== 'object' || v === null) return v;
+    if (Array.isArray(v)) return v.map(storableJson);
+    return Object.fromEntries(
+        Object.entries(v).map(([key, child]) => [storableText(key), storableJson(child)]));
+}
+
+// Non-empty storable string truncated to the server's column cap, else null.
+// Truncating beats rejecting: an over-long label is cosmetic, losing the walk is
+// not. Cleaned after the cut, which can split a surrogate pair.
 function stringOrNull(v, max) {
-    if (typeof v !== 'string' || v === '') return null;
-    return v.length > max ? v.slice(0, max) : v;
+    if (typeof v !== 'string') return null;
+    return storableText(v.slice(0, max)) || null;
 }
 
 // A usable row id, else null for the caller to back-fill with a fresh UUID.
@@ -224,6 +243,7 @@ function byDateNewestFirst(a, b) {
 
 globalThis.MAX_LABEL_LEN = MAX_LABEL_LEN;
 globalThis.idOrNull = idOrNull;
+globalThis.storableJson = storableJson;
 globalThis.normalizeVisit = normalizeVisit;
 globalThis.byDateNewestFirst = byDateNewestFirst;
 globalThis.destCoordsOrNull = destCoordsOrNull;

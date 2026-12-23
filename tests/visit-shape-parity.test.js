@@ -16,10 +16,11 @@
  *
  * Two checks, because the copies are not byte-identical adapters:
  *   1. Named constants, SAFE_ID and ISO_DATE match across the sources.
- *   2. A shared vector of ids / dates / coord blobs is accepted or rejected
+ *   2. A shared vector of ids / dates / coord blobs / text is accepted or rejected
  *      identically at the field-validator layer (idOrNull ↔ parseRowId,
  *      isoDateOrNull ↔ isIsoDate, coordPairsOrNull ↔ assertRouteCoords,
- *      latOrNull/lngOrNull ↔ validateTripRow scalar coords).
+ *      latOrNull/lngOrNull ↔ validateTripRow scalar coords, storableJson ↔
+ *      validateFavoriteRow text).
  *
  * Repair policy is deliberately NOT identical — the client truncates over-long
  * labels, stringifies legacy numeric ids, and nulls a bad polyline rather than
@@ -47,7 +48,9 @@ import {
     tooLong,
 } from '../server/src/lib/validate-fields.ts';
 import { MAX_ROUTE_COORDS, assertRouteCoords } from '../server/src/lib/route-coords.ts';
-import { validateTripRow } from '../server/src/lib/validate-rows.ts';
+import {
+    validateFavoriteRow, validateTripRow, validateVisitRow,
+} from '../server/src/lib/validate-rows.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = '1999-01-01T00:00:00.000Z';
@@ -222,6 +225,40 @@ describe('shared coord-blob vectors', () => {
     });
 });
 
+describe('shared text vectors', () => {
+    const vectors = [
+        ['plain', 'Harju', 'Harju'],
+        ['accents and an emoji', 'Äijälä 🌲', 'Äijälä 🌲'],
+        ['newline and other control characters', 'a\n\u0001b', 'a\n\u0001b'],
+        ['a literal backslash-u0000', 'a\\u0000b', 'a\\u0000b'],
+        ['NUL', 'a\0b', 'ab'],
+        ['lone high surrogate', 'a\ud83cb', 'ab'],
+        ['lone low surrogate', 'a\udf32b', 'ab'],
+        ['surrogates in the wrong order', 'a\udf32\ud83cb', 'ab'],
+    ];
+
+    // The client repairs exactly the text the server refuses.
+    test.each(vectors)('%s', (_label, text, stored) => {
+        const ok = text === stored;
+        expect('row' in validateFavoriteRow('f1', 'alice', { destName: text })).toBe(ok);
+        expect('row' in validateFavoriteRow('f1', 'alice', { [text]: 1 })).toBe(ok);
+        expect(globalThis.storableJson({ [text]: [text] })).toEqual({ [stored]: [stored] });
+        expect(globalThis.normalizeVisit(baseRow({ destName: text }), NOW).destName).toBe(stored);
+    });
+
+    test('cutting a label to its cap does not leave half an emoji', () => {
+        const label = 'x'.repeat(MAX_LABEL_LEN - 1) + '🌲';
+        const row = globalThis.normalizeVisit(baseRow({ startLabel: label }), NOW);
+        expect(row.startLabel).toBe('x'.repeat(MAX_LABEL_LEN - 1));
+    });
+
+    test('storableJson leaves everything that is not text alone', () => {
+        const row = { n: 1.5, t: true, z: null, coords: [[62.2, 25.7]], o: {} };
+        expect(globalThis.storableJson(row)).toEqual(row);
+        expect(globalThis.storableJson(undefined)).toBeUndefined();
+    });
+});
+
 describe('outbox contract: a normalized row is one the API will accept', () => {
     // The data-loss case the TWIN comments exist for: import repairs locally,
     // queues the result, and the PUT/import 400s if the repairs didn't land
@@ -235,6 +272,10 @@ describe('outbox contract: a normalized row is one the API will accept', () => {
         baseRow({ destName: 'y'.repeat(MAX_NAME_LEN + 1) }),
         baseRow({ tripMode: 'z'.repeat(MAX_LABEL_LEN + 1) }),
         baseRow({ poiCategory: 'p'.repeat(MAX_LABEL_LEN + 1) }),
+        baseRow({ startLabel: 'a\0b' }),
+        baseRow({ destName: '\0' }),
+        baseRow({ tripMode: 'round\0' }),
+        baseRow({ poiCategory: '\0cafe' }),
         baseRow({ date: 'last tuesday' }),
         baseRow({ routeCoords: 'nope' }),
         baseRow({ routeCoords: Array.from({ length: MAX_ROUTE_COORDS + 1 }, () => [62.2, 25.7]) }),
@@ -257,8 +298,8 @@ describe('outbox contract: a normalized row is one the API will accept', () => {
             expect(tooLong(row.poiCategory, MAX_LABEL_LEN)).toBe(false);
             expect(() => assertRouteCoords(row.routeCoords, 'routeCoords')).not.toThrow();
             expect(() => assertRouteCoords(row.returnRouteCoords, 'returnRouteCoords')).not.toThrow();
-            // Full trip-row gate — scalar coords + distance, not just the blob.
-            const result = validateTripRow(id, 'alice', row);
+            // Full row gate — scalar coords + distance, not just the blob.
+            const result = validateVisitRow(id, 'alice', row);
             expect(result, 'error' in result ? result.error : '').toHaveProperty('row');
         }
     });

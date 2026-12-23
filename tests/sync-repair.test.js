@@ -162,4 +162,17 @@ describe('row contents', () => {
         expect(out.skipped).toBe(2);
         expectServerAccepts('savedLocations', out.upload);
     });
+
+    test.each([
+        ['visits', trip({ destName: 'a\0b' }), { destName: 'ab' }],
+        ['history', trip({ startLabel: 'a\0b' }), { startLabel: 'ab' }],
+        ['favorites', { id: 'v1', destName: 'a\0b', 'k\0': ['\ud800'] }, { destName: 'ab', k: [''] }],
+        ['favorites', { id: 'v1', payload: { destName: 'a\0b' } }, { payload: { destName: 'ab' } }],
+        ['savedLocations', { id: 'v1', label: 'a\0b', value: 'St\0 1' }, { label: 'ab', value: 'St 1' }],
+    ])('%s: text the server cannot store is repaired for the upload only', (section, row, repaired) => {
+        const out = prepare(section, [row]);
+        expect(out.upload).toMatchObject([repaired]);
+        expect(out).toMatchObject({ local: [row], changed: false, skipped: 0 });
+        expectServerAccepts(section, out.upload);
+    });
 });

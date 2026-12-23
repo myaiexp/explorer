@@ -18,8 +18,9 @@ import {
   MAX_LABEL_LEN,
   MAX_NAME_LEN,
   isIsoDate,
-  tooLong,
+  textError,
   nestedDeeperThan,
+  hasUnstorableJsonText,
   payloadLength,
   parseRowId,
 } from './validate-fields.js';
@@ -69,12 +70,11 @@ export function validateTripRow(
   if (typeof distance !== 'number') return { error: 'Missing required field: distance' };
   if (!Number.isFinite(distance)) return { error: 'distance must be a finite number' };
   if (distance < 0) return { error: 'distance cannot be negative' };
-  if (tooLong(body.startLabel, MAX_LABEL_LEN))
-    return { error: `startLabel exceeds maximum length of ${MAX_LABEL_LEN}` };
-  if (tooLong(body.destName, MAX_NAME_LEN))
-    return { error: `destName exceeds maximum length of ${MAX_NAME_LEN}` };
-  if (tooLong(body.tripMode, MAX_LABEL_LEN))
-    return { error: `tripMode exceeds maximum length of ${MAX_LABEL_LEN}` };
+  const badText =
+    textError('startLabel', body.startLabel, MAX_LABEL_LEN) ??
+    textError('destName', body.destName, MAX_NAME_LEN) ??
+    textError('tripMode', body.tripMode, MAX_LABEL_LEN);
+  if (badText) return { error: badText };
 
   try {
     assertRouteCoords(body.routeCoords, 'routeCoords');
@@ -112,8 +112,8 @@ export function validateVisitRow(
   username: string,
   body: AnyRecord
 ): RowResult<typeof schema.visits.$inferInsert> {
-  if (tooLong(body.poiCategory, MAX_LABEL_LEN))
-    return { error: `poiCategory exceeds maximum length of ${MAX_LABEL_LEN}` };
+  const badCategory = textError('poiCategory', body.poiCategory, MAX_LABEL_LEN);
+  if (badCategory) return { error: badCategory };
   const base = validateTripRow(id, username, body);
   if ('error' in base) return base;
   return {
@@ -147,6 +147,8 @@ export function validateFavoriteRow(
     return { error: `payload is nested deeper than ${MAX_FAVORITE_PAYLOAD_DEPTH} levels` };
   if (payloadLength(payload) > MAX_FAVORITE_PAYLOAD_LEN)
     return { error: `payload exceeds maximum size of ${MAX_FAVORITE_PAYLOAD_LEN}` };
+  if (hasUnstorableJsonText(payload))
+    return { error: 'payload contains a NUL character or an unpaired surrogate' };
   return { row: { id: parsedId.id, username, payload } };
 }
 
@@ -160,9 +162,8 @@ export function validateSavedLocationRow(
   const { label, value } = body;
   if (typeof label !== 'string') return { error: 'Missing required field: label' };
   if (typeof value !== 'string') return { error: 'Missing required field: value' };
-  if (label.length > MAX_LABEL_LEN)
-    return { error: `label exceeds maximum length of ${MAX_LABEL_LEN}` };
-  if (value.length > MAX_LABEL_LEN)
-    return { error: `value exceeds maximum length of ${MAX_LABEL_LEN}` };
+  const badText =
+    textError('label', label, MAX_LABEL_LEN) ?? textError('value', value, MAX_LABEL_LEN);
+  if (badText) return { error: badText };
   return { row: { id: parsedId.id, username, label, value } };
 }

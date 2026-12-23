@@ -47,6 +47,22 @@ describe('outbox resume on startup (audit)', () => {
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
     });
 
+    test('a queued row holding text the server cannot store is repaired and sent', async () => {
+        await initSync({
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_sync_outbox: JSON.stringify([
+                    { section: 'history', op: 'put', id: 'h1', data: { id: 'h1', destName: 'a\0b' } },
+                ]),
+            },
+            routes: { 'PUT /wander/api/rugged-pine-42/history/h1': { status: 204 } },
+        });
+        await drainFlushPump();
+        const put = global.fetch.mock.calls.find(c => c[1] && c[1].method === 'PUT');
+        expect(JSON.parse(put[1].body)).toEqual({ id: 'h1', destName: 'ab' });
+        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+    });
+
     test('init does NOT flush a stray outbox when not accepted (anonymous)', async () => {
         const fetchSpy = vi.fn();
         global.fetch = fetchSpy;

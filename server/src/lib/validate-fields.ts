@@ -1,7 +1,8 @@
 // Scalar field validators for cloud-backup rows. Size, row, and paging budgets
-// live in limits.ts — this file is the shape checks (lengths, ids, dates).
+// live in limits.ts — this file is the shape checks (lengths, ids, dates,
+// and text Postgres can store).
 
-// TWIN: visit-shape.js (idOrNull / isoDateOrNull / stringOrNull caps).
+// TWIN: visit-shape.js (idOrNull / isoDateOrNull / stringOrNull caps / storableJson).
 // tests/visit-shape-parity.test.js fails RED if these drift.
 //
 // Indexed/text-column length caps — generous for any real label/name, bounded so
@@ -56,6 +57,36 @@ export function parseRowId(id: unknown): { error: string } | { id: string } {
 // caller separately decides whether a non-string is acceptable (→ null) or missing.
 export function tooLong(v: unknown, max: number): boolean {
   return typeof v === 'string' && v.length > max;
+}
+
+// True for a string holding U+0000, which no Postgres text value can contain. The
+// query would throw, and the client's sync queue retries the resulting 500 forever.
+export function hasNul(v: unknown): boolean {
+  return typeof v === 'string' && v.includes('\0');
+}
+
+// Why v cannot go in a text column, or null when it can. A non-string is fine here:
+// the caller decides whether it is stored as null or missing.
+export function textError(name: string, v: unknown, max: number): string | null {
+  if (tooLong(v, max)) return `${name} exceeds maximum length of ${max}`;
+  if (hasNul(v)) return `${name} contains a NUL character`;
+  return null;
+}
+
+// jsonb also refuses half of a surrogate pair, which JSON.stringify writes as an
+// escape. (In a text column the driver has already encoded it as U+FFFD.) With the
+// u flag \p{Cs} matches only an unpaired surrogate.
+const UNSTORABLE_IN_JSONB = /[\0\p{Cs}]/u;
+
+// True when a string or key anywhere in v is one jsonb refuses. Recurses once per
+// level, so check nestedDeeperThan first.
+export function hasUnstorableJsonText(v: unknown): boolean {
+  if (typeof v === 'string') return UNSTORABLE_IN_JSONB.test(v);
+  if (typeof v !== 'object' || v === null) return false;
+  if (Array.isArray(v)) return v.some(hasUnstorableJsonText);
+  return Object.entries(v).some(
+    ([key, child]) => UNSTORABLE_IN_JSONB.test(key) || hasUnstorableJsonText(child)
+  );
 }
 
 // True when objects and arrays nest more than `max` levels in v, v itself being the

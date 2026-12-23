@@ -3,7 +3,7 @@
 // predate every shape rule: numeric ids, no id, missing coordinates. Pure: rows
 // in, rows out. sync-accept.js does the reading, writing and sending.
 //
-// Loaded after visit-shape.js (normalizeVisit, idOrNull, MAX_LABEL_LEN).
+// Loaded after visit-shape.js (normalizeVisit, idOrNull, storableJson, MAX_LABEL_LEN).
 
 (function () {
     'use strict';
@@ -24,13 +24,16 @@
         return Object.values(value).some(function (child) { return nestedDeeperThan(child, max - 1); });
     }
 
-    // Any object within the two caps is a favorite the server can store, so there is
-    // nothing to repair: it fits or it does not. A row with a payload key is the server's own
-    // { id, payload } shape; otherwise the row itself is the payload.
+    // Any object within the two caps is a favorite the server can store once its text
+    // is, so nothing else is repaired: it fits or it does not. A row with a payload key
+    // is the server's own { id, payload } shape; otherwise the row itself is the payload.
     function favoriteForUpload(row) {
         var payload = 'payload' in row ? row.payload : row;
         if (!isRow(payload) || nestedDeeperThan(payload, MAX_FAVORITE_PAYLOAD_DEPTH)) { return null; }
-        return JSON.stringify(payload).length <= MAX_FAVORITE_PAYLOAD_LEN ? row : null;
+        if (JSON.stringify(payload).length > MAX_FAVORITE_PAYLOAD_LEN) { return null; }
+        // Only the payload is known to be shallow enough to recurse into.
+        var storable = globalThis.storableJson(payload);
+        return payload === row ? storable : { id: row.id, payload: storable };
     }
 
     // The label is cosmetic, so it is repaired. The value is the address that gets
@@ -39,7 +42,7 @@
         var max = globalThis.MAX_LABEL_LEN;
         if (typeof row.value !== 'string' || row.value.length > max) { return null; }
         var label = typeof row.label === 'string' ? row.label : row.value;
-        return { id: row.id, label: label.slice(0, max), value: row.value };
+        return globalThis.storableJson({ id: row.id, label: label.slice(0, max), value: row.value });
     }
 
     // The row as the server will accept it, or null when it cannot be repaired.

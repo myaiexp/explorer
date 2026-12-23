@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db.js';
 import { schema } from '../db.js';
 import { hashToken } from '../lib/token-hash.js';
+import { hasNul } from '../lib/validate-fields.js';
 
 // Pull the token from `Authorization: Bearer <token>` (preferred) or the
 // `X-Account-Token` fallback header. Returns null when neither is present.
@@ -33,7 +34,7 @@ export function accountAuth(db: Db) {
   return async (c: Context, next: Next) => {
     const username = c.req.param('username');
     const provided = extractToken(c);
-    if (!username || !provided) {
+    if (!username || hasNul(username) || !provided) {
       return c.json({ error: 'Unauthorized' }, 401);
     }
 
