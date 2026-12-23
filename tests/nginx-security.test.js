@@ -148,6 +148,30 @@ describe('deploy/nginx-osrm-fi.conf (finding #7060)', () => {
         expect(conf).not.toMatch(/Access-Control-Allow-Origin\s+\*/);
         expect(conf).not.toMatch(/Access-Control-Allow-Origin\s+"\*"/);
     });
+
+    // The coordinates are in the request PATH, the walker's start first, so $uri
+    // is as revealing as $request here.
+    test('access_log uses a format with no request path in it', () => {
+        const block = directivesOf(blockFor(conf, '/api/osrm-fi/'));
+        expect(block.match(/^\s*access_log\s.*$/gm)).toEqual([
+            expect.stringMatching(/access_log\s+\/var\/log\/nginx\/mase\.fi\.access\.log\s+osrm_no_path;/),
+        ]);
+        const fmt = directivesOf(readDeploy('nginx-osrm-log-format.conf'));
+        expect(fmt).toMatch(/log_format\s+osrm_no_path\s/);
+        // Combined shape: helm's error-tracker reads the path and status by position.
+        expect(fmt).toMatch(/"\$request_method \/api\/osrm-fi\/ \$server_protocol" \$status \$body_bytes_sent/);
+        const vars = [...fmt.matchAll(/\$\w+/g)].map((m) => m[0]);
+        expect(vars.sort()).toEqual([
+            '$body_bytes_sent', '$http_referer', '$http_user_agent', '$remote_addr',
+            '$remote_user', '$request_method', '$server_protocol', '$status', '$time_local',
+        ]);
+    });
+
+    // A limit_req rejection or an upstream failure writes the full request line to
+    // error_log, and no log format applies there.
+    test('error_log is discarded, since nginx puts the request line in it', () => {
+        expect(directivesOf(blockFor(conf, '/api/osrm-fi/'))).toMatch(/^\s*error_log\s+\/dev\/null;/m);
+    });
 });
 
 describe('deploy/nginx-wander-headers.conf (finding #7059)', () => {
