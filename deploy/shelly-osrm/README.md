@@ -13,10 +13,13 @@ exits 8 on `osrm_fingerprint.meta`). A distro-packaged binary breaks that: pacma
 last Sunday's graph and crash-loop it. Sunday's refresh cannot repair that,
 because it extracts before restarting and a reboot never gets that far. So
 osrm-backend runs from the official image, pinned in exactly one place:
-`IMAGE=` in `osrm-refresh.sh`. Each refresh:
+`IMAGE=` (tag) and `IMAGE_DIGEST=` (what that tag resolved to when it was
+reviewed) in `osrm-refresh.sh`. Docker is only ever given the digest, so a tag
+re-pushed upstream cannot change what is pulled or run. Each refresh:
 
-1. builds a timestamped set under `/srv/osrm/finland/processed/` with that
-   image, by digest;
+1. refuses an image whose version label does not match the tag (the digest or
+   the tag was bumped alone), then builds a timestamped set under
+   `/srv/osrm/finland/processed/` with it;
 2. trial-loads it (`osrm-routed --trial=1`) with the same user, read-only mount
    and dropped caps the unit uses;
 3. writes `osrm.env` into the set **last**: `OSRM_IMAGE` (digest),
@@ -55,8 +58,10 @@ itself. It installs the script and units, then runs `osrm-refresh --check`. If
 and waits (~20 min). The old set keeps serving until the swap.
 
 **To upgrade osrm-backend**, bump `IMAGE` (as of 2026-10-24, 26.x publishes
-only `-debian` variants on `ghcr.io/project-osrm/osrm-backend`) and rerun the installer.
-Nothing else has to happen in any order.
+only `-debian` variants on `ghcr.io/project-osrm/osrm-backend`) and
+`IMAGE_DIGEST` together, then rerun the installer. The digest is the `Digest:`
+line of `docker buildx imagetools inspect <image:tag>`. Nothing else has to
+happen in any order.
 
 `--update-data` forces a rebuild with the current pin.
 

@@ -69,7 +69,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 
 | Source | Tests |
 | --- | --- |
-| `index.html` | `inline-handlers.test.js` (every inline handler names a function a loaded script defines), `element-ids.test.js` (every id and input name the scripts look up exists on the page) |
+| `index.html` | `page-controls.test.js` (every button on the real page runs the function it should, and that function exists), `no-inline-script.test.js` (nothing the CSP's `script-src` would refuse), `element-ids.test.js` (every id and input name the scripts look up exists on the page) |
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
