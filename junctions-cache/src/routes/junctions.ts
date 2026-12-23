@@ -5,26 +5,26 @@ import { getJunctions, getJunctionsAnchored } from '../cache.js';
 import { ipRateLimit } from '../rate-limit.js';
 import {
     parseJunctionsBody,
-    parseJunctionsQuery,
-    type ParsedJunctionsQuery,
+    parseScope,
+    type Anchor,
+    type JunctionsScope,
 } from '../lib/parse-request.js';
 import { queryHasAnchor, QUERY_ANCHOR_ERROR, readParsedBody } from '../lib/post-body.js';
 import { logStart, respondLookup } from './respond.js';
 
-function lookupJunctions(c: Context, parsed: ParsedJunctionsQuery) {
-    const { bbox, exclude, bboxLog, anchor } = parsed;
-    const scope = { bbox: bboxLog, exclude };
+function lookupJunctions(c: Context, { bbox, exclude, bboxLog }: JunctionsScope, anchor: Anchor | null) {
+    const scopeLog = { bbox: bboxLog, exclude };
     if (anchor) {
         return respondLookup(c, () => getJunctionsAnchored(anchor, exclude, bbox), {
             event: 'lookup',
             pointsKey: 'junctions',
-            logFields: { mode: 'anchored', start: logStart(anchor), maxKm: Math.ceil(anchor.maxKm), ...scope },
+            logFields: { mode: 'anchored', start: logStart(anchor), maxKm: Math.ceil(anchor.maxKm), ...scopeLog },
         });
     }
     return respondLookup(c, () => getJunctions(bbox, exclude), {
         event: 'lookup',
         pointsKey: 'junctions',
-        logFields: { mode: 'bbox', ...scope },
+        logFields: { mode: 'bbox', ...scopeLog },
     });
 }
 
@@ -37,17 +37,17 @@ export function registerJunctionsRoutes(app: Hono): void {
 
     app.get('/junctions', junctionsRateLimit, async c => {
         if (queryHasAnchor(c)) return c.json({ error: QUERY_ANCHOR_ERROR }, 400);
-        const parsed = parseJunctionsQuery({
+        const parsed = parseScope({
             bbox: c.req.query('bbox'),
             exclude: c.req.query('exclude'),
         });
         if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-        return lookupJunctions(c, parsed);
+        return lookupJunctions(c, parsed.scope, null);
     });
 
     app.post('/junctions', junctionsRateLimit, async c => {
         const parsed = await readParsedBody(c, parseJunctionsBody);
         if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
-        return lookupJunctions(c, parsed);
+        return lookupJunctions(c, parsed.scope, parsed.anchor);
     });
 }
