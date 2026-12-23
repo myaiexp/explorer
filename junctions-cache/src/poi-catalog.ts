@@ -56,7 +56,9 @@ export function filtersForTypes(types: TypesSelector): FiltersResult {
     if (types.length === 0) {
         return { ok: false, error: 'types must name at least one POI key' };
     }
-    const unknown = types.filter(k => typeof k !== 'string' || !(k in POI_FILTERS));
+    // hasOwn, not `in`: `in` also accepts names every object inherits ("toString"),
+    // and their values are functions that would be interpolated into the query.
+    const unknown = types.filter(k => typeof k !== 'string' || !Object.hasOwn(POI_FILTERS, k));
     if (unknown.length > 0) {
         return { ok: false, error: `unknown POI type(s): ${unknown.join(', ')}` };
     }

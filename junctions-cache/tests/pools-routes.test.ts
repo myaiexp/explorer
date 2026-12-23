@@ -167,11 +167,12 @@ describe('POST /pois', () => {
         expect(queryMock).toHaveBeenCalledTimes(1);
     });
 
-    test('an unknown POI key → 400 with a reason, and no Overpass call', async () => {
+    // 'toString' is inherited by every object, so a bare `in` check lets it through.
+    test.each(['casino', 'toString'])('unknown POI key %s → 400 with a reason, and no Overpass call', async key => {
         const { fetch, queryMock } = await loadServer();
-        const { status, body } = await post(fetch, '/pois', { ...ANCHOR, types: ['park', 'casino'] });
+        const { status, body } = await post(fetch, '/pois', { ...ANCHOR, types: ['park', key] });
         expect(status).toBe(400);
-        expect(body.error).toMatch(/unknown POI type\(s\): casino/);
+        expect(body.error).toBe(`unknown POI type(s): ${key}`);
         expect(queryMock).not.toHaveBeenCalled();
     });
 
