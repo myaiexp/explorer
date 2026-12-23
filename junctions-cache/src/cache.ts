@@ -8,12 +8,15 @@
 // serve junction points as road candidates:
 //   bbox-keyed (legacy):  "minLat,minLng,maxLat,maxLng|exclude"
 //   start-anchored:       "s|lat,lng|maxKm|exclude"
+//   anchored corridor:    "c|minLat,minLng,maxLat,maxLng|exclude"
 // The bbox path serves GET and bbox-only POST; anchored clients POST
 // startLat/startLng/maxKm in the JSON body.
 
 import type { Anchor } from './lib/parse-request.js';
 import type { Bbox, ExcludePreset } from './overpass.js';
-import { fetchJunctionsFromOverpass } from './overpass.js';
+import { fetchJunctionsFromOverpass, OverpassIncompleteError } from './overpass.js';
+import { BodyTooLargeError } from './lib/read-capped.js';
+import { log } from './log.js';
 import { runWithOverpassSlot } from './overpass-limit.js';
 import { readFresh, setEntry, prune, bumpAndSave, type CachedPoint } from './cache-store.js';
 
@@ -62,6 +65,29 @@ export function wideBboxFromStart(anchor: Anchor): Bbox {
         maxLat: Math.min(90, anchor.startLat + latPad),
         maxLng: Math.min(180, anchor.startLng + lngPad)
     };
+}
+
+function containsBbox(outer: Bbox, inner: Bbox): boolean {
+    return inner.minLat >= outer.minLat && inner.maxLat <= outer.maxLat
+        && inner.minLng >= outer.minLng && inner.maxLng <= outer.maxLng;
+}
+
+// Rounded outward, so the result always covers `bbox`. The precision is the start
+// key's: a corridor's edges are the start plus a computable pad, and keys are
+// written to the snapshot on disk.
+function coarsenOutward(bbox: Bbox): Bbox {
+    const scale = 10 ** START_QUANTIZE_DECIMALS;
+    return {
+        minLat: Math.floor(bbox.minLat * scale) / scale,
+        minLng: Math.floor(bbox.minLng * scale) / scale,
+        maxLat: Math.ceil(bbox.maxLat * scale) / scale,
+        maxLng: Math.ceil(bbox.maxLng * scale) / scale,
+    };
+}
+
+function corridorKeyFor({ minLat, minLng, maxLat, maxLng }: Bbox, exclude: ExcludePreset): string {
+    const edges = [minLat, minLng, maxLat, maxLng].map(n => n.toFixed(START_QUANTIZE_DECIMALS));
+    return `c|${edges.join(',')}|${exclude}`;
 }
 
 function filterToBbox(points: CachedPoint[], bbox: Bbox): CachedPoint[] {
@@ -131,24 +157,51 @@ export async function getJunctions(client: string, bbox: Bbox, exclude: ExcludeP
     return lookupOrFetch(client, keyFor(bbox, exclude), () => fetchJunctionsFromOverpass(bbox, exclude));
 }
 
-// Cache a wide-bbox fetch by (start, maxKm, exclude); filter to `requested`
-// before returning so the wire payload stays small.
+// The area holds more roads than one Overpass answer may carry. Asking for the
+// same area again fails the same way.
+function isAreaTooBig(e: unknown): boolean {
+    return e instanceof BodyTooLargeError || e instanceof OverpassIncompleteError;
+}
+
+// Junctions inside `requested`, for a walk of at most maxKm from start. Normally
+// answered from one wide fetch cached by (start, maxKm, exclude), so re-rolls hit
+// it whatever their destination.
+//
+// A `requested` that leaves the wide box is fetched on its own instead. Widening
+// the box to reach it would grow the area with the square of the distance: for a
+// destination 8 km from central Helsinki a 10 km box is about 85 MB and the
+// corridor about 28, against a 32 MiB cap. A corridor too big even alone gets the
+// roads inside the budget, which leaves its far end empty but still snaps the
+// near vias.
 export async function getJunctionsAnchored(
     client: string,
     anchor: Anchor,
     exclude: ExcludePreset,
     requested: Bbox
 ): Promise<AnchoredLookupResult> {
-    const wide = wideBboxFromStart(anchor);
-    const result = await lookupOrFetch(
-        client,
-        startKeyFor(anchor, exclude),
-        () => fetchJunctionsFromOverpass(wide, exclude)
-    );
-    const projected = {
+    const project = (result: LookupResult): AnchoredLookupResult => ({
         ...result,
         points: filterToBbox(result.points, requested),
         total: result.points.length
-    };
-    return projected;
+    });
+
+    const wide = wideBboxFromStart(anchor);
+    if (!containsBbox(wide, requested)) {
+        const corridor = coarsenOutward(requested);
+        try {
+            return project(await lookupOrFetch(
+                client,
+                corridorKeyFor(corridor, exclude),
+                () => fetchJunctionsFromOverpass(corridor, exclude)
+            ));
+        } catch (e) {
+            if (!isAreaTooBig(e)) throw e;
+            log('WARN', { event: 'corridor_too_big', maxKm: anchor.maxKm, exclude, err: (e as Error).message });
+        }
+    }
+    return project(await lookupOrFetch(
+        client,
+        startKeyFor(anchor, exclude),
+        () => fetchJunctionsFromOverpass(wide, exclude)
+    ));
 }

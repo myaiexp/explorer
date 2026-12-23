@@ -38,7 +38,10 @@ import {
 // load/save log events. (Both are user modules, so the mock applies transitively
 // to cache.ts — vitest does NOT extend that to a source module's node:fs/promises
 // import, so the persistence tests use a real temp file and observe real fs.)
-vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
+vi.mock('../src/overpass.js', async importOriginal => ({
+    ...(await importOriginal<typeof import('../src/overpass.js')>()),
+    fetchJunctionsFromOverpass: vi.fn(),
+}));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
 const BBOX: Bbox = { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 };
@@ -56,8 +59,12 @@ async function loadFresh(cachePath: string) {
         const overpass = await import('../src/overpass.js');
         const logMod = await import('../src/log.js');
         const cache = await import('../src/cache.js');
+        const { BodyTooLargeError } = await import('../src/lib/read-capped.js');
         return {
             cache,
+            // From the same module instances cache.ts sees, so instanceof holds.
+            tooLarge: () => new BodyTooLargeError('overpass', 40, 32),
+            incomplete: () => new overpass.OverpassIncompleteError('Query timed out'),
             fetchMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
             log: logMod.log as unknown as Mock,
         };
@@ -280,7 +287,7 @@ describe('getJunctionsAnchored', () => {
         { lat: 60.0, lng: 28.0 }, // lng above requested.maxLng → filtered out
     ];
     const start = { startLat: 60.2, startLng: 24.5, maxKm: 50 };
-    const requested: Bbox = { minLat: 59.5, minLng: 23.5, maxLat: 61.0, maxLng: 25.5 };
+    const requested: Bbox = { minLat: 59.8, minLng: 23.7, maxLat: 60.6, maxLng: 25.3 }; // inside start ± 50 km
 
     test('miss fetches the wide bbox, stores all, returns only the requested window', async () => {
         vi.useFakeTimers();
@@ -335,6 +342,86 @@ describe('getJunctionsAnchored', () => {
             total: 4,
             overpassMs: expect.any(Number),
         });
+    });
+});
+
+// ── getJunctionsAnchored — a corridor that leaves the budget box ─────────────
+//
+// A pick-on-map destination, or a reroute after max distance was lowered, can
+// reach past the budget. The roads out there are needed, but the box that would
+// reach them from start grows with the square of the distance.
+
+describe('getJunctionsAnchored past the budget box', () => {
+    const start = { startLat: 60.17, startLng: 24.94, maxKm: 5 };
+    // North-east of start, its far corner about 8 km away on both axes.
+    const corridor: Bbox = { minLat: 60.16123, minLng: 24.92345, maxLat: 60.24234, maxLng: 25.08456 };
+    const NEAR = { lat: 60.18, lng: 24.95 };
+    const FAR = { lat: 60.24, lng: 25.08 };
+    const OUTSIDE = { lat: 60.15, lng: 24.90 };
+
+    test('fetches the corridor alone, not a box widened around start', async () => {
+        vi.useFakeTimers();
+        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        fetchMock.mockResolvedValue([NEAR, FAR]);
+
+        const r = await cache.getJunctionsAnchored(CLIENT, start, 'winter', corridor);
+
+        expect(r).toMatchObject({ cache: 'miss', points: [NEAR, FAR] });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        // Rounded outward to 3 decimals: covers the corridor, and the cache
+        // snapshot holds no edge from which a precise start could be derived.
+        expect(fetchMock).toHaveBeenCalledWith(
+            { minLat: 60.161, minLng: 24.923, maxLat: 60.243, maxLng: 25.085 }, 'winter');
+    });
+
+    test.each([
+        ['south', { ...corridor, minLat: 60.1 }],
+        ['west', { ...corridor, minLng: 24.8 }],
+        ['north', { minLat: 60.16, minLng: 24.93, maxLat: 60.25, maxLng: 24.95 }],
+        ['east', { minLat: 60.16, minLng: 24.93, maxLat: 60.18, maxLng: 25.1 }],
+    ])('one edge past the box (%s) is enough to leave it', async (_edge, requested: Bbox) => {
+        vi.useFakeTimers();
+        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        fetchMock.mockResolvedValue([]);
+        await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
+        const fetched = fetchMock.mock.calls[0]![0] as Bbox;
+        expect(fetched).not.toEqual(wideBboxFromStart(start));
+        expect(fetched.minLat).toBeLessThanOrEqual(requested.minLat);
+        expect(fetched.minLng).toBeLessThanOrEqual(requested.minLng);
+        expect(fetched.maxLat).toBeGreaterThanOrEqual(requested.maxLat);
+        expect(fetched.maxLng).toBeGreaterThanOrEqual(requested.maxLng);
+    });
+
+    test('the same corridor again is a cache hit, another road preset is not', async () => {
+        vi.useFakeTimers();
+        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        fetchMock.mockResolvedValue([NEAR, FAR]);
+        await cache.getJunctionsAnchored(CLIENT, start, 'default', corridor);
+        expect((await cache.getJunctionsAnchored(CLIENT, start, 'default', corridor)).cache).toBe('hit');
+        expect((await cache.getJunctionsAnchored(CLIENT, start, 'winter', corridor)).cache).toBe('miss');
+    });
+
+    test.each(['tooLarge', 'incomplete'] as const)(
+        'a corridor Overpass cannot answer (%s) falls back to the roads inside the budget', async kind => {
+            vi.useFakeTimers();
+            const fresh = await loadFresh(tmpCacheFile());
+            const { cache, fetchMock } = fresh;
+            fetchMock.mockRejectedValueOnce(fresh[kind]()).mockResolvedValueOnce([NEAR, OUTSIDE]);
+
+            const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', corridor);
+
+            expect(r).toMatchObject({ points: [NEAR], total: 2 });
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(fetchMock).toHaveBeenLastCalledWith(wideBboxFromStart(start), 'default');
+        });
+
+    test('any other failure is reported, not retried on the budget box', async () => {
+        vi.useFakeTimers();
+        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        fetchMock.mockRejectedValue(new Error('overpass exhausted'));
+        await expect(cache.getJunctionsAnchored(CLIENT, start, 'default', corridor))
+            .rejects.toThrow('overpass exhausted');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
 

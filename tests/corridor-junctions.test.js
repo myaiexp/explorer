@@ -101,25 +101,23 @@ describe('fetchCorridorJunctions', () => {
         expect(body.bbox).toBeTruthy();
     });
 
-    // The service holds only the roads within ceil(maxKm) of start, on both axes.
-    // The budget is whatever the form says now, so a pick-on-map destination or a
-    // reroute after lowering max distance can reach past it.
+    // The service decides how to cover a corridor that leaves the budget box. A
+    // radius widened here would square the area it fetches, past its response cap
+    // in a city and past its 50 km limit on a far pick; both lose the junctions.
     test.each([
-        ['north', 60.08, 24],
-        ['east', 60, 24.2],
-        ['south-west', 59.95, 23.8],
-    ])('a corridor past the budget (%s) widens the anchor radius to cover it', async (_dir, destLat, destLng) => {
+        ['just past the budget', 60.08, 24.1],
+        ['past the 50 km radius limit', 60.6, 24.2],
+    ])('a corridor %s still sends the budget as the radius, and the whole corridor', async (_reach, destLat, destLng) => {
         const f = installJunctionsFetch();
         await fetchCorridorJunctions(60, 24, destLat, destLng, 1, 3, null, false);
 
         const body = bodyOf(f);
+        expect(body.maxKm).toBe(3);
         const [minLat, minLng, maxLat, maxLng] = body.bbox.split(',').map(Number);
-        const latPad = Math.ceil(body.maxKm) / 111;
-        const lngPad = Math.ceil(body.maxKm) / (111 * Math.cos(60 * Math.PI / 180));
-        expect(minLat).toBeGreaterThanOrEqual(60 - latPad);
-        expect(maxLat).toBeLessThanOrEqual(60 + latPad);
-        expect(minLng).toBeGreaterThanOrEqual(24 - lngPad);
-        expect(maxLng).toBeLessThanOrEqual(24 + lngPad);
+        expect(minLat).toBeLessThan(60);
+        expect(minLng).toBeLessThan(24);
+        expect(maxLat).toBeGreaterThan(destLat);
+        expect(maxLng).toBeGreaterThan(destLng);
     });
 
     test('uses the junctions-cache pool timeout, not the 20s fetch default', async () => {

@@ -78,10 +78,10 @@ async function fetchRoadsInRadius(startLat, startLng, minKm, maxKm, winterMode =
 // (mase.fi/api/junctions). Start/radius go in the POST body — never the
 // query string — so nginx access logs cannot persist home coords.
 // maxKm is the caller's budget (passed in, never read from the DOM) so
-// the cache key matches the radius the caller works in. The service holds only
-// the roads within that radius of start, so it is widened when the corridor
-// reaches past it: a pick-on-map destination, or a reroute after max distance
-// was lowered, would otherwise come back with its far end missing.
+// the cache key matches the radius the caller works in. A corridor may reach past
+// it (a pick-on-map destination, or a reroute after max distance was lowered);
+// send the budget as it is, because the service covers that case from the bbox.
+// Widening the radius here would square the area it has to fetch.
 async function fetchCorridorJunctions(startLat, startLng, destLat, destLng, offsetKm, maxKm, onProgress, winterMode = false) {
     const minLat = Math.min(startLat, destLat);
     const maxLat = Math.max(startLat, destLat);
@@ -96,9 +96,7 @@ async function fetchCorridorJunctions(startLat, startLng, destLat, destLng, offs
     if (Number.isFinite(maxKm) && maxKm > 0) {
         body.startLat = startLat;
         body.startLng = startLng;
-        const latReachKm = Math.max(maxLat + latPad - startLat, startLat - (minLat - latPad)) / kmToDegLat(1);
-        const lngReachKm = Math.max(maxLng + lngPad - startLng, startLng - (minLng - lngPad)) / kmToDegLng(1, startLat);
-        body.maxKm = Math.max(maxKm, latReachKm, lngReachKm);
+        body.maxKm = maxKm;
     }
     if (onProgress) onProgress('Searching for junctions…');
     const data = await postJunctionsCache('/api/junctions/junctions', body);

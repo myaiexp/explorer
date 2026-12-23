@@ -179,7 +179,7 @@ test('an anchored junction lookup logs no bbox, on success or failure', async ()
     const { fetch, junctionsMock, logMock } = await loadServer();
     junctionsMock.mockResolvedValueOnce(JUNCTIONS).mockRejectedValueOnce(new Error('overpass exhausted'));
     await post(fetch, '/junctions', { bbox: BBOX, ...START, maxKm: 5 });
-    await post(fetch, '/junctions', { bbox: BBOX, ...START, maxKm: 6 });
+    await post(fetch, '/junctions', { bbox: BBOX, exclude: 'winter', ...START, maxKm: 5 }); // another cache key
     const events = [...lines(logMock, 'INFO'), ...lines(logMock, 'ERROR')];
     expect(events.map(l => l.event)).toEqual(['lookup', 'lookup_failed']);
     for (const line of events) expect(line).not.toHaveProperty('bbox');

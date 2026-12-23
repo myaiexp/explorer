@@ -108,7 +108,7 @@ POST body:
 
 Two cache modes:
 
-- **Start-anchored** (POST, when `startLat`/`startLng`/`maxKm` are all sent): one Overpass call per `(start≈100m, ⌈maxKm⌉, exclude)`. Server fetches `start ± maxKm` once, filters to `bbox` per response. Designed so re-rolls from the same start hit the cache regardless of destination.
+- **Start-anchored** (POST, when `startLat`/`startLng`/`maxKm` are all sent): one Overpass call per `(start≈100m, ⌈maxKm⌉, exclude)`. Server fetches `start ± maxKm` once, filters to `bbox` per response. Designed so re-rolls from the same start hit the cache regardless of destination. A `bbox` that leaves `start ± maxKm` (a pick-on-map destination beyond the budget) is fetched and cached on its own, rounded outward to 3 decimals; if that is more than one Overpass answer may carry, the response falls back to the roads inside `start ± maxKm`.
 - **Bbox-keyed** (GET, or POST without start params): one Overpass call per quantized requested bbox. Kept so a bbox-only curl still works.
 
 Response:
@@ -176,7 +176,7 @@ Lives at `/home/shelly/Projects/wander/junctions-cache` on shelly (`WorkingDirec
 
 Every `deploy` pushes the `shelly` remote along with the others; shelly's post-receive hook checks out every push and rebuilds + restarts this unit only when `junctions-cache/` changed (`deploy/README.md` § Junctions-cache on shelly).
 
-Persistent cache: `CACHE_PATH=/var/lib/wander-junctions/cache.json` (`StateDirectory`, not under `/home/shelly`). The directory is mode 0750 and the snapshot is mode 0600 (`StateDirectoryMode=0750`, `UMask=0077`, and the write in `cache-store.ts`): the keys are start anchors at 3 decimal degrees, about 111 m, and no other unit reads the file. First-time unit install (dedicated nologin user, cache migrate, hardening): `deploy/install-wander-junctions.sh` on shelly.
+Persistent cache: `CACHE_PATH=/var/lib/wander-junctions/cache.json` (`StateDirectory`, not under `/home/shelly`). The directory is mode 0750 and the snapshot is mode 0600 (`StateDirectoryMode=0750`, `UMask=0077`, and the write in `cache-store.ts`): the keys are start anchors and corridor edges at 3 decimal degrees, about 111 m, and no other unit reads the file. First-time unit install (dedicated nologin user, cache migrate, hardening): `deploy/install-wander-junctions.sh` on shelly.
 
 VPS nginx proxies `https://mase.fi/api/junctions/` → `100.69.160.113:5001`. Same-origin from `/wander` — no CORS (the client POSTs JSON bodies to `/api/junctions/{pois,roads,junctions}`); the edge `limit_req` bounds request rate, and the per-client share above bounds Overpass use. Canonical nginx snippet: `deploy/nginx-junctions.conf` (path-only access log so a leftover GET query cannot persist coords).
 
