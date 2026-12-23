@@ -523,3 +523,16 @@ describe('CSP script-src and style-src cover every URL index.html loads (finding
         expect(urlsMissingFrom(onlyImg, 'style-src', [style])).toEqual([style]);
     });
 });
+
+// Neither upstream can read central-hub's signing secret, so neither may be handed
+// the .mase.fi admin cookie (central-hub findings #15448, #15449).
+describe('proxied locations withhold hub_session', () => {
+    test.each([
+        ['nginx-wander.conf', '/wander/api/', '$cookie_without_hub'],
+        ['nginx-osrm-fi.conf', '/api/osrm-fi/', '""'],
+        ['nginx-junctions.conf', '/api/junctions/', '""'],
+    ])('%s', (file, location, value) => {
+        const block = directivesOf(blockFor(readDeploy(file), location));
+        expect(block.match(/proxy_set_header\s+Cookie\s+[^;]+;/g)).toEqual([`proxy_set_header Cookie ${value};`]);
+    });
+});
