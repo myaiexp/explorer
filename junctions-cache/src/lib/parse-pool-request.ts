@@ -2,7 +2,8 @@
 // the query-kind selector.
 
 import type { ExcludePreset } from '../overpass.js';
-import { MAX_RADIUS_KM, type Anchor, type ParseFailure } from './parse-request.js';
+import { asObject, numberField } from './json-fields.js';
+import { anchorRangeFailure, type Anchor, type ParseFailure } from './parse-request.js';
 import { filtersForTypes, type TypesSelector } from '../poi-catalog.js';
 
 // Unlike the junctions anchor, `bbox` is NOT part of a pool request — the
@@ -12,18 +13,6 @@ export type PoolAnchor = Anchor & { minKm: number };
 
 export type ParsedPoi = { ok: true; anchor: PoolAnchor; types: TypesSelector };
 export type ParsedRoad = { ok: true; anchor: PoolAnchor; exclude: ExcludePreset };
-
-// Numbers are the natural POST-JSON form, but the frontend has historically
-// sent stringified values too, so accept either. Anything else (null, object,
-// empty string, NaN) is absent.
-function numberField(v: unknown): number | undefined {
-    if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
-    if (typeof v === 'string' && v.trim() !== '') {
-        const n = Number(v);
-        return Number.isFinite(n) ? n : undefined;
-    }
-    return undefined;
-}
 
 function parseAnchor(o: Record<string, unknown>): { ok: true; anchor: PoolAnchor } | ParseFailure {
     const startLat = numberField(o.startLat);
@@ -37,23 +26,14 @@ function parseAnchor(o: Record<string, unknown>): { ok: true; anchor: PoolAnchor
     if (maxKm === undefined) return { ok: false, error: 'maxKm is required' };
     if (minKm === undefined) return { ok: false, error: 'minKm must be a number' };
 
-    if (startLat < -90 || startLat > 90 || startLng < -180 || startLng > 180) {
-        return { ok: false, error: 'startLat/startLng out of range' };
-    }
-    if (maxKm <= 0 || maxKm > MAX_RADIUS_KM) {
-        return { ok: false, error: `maxKm must be in (0, ${MAX_RADIUS_KM}]` };
-    }
+    const outOfRange = anchorRangeFailure({ startLat, startLng, maxKm });
+    if (outOfRange) return outOfRange;
     if (minKm < 0) return { ok: false, error: 'minKm must not be negative' };
     // An inverted or empty annulus can only ever return nothing, and would look
     // to the client like "no places nearby" rather than a bad request.
     if (minKm >= maxKm) return { ok: false, error: 'minKm must be less than maxKm' };
 
     return { ok: true, anchor: { startLat, startLng, minKm, maxKm } };
-}
-
-function asObject(body: unknown): Record<string, unknown> | null {
-    if (body == null || typeof body !== 'object' || Array.isArray(body)) return null;
-    return body as Record<string, unknown>;
 }
 
 export function parsePoiRequest(body: unknown): ParsedPoi | ParseFailure {

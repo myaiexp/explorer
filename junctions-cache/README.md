@@ -103,7 +103,7 @@ POST body:
 }
 ```
 
-`startLat`/`startLng`/`maxKm` are optional as a set (all-or-nothing). Numbers or strings are accepted.
+`startLat`/`startLng`/`maxKm` are optional as a set (all-or-nothing). Numbers or numeric strings are accepted; any other value (`"60abc"`, `true`) 400s.
 
 Two cache modes:
 

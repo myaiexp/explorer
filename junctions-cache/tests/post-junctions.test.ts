@@ -156,3 +156,13 @@ describe('POST /junctions — rate limit shares the GET bucket', () => {
         expect(statuses[60]).toBe(429);
     });
 });
+
+describe('POST /junctions — malformed numbers', () => {
+    test('a start with trailing junk → 400, not a lookup at the truncated number', async () => {
+        const { fetch, fetchMock } = await loadServer();
+        const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR, startLat: '60abc' });
+        expect(status).toBe(400);
+        expect(body.error).toBe('invalid startLat/startLng/maxKm');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});

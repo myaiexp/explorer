@@ -2,8 +2,8 @@
 
 // HISTORY_KEY + getHistory live in storage.js; syncedPut/syncedDelete/
 // maybeRequestConsent in sync-helpers.js; snapshotSession in session.js;
-// renderDestRows + destListDistance in list-item.js; restoreResult in
-// route-restore.js — all resolved as globals at call time.
+// renderDestRows + destListDistance in list-item.js; byDateNewestFirst in
+// visit-shape.js; restoreResult in route-restore.js — all resolved as globals at call time.
 
 const HISTORY_MAX = 20;
 const HISTORY_VISIBLE = 3;
@@ -14,15 +14,15 @@ function saveToHistory(session) {
     const history = getHistory();
     history.unshift(entry);
     // Keep the most-recent HISTORY_MAX by date, and MIRROR the cap to the cloud.
-    // Sorting first makes the cap correct even after an init merge (mergeSection
-    // appends server-only rows unsorted), so the rows that fall off the tail are
-    // genuinely the oldest. Those dropped ids must also be DELETEd server-side:
+    // Sorting first keeps the rows that fall off the tail genuinely the oldest,
+    // whatever order storage was in (a clock change can date the new entry before
+    // stored ones). Those dropped ids must also be DELETEd server-side:
     // truncating locally alone leaves them on the server forever (unbounded
     // per-account growth) and the next merge unions them back by id — resurrecting
     // capped entries and ballooning local history past HISTORY_MAX (the cap and the
     // sync engine otherwise implement contradictory invariants). splice() both
     // truncates `history` in place and returns the aged-off tail.
-    history.sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+    history.sort(byDateNewestFirst);
     const dropped = history.splice(HISTORY_MAX);
     // Gate the cloud-cap deletes + consent prompt on a durable put. If the local
     // write failed, the aged-off rows are still in storage — deleting them from

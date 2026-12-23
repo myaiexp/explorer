@@ -10,7 +10,8 @@
 // delegate to storage.js's readStoredArray/writeStoredArray for the same reason —
 // the write side also buys quota recovery, which a raw setItem here would skip.
 //
-// Loaded after visit-shape.js — normalizeVisit gates every synced-down trip row.
+// Loaded after visit-shape.js — normalizeVisit gates every synced-down trip row, and
+// byDateNewestFirst orders the synced-down history.
 
 (function () {
     'use strict';
@@ -157,6 +158,14 @@
         return ops;
     }
 
+    // The recent-routes list shows the first rows of the stored array and its
+    // click handlers index into that array, so history has to be stored
+    // newest-first. No other section's readers depend on stored order.
+    function writeSyncedRows(section, rows) {
+        if (section === 'history') { rows.sort(globalThis.byDateNewestFirst); }
+        return writeSection(section, rows);
+    }
+
     // outbox is the flush worker's queue. A queued mutation has not reached the
     // server, so the snapshot in serverRows predates it and timestamps cannot
     // arbitrate. A queued delete keeps the server row out: a row re-added here
@@ -184,11 +193,11 @@
             }
         });
         var merged = Object.keys(byId).map(function (id) { return byId[id]; });
-        return writeSection(section, merged);
+        return writeSyncedRows(section, merged);
     }
 
     function populateSection(section, serverRows) {
-        return writeSection(section, normalizeServerRows(section, serverRows));
+        return writeSyncedRows(section, normalizeServerRows(section, serverRows));
     }
 
     function wipeSections() {

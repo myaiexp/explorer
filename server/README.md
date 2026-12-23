@@ -92,6 +92,14 @@ client's flush worker honours.
   (`GET_SNAPSHOT_MAX_BYTES`); otherwise 413, so Node never JSON-encodes a
   fill above the dump cap.
 
+## Database timeouts
+
+Every pooled connection (`src/db.ts`) gives up after 5 s waiting for a free
+client or a lock, 15 s in one statement, and 15 s idle inside a transaction. The
+request answers 500 before the browser's 20 s abort, and the client's flush
+worker retries it with backoff. `pnpm db:migrate` opens its own connection and
+has none of these limits.
+
 ## Archive recovery
 
 `GET /api/:username/archive/:section` walks an account too big for
