@@ -33,7 +33,7 @@ export const SCRIPT_DEPS = {
     // pool bbox/distance math moved server-side with the Overpass queries.
     'overpass':     ['net', 'geo-utils'],
     // measured-walk is its own script so these load the real rule without
-    // session.js, whose helpers route-view's suites stub.
+    // session.js, which a suite names itself when it needs it.
     'result-panel': ['session-state', 'measured-walk'],
     // The visited counter counts rows visitRenderParts accepts, and the create
     // gate is isMeasuredSession. Other visited.js collaborators are faked by its

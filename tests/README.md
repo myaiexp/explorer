@@ -69,7 +69,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 
 | Source | Tests |
 | --- | --- |
-| `index.html` | `inline-handlers.test.js` (every inline handler names a function a loaded script defines) |
+| `index.html` | `inline-handlers.test.js` (every inline handler names a function a loaded script defines), `element-ids.test.js` (every id and input name the scripts look up exists on the page) |
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
@@ -80,7 +80,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |
 | `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
-| `route-view.js` | `route-view.test.js` (visited-button derivation still in `mark-visited.test.js`) |
+| `route-view.js` | `route-view.test.js`, `route-view-elevation.test.js`, and the visited-button derivation in `mark-visited.test.js` (shared setup: `helpers/route-view-suite.js`, whose panel markup is the real page's) |
 | `route-options.js` | `route-options.test.js` |
 | `spread-control.js` | `spread-control.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
@@ -108,6 +108,7 @@ A suite that routes by URL keeps its own installer, named for what it keys on: `
 - `helpers/storage-faults.js` — `failSetItem(predicate, makeError)` makes the selected `localStorage` writes throw (a `quotaError()` by default) and passes the rest through.
 - `helpers/clipboard-stub.js` — `stubClipboard(writeText)`; jsdom has no `navigator.clipboard`.
 - `helpers/source-const.js` — `numberConst(src, name)` reads a numeric constant out of source text for the parity suites.
+- `helpers/index-html.js` — `INDEX_HTML`, the real page as text; `helpers/loaded-scripts.js` — `loadedScripts()`, the source of every root script it loads.
 
 A promise a test settles by hand is `Promise.withResolvers()`, not a local `deferred()`.
 

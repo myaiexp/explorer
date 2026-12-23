@@ -9,16 +9,8 @@
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { RESULT_PANEL_HTML, START, DEST, COLOR, installRouteViewFakes } from './helpers/route-view-suite.js';
 
-const PANEL_HTML = `
-  <div id="elevationContainer"></div>
-  <a id="directionsLink"></a>
-  <span id="distanceBadge"></span>
-  <span id="walkBadge"></span>
-  <span id="bikeBadge"></span>
-  <span id="carBadge"></span>`;
-
-const COLOR = '#ff0000';
 const leg = (...coords) => ({ coords, distance: 1000, duration: 600 });
 const OUT = leg([62.1, 25.7], [62.2, 25.8]);
 const BACK = leg([62.2, 25.8], [62.15, 25.75], [62.1, 25.7]);
@@ -26,11 +18,9 @@ const BACK = leg([62.2, 25.8], [62.15, 25.75], [62.1, 25.7]);
 let requests;
 
 beforeEach(() => {
-    document.body.innerHTML = PANEL_HTML;
-    globalThis.drawRouteGlow = vi.fn();
-    globalThis.drawRoutePair = (outbound, ret) => [...(outbound?.coords ?? []), ...(ret?.coords ?? [])];
-    globalThis.map = { fitBounds: vi.fn() };
-    globalThis.L = { latLngBounds: () => ({ pad: () => ({}) }) };
+    document.body.innerHTML = RESULT_PANEL_HTML;
+    installRouteViewFakes();
+    // After the fakes, so the real chart renderer replaces the faked one.
     loadScripts('elevation', 'route-view', 'session');
 
     requests = [];
@@ -46,7 +36,7 @@ const chartShown = () => container().classList.contains('active');
 const rangeShown = () => container().querySelector('.elevation-stats span').textContent;
 
 function render(outbound, ret, color = COLOR) {
-    renderRouteTail(62.1, 25.7, 62.2, 25.8, outbound, ret, 'round', color, { fallbackStraight: true });
+    renderRouteTail(START.lat, START.lng, DEST.lat, DEST.lng, outbound, ret, 'round', color, { fallbackStraight: true });
 }
 
 // A macrotask, so every .then/.catch chained on the request has run.

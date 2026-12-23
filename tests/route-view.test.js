@@ -5,50 +5,21 @@
  *
  * SCRIPT_DEPS pulls session-state, measured-walk, geometry, result-panel. session.js is loaded
  * extra so computeRouteTotals / routeSessionFields are real. map-view /
- * elevation / favorites are faked on globalThis.
+ * elevation / favorites are faked by helpers/route-view-suite.js.
  */
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, beforeEach } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { RESULT_PANEL_HTML, START, DEST, COLOR, installRouteViewFakes, displayed } from './helpers/route-view-suite.js';
 
-const PANEL_HTML = `
-  <button id="markVisitedBtn">Mark as visited</button>
-  <button id="favoriteBtn"></button>
-  <div id="elevationContainer"></div>
-  <div id="resultPanel"></div>
-  <div id="destName"></div>
-  <div id="destCoords"></div>
-  <a id="streetViewLink"></a>
-  <a id="directionsLink"></a>
-  <span id="distanceBadge"></span>
-  <span id="walkBadge"></span>
-  <span id="bikeBadge"></span>
-  <span id="carBadge"></span>
+// Form controls the view must ignore: it renders the route it is given.
+const FORM_HTML = `
   <select id="locationTypeSelect"><option value="park">park</option></select>
   <input id="spreadSlider" type="range" value="50">
   <input type="checkbox" id="avoidBacktracking">`;
 
-const START = { lat: 62.1, lng: 25.7 };
-const DEST  = { lat: 62.2, lng: 25.8 };
-const COLOR = '#ff0000';
-
 beforeEach(() => {
-    document.body.innerHTML = PANEL_HTML;
-    globalThis.updateFavoriteBtn = () => {};
-    globalThis.getRouteColor = () => COLOR;
-    globalThis.addStartMarker = vi.fn();
-    globalThis.addDestMarker = vi.fn();
-    globalThis.addRadiusCircles = vi.fn();
-    globalThis.fetchElevations = vi.fn(() => Promise.resolve([]));
-    globalThis.renderElevationChart = vi.fn();
-    globalThis.drawRouteGlow = vi.fn();
-    globalThis.drawRoutePair = vi.fn((outbound, ret) => {
-        const all = [];
-        if (outbound?.coords) all.push(...outbound.coords);
-        if (ret?.coords) all.push(...ret.coords);
-        return all;
-    });
-    globalThis.map = { fitBounds: vi.fn() };
-    globalThis.L = { latLngBounds: (coords) => ({ pad: (n) => ({ coords, n }) }) };
+    document.body.innerHTML = RESULT_PANEL_HTML + FORM_HTML;
+    installRouteViewFakes();
     loadScripts('route-view', 'session');
 });
 
@@ -187,13 +158,6 @@ describe('renderRouteTail — fallbackStraight', () => {
 });
 
 describe('displayRoute', () => {
-    const displayed = (over = {}) => displayRoute({
-        startLat: START.lat, startLng: START.lng,
-        destLat: DEST.lat, destLng: DEST.lng,
-        outbound: null, ret: null, locationInput: 'Jyväskylä',
-        destName: 'Park', tripMode: 'round', ...over,
-    });
-
     test('destName uses textContent — HTML in the name is not injected', () => {
         const poison = '<img src=x onerror="alert(1)">';
         displayed({ destName: poison });
