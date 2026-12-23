@@ -86,14 +86,27 @@ export function setLocalStorage(obj) {
 
 // ── fetch stubs ──────────────────────────────────────────────────────────────
 
+/** The Authorization header a request was sent with, or null. */
+export function bearerOf(init) {
+    return new Headers(init?.headers).get('Authorization');
+}
+
 /**
  * Build a mock fetch keyed by "METHOD url" or bare url for GET.
  * Value: body object (status defaults 200) or { status, headers?, ...body }.
  * Special value 'OFFLINE' → network rejection.
+ *
+ * Like the real API, every account-scoped route answers 401 to a request with
+ * no Bearer token, whatever the table says. Only account creation is open. The
+ * token's value is not checked here: a test that cares which one is sent
+ * asserts it with bearerOf().
  */
 export function mockFetch(routes) {
     global.fetch = vi.fn((url, opts = {}) => {
         const method = (opts.method || 'GET').toUpperCase();
+        if (url !== '/wander/api/accounts' && !/^Bearer \S+$/.test(bearerOf(opts) ?? '')) {
+            return Promise.resolve(jsonResponse({ error: 'Unauthorized' }, { status: 401 }));
+        }
         const keyed = method + ' ' + url;
         let config = routes[keyed] ?? routes[url];
 

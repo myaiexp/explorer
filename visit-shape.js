@@ -17,8 +17,8 @@
 
 // TWIN: server/src/lib/route-coords.ts (MAX_ROUTE_COORDS, LAT_*/LNG_* bounds) and
 // server/src/lib/validate-fields.ts (MAX_LABEL_LEN / MAX_NAME_LEN / MAX_DATE_LEN /
-// MAX_ID_LEN / SAFE_ID / isIsoDate). Scalar start/dest coords are validated in
-// validate-rows.ts with those same bounds. Separate deployables — static
+// MAX_ID_LEN / SAFE_ID / ISO_DATE / isIsoDate). Scalar start/dest coords are
+// validated in validate-rows.ts with those same bounds. Separate deployables — static
 // frontend, no shared build — so tests/visit-shape-parity.test.js is the
 // enforcement. A normalized row is one the API will accept: an imported row
 // that reaches the cloud outbox must not come back a silent 400.
@@ -107,11 +107,25 @@ function idOrNull(v) {
     return s;
 }
 
-// An ISO-8601 timestamp the backup server's isIsoDate accepts, else null.
+// An ISO-8601 date, optionally with a time and an offset. 'T' may be a space and
+// the offset may be hours only, because that is how the backup server sends dates
+// back. Year 0000 and offsets of 16 hours or more are ones Postgres refuses.
+// TWIN: server/src/lib/validate-fields.ts ISO_DATE / isIsoDate.
+const ISO_DATE =
+    /^((?!0000)\d{4})-(\d{2})-(\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-](?:0\d|1[0-5])(?::?[0-5]\d)?)?)?$/;
+
+// Days in a 1-based month. Day 0 of the following month is this month's last day.
+function daysInMonth(year, month) {
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+// A date the backup server's isIsoDate accepts, else null. The day is checked
+// against its month because Chromium's Date.parse rolls 2026-02-30 into March.
 function isoDateOrNull(v) {
     if (typeof v !== 'string' || v.length > MAX_DATE_LEN) return null;
-    if (!/^\d{4}-\d{2}-\d{2}/.test(v) || Number.isNaN(Date.parse(v))) return null;
-    return v;
+    const m = ISO_DATE.exec(v);
+    if (!m || Number.isNaN(Date.parse(v))) return null;
+    return Number(m[3]) <= daysInMonth(Number(m[1]), Number(m[2])) ? v : null;
 }
 
 // Normalize one untrusted visit row, or null when it is beyond repair.

@@ -27,7 +27,7 @@ describe('#1566 mergeSection last-write-wins', () => {
     async function initCase2WithServerVisit(serverVisit) {
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
             walk_visits: JSON.stringify([
                 { id: '1', updatedAt: '2024-06-01T00:00:00Z', destName: 'local' },
             ]),
@@ -74,7 +74,7 @@ describe('#1566 mergeSection last-write-wins', () => {
         const ret = [[60.1, 25.1], [60, 25]];
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
             walk_visits: JSON.stringify([{
                 id: '1',
                 updatedAt: '2024-06-01T00:00:00Z',
@@ -104,7 +104,7 @@ describe('#1566 mergeSection last-write-wins', () => {
         const coords = [[60, 25], [60.1, 25.1]];
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
             walk_favorites: JSON.stringify([{
                 id: '1',
                 updatedAt: '2024-06-01T00:00:00Z',
@@ -137,7 +137,7 @@ describe('#1566 mergeSection last-write-wins', () => {
         const coords = [[60, 25], [60.1, 25.1]];
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
             walk_visits: JSON.stringify([{
                 id: '1',
                 updatedAt: '2024-06-01T00:00:00Z',
@@ -275,7 +275,7 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
     test('init Case 2 merge: favorites are stored flat, not payload-wrapped', async () => {
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         });
         mockFetch({
             '/wander/api/rugged-pine-42': {
@@ -321,7 +321,7 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
         // field-level gate and leaves a valid row's values as they are.
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         });
         mockFetch({
             '/wander/api/rugged-pine-42': {
@@ -375,7 +375,7 @@ describe('quota-full sync-down', () => {
     test('Case 2 merge: a section that overflows quota is reported, not thrown', async () => {
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
             walk_visits: JSON.stringify([{ id: 'local-v' }]),
         });
         mockFetch({
@@ -525,7 +525,7 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
     async function syncDown(sections) {
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         });
         mockFetch({
             '/wander/api/rugged-pine-42': Object.assign(
@@ -596,7 +596,7 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
         // through normalizeVisit would delete the whole section.
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         });
         mockFetch({
             '/wander/api/rugged-pine-42': {

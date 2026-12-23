@@ -18,17 +18,28 @@ export const MAX_DATE_LEN = 40; // ISO-8601 timestamps are ≤ ~29 chars
 export const MAX_ID_LEN = 128;
 export const SAFE_ID = /^[A-Za-z0-9._~-]+$/;
 
-// ISO-8601 date/datetime: requires the YYYY-MM-DD prefix AND a Date.parse-able
-// value, length-capped so Date.parse is never handed a huge blob. Rejects
-// 'DROP TABLE', malformed timestamps, and oversized strings before they reach the
-// timestamptz column.
+// An ISO-8601 date, optionally with a time and an offset. 'T' may be a space and
+// the offset may be hours only, because that is how Postgres prints a timestamptz
+// and the client sends those strings back. Year 0000 and offsets of 16 hours or
+// more are left out because timestamptz refuses them.
+export const ISO_DATE =
+  /^((?!0000)\d{4})-(\d{2})-(\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-](?:0\d|1[0-5])(?::?[0-5]\d)?)?)?$/;
+
+// Days in a 1-based month. Day 0 of the following month is this month's last day.
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+// True for a date the timestamptz column will store. Date.parse alone is not
+// enough: V8 rolls 2026-02-30 over into March, and also reads comments and month
+// names after the date. Postgres refuses all of those, which would surface as a
+// 500, and the client's sync queue retries a 500 forever. Date.parse still checks
+// the month and the time of day. Length-capped so neither check sees a huge blob.
 export function isIsoDate(v: unknown): v is string {
-  return (
-    typeof v === 'string' &&
-    v.length <= MAX_DATE_LEN &&
-    /^\d{4}-\d{2}-\d{2}/.test(v) &&
-    !Number.isNaN(Date.parse(v))
-  );
+  if (typeof v !== 'string' || v.length > MAX_DATE_LEN) return false;
+  const m = ISO_DATE.exec(v);
+  if (!m || Number.isNaN(Date.parse(v))) return false;
+  return Number(m[3]) <= daysInMonth(Number(m[1]), Number(m[2]));
 }
 
 // A usable row id, or a 400 reason. Empty/non-string keeps the historical

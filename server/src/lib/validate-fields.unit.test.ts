@@ -36,6 +36,26 @@ describe('isIsoDate', () => {
     expect(isIsoDate('2026-13-99nonsense')).toBe(false); // matches prefix, Date.parse → NaN
   });
 
+  it.each(['2026-02-30', '2026-04-31T10:00:00Z', '2025-02-29T00:00:00Z', '2100-02-29'])(
+    'rejects %s, a day its month does not have',
+    (date) => {
+      expect(Number.isNaN(Date.parse(date))).toBe(false); // V8 rolls it into the next month
+      expect(isIsoDate(date)).toBe(false);
+    }
+  );
+
+  it('accepts a leap day', () => {
+    expect(isIsoDate('2024-02-29')).toBe(true);
+  });
+
+  it.each(['0000-01-01T00:00:00Z', '2026-04-27T10:00:00+16:00', '2026-04-27 (x)', '2026-04-27 Apr'])(
+    'rejects %s, which Date.parse reads and timestamptz refuses',
+    (date) => {
+      expect(Number.isNaN(Date.parse(date))).toBe(false);
+      expect(isIsoDate(date)).toBe(false);
+    }
+  );
+
   it('rejects strings longer than the date cap before Date.parse runs', () => {
     expect(isIsoDate('2026-06-02' + 'x'.repeat(MAX_DATE_LEN))).toBe(false);
   });

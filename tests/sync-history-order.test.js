@@ -28,7 +28,7 @@ const storedIds = () => JSON.parse(localStorage.getItem('walk_history')).map((h)
 async function mergeInto(local, server) {
     setLocation('/wander/rugged-pine-42');
     setLocalStorage({
-        walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+        walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         walk_history: JSON.stringify(local),
     });
     serveHistory(server);

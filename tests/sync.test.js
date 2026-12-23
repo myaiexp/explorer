@@ -28,7 +28,7 @@ describe('WanderSync.init', () => {
 
     test('accepted when flag matches URL segment and merges server data', async () => {
         setLocation('/wander/rugged-pine-42');
-        setLocalStorage({ walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) });
+        setLocalStorage({ walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }) });
         mockFetch({
             '/wander/api/rugged-pine-42': { visits: [], favorites: [], savedLocations: [], history: [] },
         });
@@ -313,7 +313,7 @@ describe('init Case 2 merge fires state-change so the UI re-renders', () => {
     function setupCase2(fetchConfig) {
         setLocation('/wander/rugged-pine-42');
         setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }),
+            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
         });
         mockFetch({ '/wander/api/rugged-pine-42': fetchConfig });
     }

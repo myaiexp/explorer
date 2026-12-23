@@ -131,6 +131,8 @@ in `src/lib/validate-fields.ts` / `src/lib/validate-rows.ts`. Trip-row scalar co
 `destLat` / `destLng`) must be finite and inside the same WGS-84 bounds as
 `routeCoords` (`[-90, 90]` / `[-180, 180]`); `distance` must be finite and
 ≥ 0; a bare `typeof === 'number'` check would accept lat 999 and Infinity.
+`date` must be one `timestamptz` will store (`isIsoDate`): a date only Postgres
+refuses would be a 500, which the client's sync queue retries forever.
 
 ## Client contract
 

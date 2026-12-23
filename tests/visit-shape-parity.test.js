@@ -7,15 +7,15 @@
  *     + server/src/lib/route-coords.ts       (VPS wander-api)
  *
  * Both sides carry reciprocal TWIN comments: MAX_ROUTE_COORDS, the label/name/
- * date length caps, MAX_ID_LEN / SAFE_ID / the dot-segment reject, and the
- * ISO-date prefix regex MUST stay in lockstep so a row that survives
+ * date length caps, MAX_ID_LEN / SAFE_ID / the dot-segment reject, and
+ * ISO_DATE MUST stay in lockstep so a row that survives
  * normalizeVisit (and therefore reaches the cloud outbox) is one the API will
  * accept. There is no shared package to enforce this, so this test is the
  * enforcement — the sibling of tests/poi-catalog-parity.test.js and
  * tests/rate-limit-parity.test.js.
  *
  * Two checks, because the copies are not byte-identical adapters:
- *   1. Named constants + the ISO-date prefix regex match across the sources.
+ *   1. Named constants, SAFE_ID and ISO_DATE match across the sources.
  *   2. A shared vector of ids / dates / coord blobs is accepted or rejected
  *      identically at the field-validator layer (idOrNull ↔ parseRowId,
  *      isoDateOrNull ↔ isIsoDate, coordPairsOrNull ↔ assertRouteCoords,
@@ -40,6 +40,7 @@ import {
     MAX_DATE_LEN,
     MAX_ID_LEN,
     SAFE_ID,
+    ISO_DATE,
     parseRowId,
     isIsoDate,
     tooLong,
@@ -68,17 +69,9 @@ function numberConst(src, name) {
 }
 
 function regexConst(src, name) {
-    const m = src.match(new RegExp(`(?:const|export const) ${name} = /(.+)/;`));
+    const m = src.match(new RegExp(`(?:const|export const) ${name} =\\s+/(.+)/;`));
     if (!m) throw new Error(`${name} regex literal not found — did the format change?`);
     return m[1];
-}
-
-// Both files inline `/^\d{4}-\d{2}-\d{2}/` rather than naming it. Matching the
-// literal (not a looser "a regex exists") is what fails RED on a charset tweak.
-function isoPrefixLiteral(src, label) {
-    const m = src.match(/\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\//);
-    if (!m) throw new Error(`ISO-date prefix regex not found in ${label} — did the format change?`);
-    return m[0];
 }
 
 function baseRow(over = {}) {
@@ -144,9 +137,9 @@ describe('visit-shape ↔ server validator parity', () => {
         expect(`/${regexConst(fieldsSrc, 'SAFE_ID')}/`).toBe(String(SAFE_ID));
     });
 
-    test('ISO-date prefix regex is byte-identical across both sources', () => {
-        expect(isoPrefixLiteral(jsSrc, 'visit-shape.js'))
-            .toBe(isoPrefixLiteral(fieldsSrc, 'validate-fields.ts'));
+    test('ISO_DATE is the same regex on both sides', () => {
+        expect(`/${regexConst(jsSrc, 'ISO_DATE')}/`).toBe(String(ISO_DATE));
+        expect(`/${regexConst(fieldsSrc, 'ISO_DATE')}/`).toBe(String(ISO_DATE));
     });
 });
 
@@ -187,6 +180,20 @@ describe('shared date vectors', () => {
         ['full ISO', '2026-04-27T10:00:00Z', true],
         ['bare date', '2026-04-27', true],
         ['offset', '2026-04-27T10:00:00+03:00', true],
+        ['the widest offset Postgres stores', '2026-04-27T10:00:00+15:59', true],
+        ['minutes only, no zone', '2026-04-27T10:00', true],
+        ['the timestamptz text the API sends back', '2026-04-27 10:00:00.123+00', true],
+        ['leap day', '2024-02-29T00:00:00Z', true],
+        // Everything below Date.parse accepts in V8, and Postgres refuses.
+        ['30 February', '2026-02-30', false],
+        ['30 February with a time', '2026-02-30T10:00:00Z', false],
+        ['31 April', '2026-04-31T10:00:00Z', false],
+        ['29 February outside a leap year', '2025-02-29T00:00:00Z', false],
+        ['29 February in a century that is not a leap year', '2100-02-29', false],
+        ['year zero', '0000-01-01T00:00:00Z', false],
+        ['offset of 16 hours', '2026-04-27T10:00:00+16:00', false],
+        ['trailing comment', '2026-04-27 (x)', false],
+        ['trailing month name', '2026-04-27 Apr', false],
         ['not ISO', 'last tuesday', false],
         ['SQL-ish', 'DROP TABLE visits', false],
         ['empty', '', false],
