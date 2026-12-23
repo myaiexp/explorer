@@ -80,6 +80,9 @@ client's flush worker honours.
   an import at 5 MiB (`MAX_IMPORT_BODY_BYTES`; nginx's `client_max_body_size`
   for `/wander/api/` has to stay above it); both are rejected before the
   body is parsed.
+- A favorites payload is capped at 512,000 characters of JSON
+  (`MAX_FAVORITE_PAYLOAD_LEN`) and 16 levels of nesting
+  (`MAX_FAVORITE_PAYLOAD_DEPTH`); the client's `sync-repair.js` applies the same two.
 - Per-section PUT inserts and bulk import are capped at 10,000 rows
   (`MAX_ROWS_PER_SECTION`). Updates of an existing id are always allowed.
 - Per-account stored jsonb is capped at 32 MiB (`MAX_STORED_BYTES`, same

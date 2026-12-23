@@ -6,6 +6,13 @@
 // blobs; this stops an arbitrarily-large object being persisted as JSONB.
 export const MAX_FAVORITE_PAYLOAD_LEN = 512_000;
 
+// How many objects and arrays deep a favorites payload may go, counting the
+// payload itself as 1. A real favorite is 3 deep (routeCoords pairs). The size cap
+// does not bound this: JSON.stringify and the jsonb size estimate both recurse, so
+// a small deep payload overflows the stack.
+// TWIN: sync-repair.js. tests/sync-repair.test.js fails RED if they drift.
+export const MAX_FAVORITE_PAYLOAD_DEPTH = 16;
+
 // Total request-body cap for the per-row write chain (1 MiB) — rejects oversized
 // bodies (including giant unknown keys) before JSON.parse holds them in memory.
 // Headroom above the favorites payload cap and a max-size routeCoords trip.
