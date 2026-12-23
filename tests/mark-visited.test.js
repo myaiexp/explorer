@@ -9,8 +9,8 @@
  *
  * These pin the audit fix: the button used to be set imperatively at each call
  * site, so opening a history entry after marking a route visited left the
- * 'Visited! (undo)' label over a session with no visitId. markAsVisited's undo
- * branch keys off visitId, so that click fell through to the CREATE branch and
+ * 'Visited! (undo)' label over a session with no visitId. toggleVisited
+ * picks undo or record by visitId, so that click took the RECORD branch and
  * silently recorded the restored route as an extra walk.
  */
 

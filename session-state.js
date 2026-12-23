@@ -5,7 +5,7 @@
 // reach back into: every reader goes through getCurrentSession(), so the
 // ownership is one-directional.
 //
-// The session object itself stays mutable by design — markAsVisited stamps
+// The session object itself stays mutable by design — recordVisit stamps
 // visitId onto the live object, generateDestination stamps junctions — so
 // getCurrentSession() hands out the real reference, not a copy.
 

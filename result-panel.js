@@ -5,7 +5,7 @@
 // The mark-visited button is DERIVED state, never independent DOM state: it
 // always reflects whether the session currently displayed has a recorded visit.
 // Called from every path that swaps the session (displayRoute) or the visit
-// (markAsVisited).
+// (toggleVisited).
 //
 // Setting it imperatively at each site desyncs two ways: opening
 // a history entry after marking a route visited kept the 'Visited! (undo)' label

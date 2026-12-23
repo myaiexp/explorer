@@ -65,10 +65,11 @@ Examples from the map: `screening → [geo-utils, novelty]`, `osrm → [net, geo
 
 ### File naming
 
-Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup trio `sync` / `sync-flush` / `sync-sections` each has its own). Some suites are named after the behavior they pin, not the source file — grep the source name rather than assuming `tests/foo.test.js` exists:
+Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `sync` / `sync-accept` / `sync-flush` / `sync-sections` each have their own). Some suites are named after the behavior they pin, not the source file — grep the source name rather than assuming `tests/foo.test.js` exists:
 
 | Source | Tests |
 | --- | --- |
+| `index.html` | `inline-handlers.test.js` (every inline handler names a function a loaded script defines) |
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
@@ -85,7 +86,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup trio `syn
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
 | `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (restoreSections data-loss path), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 hold and retry) |
-| `sync-init.js`, `sync-accept.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases and `accept()` are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, the Case 4/5 restore failure in `sync-restore.test.js` |
+| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, the Case 4/5 restore failure in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness

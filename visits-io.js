@@ -80,7 +80,7 @@ function applyImportedVisits(parsed) {
     if (!writeStoredArray(VISITS_KEY, [...existing, ...newEntries])) {
         return { added: 0, skipped };
     }
-    // Mirror each row to the cloud outbox exactly as markAsVisited does. Without
+    // Mirror each row to the cloud outbox exactly as recordVisit (visited.js) does. Without
     // this, imported visits live only in localStorage and silently never
     // replicate to the cloud backup when sync is active.
     for (const v of newEntries) {

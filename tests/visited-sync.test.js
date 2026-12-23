@@ -1,8 +1,8 @@
 /**
- * Tests for visited.js — markAsVisited's create/undo state machine,
+ * Tests for visited.js — toggleVisited's record/undo state machine,
  * updateVisitedCounter, and toggleVisitedLayer (finding #7784). visited.js is a
  * non-module script that assigns
- * globalThis.markAsVisited/toggleVisitedLayer/updateVisitedCounter; its free
+ * globalThis.toggleVisited/toggleVisitedLayer/updateVisitedCounter; its free
  * identifiers (getVisits, syncedPut, syncedDelete, getCurrentSession,
  * syncMarkVisitedBtn, renderVisitedLayer, maybeRequestConsent, …) resolve to
  * the stubs installed on globalThis below — the same collaborators index.html
@@ -39,7 +39,7 @@ beforeEach(() => {
   consentCalls = 0;
 
   document.body.innerHTML =
-    '<span id="visitedCount"></span><span id="exploredCount"></span><button id="toggleVisitedBtn"></button>';
+    '<span id="visitedCount"></span><span id="exploredCount"></span><button id="toggleVisitedLayerBtn"></button>';
 
   globalThis.VISITS_KEY = VISITS_KEY;
   globalThis.getVisits = () => JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
@@ -69,7 +69,7 @@ function baseSession(over = {}) {
     startLat: 62.1, startLng: 25.7, startLabel: 'Home',
     destLat: 62.2, destLng: 25.8, destName: 'Park',
     tripMode: 'round', distance: 3,
-    // Measured end to end. markAsVisited refuses a session whose distance is
+    // Measured end to end. toggleVisited refuses a session whose distance is
     // still a crow-flies stand-in (isMeasuredWalk).
     routeCoords: [[62.1, 25.7], [62.2, 25.8]],
     returnRouteCoords: [[62.2, 25.8], [62.1, 25.7]],
@@ -77,17 +77,17 @@ function baseSession(over = {}) {
   };
 }
 
-describe('markAsVisited — create', () => {
+describe('toggleVisited — record', () => {
   test('marking a session stores one visit and mirrors exactly one cloud put with the same id', () => {
     const session = setCurrentSession(baseSession());
-    markAsVisited();
+    toggleVisited();
 
     const visits = storedVisits();
     expect(visits).toHaveLength(1);
     expect(putCalls).toHaveLength(1);
     expect(putCalls[0].section).toBe('visits');
     // The stored row, the mirrored put, and the live session must all agree on
-    // one id — markAsVisited's undo branch (and the button label) keys off
+    // one id — undoVisit (and the button label) keys off
     // session.visitId, so any drift here breaks undo silently.
     expect(putCalls[0].id).toBe(visits[0].id);
     expect(session.visitId).toBe(visits[0].id);
@@ -96,7 +96,7 @@ describe('markAsVisited — create', () => {
 
   test('poiCategory is grafted onto the stored row when present', () => {
     setCurrentSession(baseSession({ poiCategory: 'nature' }));
-    markAsVisited();
+    toggleVisited();
     expect(storedVisits()[0].poiCategory).toBe('nature');
   });
 
@@ -105,7 +105,7 @@ describe('markAsVisited — create', () => {
     // field would be dropped by JSON.stringify inside syncedPut's outbox mirror,
     // silently desyncing the cloud row from the local one.
     setCurrentSession(baseSession());
-    markAsVisited();
+    toggleVisited();
     const stored = storedVisits()[0];
     expect('poiCategory' in stored).toBe(true);
     expect(stored.poiCategory).toBeNull();
@@ -114,7 +114,7 @@ describe('markAsVisited — create', () => {
 
   test('an unrouted session is not stored and not mirrored', () => {
     setCurrentSession(baseSession({ routeCoords: null, returnRouteCoords: null }));
-    markAsVisited();
+    toggleVisited();
     expect(storedVisits()).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(consentCalls).toBe(0);
@@ -122,35 +122,35 @@ describe('markAsVisited — create', () => {
 
   test('a round trip with only the outbound routed is not stored', () => {
     setCurrentSession(baseSession({ returnRouteCoords: null }));
-    markAsVisited();
+    toggleVisited();
     expect(storedVisits()).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
   });
 
   test('a one-way with an outbound route is stored', () => {
     setCurrentSession(baseSession({ tripMode: 'one-way', returnRouteCoords: null }));
-    markAsVisited();
+    toggleVisited();
     expect(storedVisits()).toHaveLength(1);
     expect(putCalls).toHaveLength(1);
   });
 
   test('never writes the button label directly — it delegates to syncMarkVisitedBtn', () => {
     // The label is DERIVED from session.visitId (pinned from the other side in
-    // tests/mark-visited.test.js); markAsVisited must never set it imperatively.
+    // tests/mark-visited.test.js); toggleVisited must never set it imperatively.
     setCurrentSession(baseSession());
-    markAsVisited();
+    toggleVisited();
     expect(syncBtnCalls).toBe(1);
   });
 });
 
-describe('markAsVisited — undo', () => {
-  test('marking twice deletes the row, mirrors a delete with the same id (as a string), and clears visitId', () => {
+describe('toggleVisited — undo', () => {
+  test('a second click deletes the row, mirrors a delete with the same id (as a string), and clears visitId', () => {
     const session = setCurrentSession(baseSession());
-    markAsVisited();
+    toggleVisited();
     const visitId = session.visitId;
     expect(storedVisits()).toHaveLength(1);
 
-    markAsVisited();
+    toggleVisited();
 
     expect(storedVisits()).toHaveLength(0);
     expect(session.visitId).toBeNull();
@@ -167,10 +167,10 @@ describe('markAsVisited — undo', () => {
     localStorage.setItem(VISITS_KEY, JSON.stringify([other]));
 
     const session = setCurrentSession(baseSession());
-    markAsVisited(); // create
+    toggleVisited(); // create
     expect(storedVisits()).toHaveLength(2);
 
-    markAsVisited(); // undo
+    toggleVisited(); // undo
 
     const stored = storedVisits();
     expect(stored).toHaveLength(1);
@@ -180,11 +180,11 @@ describe('markAsVisited — undo', () => {
 
   test('re-marking after undo creates a NEW id rather than resurrecting the old one', () => {
     const session = setCurrentSession(baseSession());
-    markAsVisited(); // create #1
+    toggleVisited(); // create #1
     const firstId = session.visitId;
-    markAsVisited(); // undo #1
+    toggleVisited(); // undo #1
 
-    markAsVisited(); // create #2
+    toggleVisited(); // create #2
     const secondId = session.visitId;
 
     expect(secondId).not.toBe(firstId);
@@ -197,10 +197,10 @@ describe('markAsVisited — undo', () => {
   });
 });
 
-describe('markAsVisited — no session', () => {
+describe('toggleVisited — no session', () => {
   test('no current session is a no-op: nothing stored, nothing mirrored', () => {
     setCurrentSession(null);
-    markAsVisited();
+    toggleVisited();
 
     expect(storedVisits()).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
@@ -211,7 +211,7 @@ describe('markAsVisited — no session', () => {
   });
 });
 
-describe('markAsVisited — hard-quota write failure (audit #5721 #5711)', () => {
+describe('toggleVisited — hard-quota write failure (audit #5721 #5711)', () => {
   // syncedPut/syncedDelete return false when writeStoredArray cannot reclaim
   // quota. Session/UI must not advance past a write that never landed — otherwise
   // the visited button lies, the counter/layer disagree, and cloud may receive a
@@ -219,7 +219,7 @@ describe('markAsVisited — hard-quota write failure (audit #5721 #5711)', () =>
   test('a failed put does not stamp visitId, re-render, or request consent', () => {
     setWriteOk(false);
     const session = setCurrentSession(baseSession());
-    markAsVisited();
+    toggleVisited();
 
     expect(session.visitId).toBeUndefined();
     expect(storedVisits()).toHaveLength(0);
@@ -231,13 +231,13 @@ describe('markAsVisited — hard-quota write failure (audit #5721 #5711)', () =>
 
   test('a failed undo delete leaves visitId set and the row in storage', () => {
     const session = setCurrentSession(baseSession());
-    markAsVisited(); // create succeeds
+    toggleVisited(); // create succeeds
     const visitId = session.visitId;
     expect(storedVisits()).toHaveLength(1);
     putCalls.length = 0;
     setWriteOk(false);
 
-    markAsVisited(); // undo fails
+    toggleVisited(); // undo fails
 
     expect(session.visitId).toBe(visitId);
     expect(storedVisits()).toHaveLength(1);
@@ -292,7 +292,7 @@ describe('updateVisitedCounter', () => {
 });
 
 describe('toggleVisitedLayer', () => {
-  const btn = () => document.getElementById('toggleVisitedBtn');
+  const btn = () => document.getElementById('toggleVisitedLayerBtn');
 
   test('first click hides the layer; second shows it again', () => {
     toggleVisitedLayer();

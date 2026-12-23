@@ -1,11 +1,11 @@
 /**
  * Tests for sync.js — the consent/URL state machine and public API.
  *
- * Scope: init's five cases, accept/decline/deleteAccount/requestConsent, and
- * mutate's accepted-state gate. The two sibling modules sync.js composes have
- * their own suites — sync-flush.test.js (durable outbox + backoff pump) and
- * sync-sections.test.js (merge/normalize/wipe) — so a change to either has one
- * obvious place to look. Realm bootstrap lives in helpers/sync-harness.js.
+ * Scope: init's five cases, decline/deleteAccount/requestConsent, and mutate's
+ * accepted-state gate. The sibling modules sync.js composes have their own
+ * suites — sync-accept.test.js (account creation + first upload),
+ * sync-flush.test.js (durable outbox + backoff pump) and sync-sections.test.js
+ * (merge/normalize/wipe) — so a change to one has one obvious place to look. Realm bootstrap lives in helpers/sync-harness.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -367,133 +367,6 @@ describe('WanderSync.mutate gating', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
         expect(fetchSpy).not.toHaveBeenCalled();
-    });
-});
-
-// ── WanderSync.accept ───────────────────────────────────────────────────────
-
-describe('WanderSync.accept', () => {
-    test('generates UUID for legacy saved_locations missing id', async () => {
-        setLocation('/wander/');
-        setLocalStorage({ walk_saved_locations: JSON.stringify([{ label: 'home', value: 'Home St 1' }]) });
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
-        loadSync();
-        await window.WanderSync.accept();
-        const stored = JSON.parse(localStorage.getItem('walk_saved_locations'));
-        expect(stored[0]).toHaveProperty('id');
-        expect(stored[0].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    });
-
-    test('rewrites URL and fires state-change event on success', async () => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
-        const replaceSpy = vi.spyOn(history, 'replaceState');
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
-        loadSync();
-        await window.WanderSync.accept();
-        // The secret token rides in the URL fragment so the link itself is the credential.
-        expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/rugged-pine-42#t=tok-rp42');
-        expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' });
-        expect(window.WanderSync.getState().link).toBe('https://mase.fi/wander/rugged-pine-42#t=tok-rp42');
-        expect(eventSpy).toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
-    });
-
-    test('does not write flag if import POST fails', async () => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 500 },
-        });
-        loadSync();
-        await expect(window.WanderSync.accept()).rejects.toThrow();
-        expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
-        expect(window.WanderSync.getState().state).toBe('anonymous');
-    });
-
-    // The server hands the token out once, so an account whose first upload
-    // failed is unreachable the moment the client drops it.
-    const DELETE_URL = '/wander/api/rugged-pine-42';
-    const deletes = () => global.fetch.mock.calls.filter(([, o]) => o.method === 'DELETE');
-
-    test.each([[413], [500], ['OFFLINE']])('import failing with %s deletes the new account', async (failure) => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': failure === 'OFFLINE' ? failure : { status: failure },
-            ['DELETE ' + DELETE_URL]: { status: 204 },
-        });
-        loadSync();
-        const err = await window.WanderSync.accept().catch((e) => e);
-        expect(err).toBeInstanceOf(Error);
-        expect(err.status).toBe(failure === 'OFFLINE' ? undefined : failure);
-        expect(deletes()).toHaveLength(1);
-        expect(deletes()[0][0]).toBe(DELETE_URL);
-        expect(deletes()[0][1].headers.Authorization).toBe('Bearer tok-rp42');
-        expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', token: null });
-    });
-
-    test.each([['OFFLINE'], [{ status: 500 }]])('a failed cleanup (%o) still reports the import error', async (cleanup) => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 413 },
-            ['DELETE ' + DELETE_URL]: cleanup,
-        });
-        loadSync();
-        await expect(window.WanderSync.accept()).rejects.toThrow('POST /import failed: 413');
-        await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
-    });
-
-    test('a failed account creation has nothing to delete', async () => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        mockFetch({ 'POST /wander/api/accounts': { status: 429 } });
-        loadSync();
-        await expect(window.WanderSync.accept()).rejects.toThrow();
-        expect(deletes()).toHaveLength(0);
-    });
-
-    test('an error after the account is recorded does not delete it or drop its token', async () => {
-        setLocation('/wander/');
-        setLocalStorage({});
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
-        loadSync();
-        vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
-        await expect(window.WanderSync.accept()).rejects.toThrow('SecurityError');
-        expect(deletes()).toHaveLength(0);
-        expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', token: 'tok-rp42' });
-    });
-
-    test('the upload outlives the default request timeout', async () => {
-        // 5 MiB on a slow mobile uplink takes longer than FETCH_TIMEOUT_MS.
-        setLocation('/wander/');
-        setLocalStorage({});
-        const timed = vi.spyOn(globalThis, 'fetchWithTimeout');
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
-        loadSync();
-        await window.WanderSync.accept();
-        const ms = (part) => timed.mock.calls.find(([url]) => url.endsWith(part))[2];
-        expect(ms('/import')).toBeGreaterThan(globalThis.FETCH_TIMEOUT_MS);
-        expect(ms('/accounts')).toBeUndefined();
     });
 });
 

@@ -1,4 +1,4 @@
-// Visited walks — mark/undo the displayed route as visited, the visited counter,
+// Visited walks — record/undo the displayed route as a visit, the visited counter,
 // and the map overlay's visibility toggle. Loaded after storage.js (getVisits/
 // VISITS_KEY), sync-helpers.js, session.js (snapshotSession),
 // measured-walk.js (isMeasuredSession) and visit-shape.js (visitRenderParts).
@@ -11,28 +11,19 @@
 // visitedLayerGroup) lives in map-view.js.
 let visitedLayerVisible = true;
 
-function markAsVisited() {
+// The result panel's one visited button: record the route on screen, or undo the
+// visit it already has.
+function toggleVisited() {
     const session = getCurrentSession();
     if (!session) return;
+    if (session.visitId) undoVisit(session);
+    else recordVisit(session);
+}
 
-    // Undo: remove visit if already marked
-    if (session.visitId) {
-        const undoneId = session.visitId;
-        const visits = getVisits().filter(v => v.id !== undoneId);
-        // Gate session/UI updates on a durable local write. syncedDelete already
-        // toasts on hard quota failure; stamping visitId=null while the row is
-        // still in localStorage makes the button lie and the counter/layer disagree.
-        if (!syncedDelete(VISITS_KEY, visits, 'visits', String(undoneId))) return;
-        session.visitId = null;
-        syncMarkVisitedBtn();
-        updateVisitedCounter();
-        renderVisitedLayer();
-        return;
-    }
-
-    // Create only. An estimate's distance is a crow-flies stand-in (session.js);
-    // the button is already disabled, and this refuses a direct call too.
-    // Undo above stays open so a walk marked before this gate can still be removed.
+function recordVisit(session) {
+    // An estimate's distance is a crow-flies stand-in (session.js); the button is
+    // already disabled, and this refuses a direct call too. undoVisit has no such
+    // gate, so a stored walk without geometry can still be removed.
     if (!isMeasuredSession(session)) return;
 
     const visit = snapshotSession(session, {
@@ -41,21 +32,35 @@ function markAsVisited() {
 
     const visits = getVisits();
     visits.push(visit);
-    // Same gate on create: never stamp session.visitId or re-render as visited
-    // when the local write (and therefore the cloud mirror) did not land.
+    // Never stamp session.visitId or re-render as visited when the local write
+    // (and therefore the cloud mirror) did not land.
     if (!syncedPut(VISITS_KEY, visits, 'visits', visit.id, visit)) return;
     maybeRequestConsent();
     session.visitId = visit.id;
+    refreshVisitedViews();
+}
 
-    // Button label is derived from the session's visitId, never set here — see
-    // syncMarkVisitedBtn in result-panel.js.
+function undoVisit(session) {
+    const undoneId = session.visitId;
+    const visits = getVisits().filter(v => v.id !== undoneId);
+    // Gate session/UI updates on a durable local write. syncedDelete already
+    // toasts on hard quota failure; stamping visitId=null while the row is
+    // still in localStorage makes the button lie and the counter/layer disagree.
+    if (!syncedDelete(VISITS_KEY, visits, 'visits', String(undoneId))) return;
+    session.visitId = null;
+    refreshVisitedViews();
+}
+
+// The button label is derived from the session's visitId, never set here — see
+// syncMarkVisitedBtn in result-panel.js.
+function refreshVisitedViews() {
     syncMarkVisitedBtn();
     updateVisitedCounter();
     renderVisitedLayer();
 }
 
 function toggleVisitedLayer() {
-    const btn = document.getElementById('toggleVisitedBtn');
+    const btn = document.getElementById('toggleVisitedLayerBtn');
     if (visitedLayerVisible) {
         map.removeLayer(visitedLayerGroup);
         visitedLayerVisible = false;
@@ -83,6 +88,6 @@ function updateVisitedCounter() {
     }
 }
 
-globalThis.markAsVisited = markAsVisited;
+globalThis.toggleVisited = toggleVisited;
 globalThis.toggleVisitedLayer = toggleVisitedLayer;
 globalThis.updateVisitedCounter = updateVisitedCounter;
