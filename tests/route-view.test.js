@@ -147,7 +147,7 @@ describe('renderRouteTail — fallbackStraight', () => {
         expect(drawRoutePair).toHaveBeenCalledWith(outbound, null, COLOR);
     });
 
-    test('undefined legs are treated like missing (generate.js failed-smart-build path)', () => {
+    test('undefined legs are treated like missing (generate.js, when no candidate loop could be built)', () => {
         renderRouteTail(START.lat, START.lng, DEST.lat, DEST.lng, undefined, undefined, 'round', COLOR, { fallbackStraight: true });
         expect(drawRouteGlow).toHaveBeenCalledWith(
             [[START.lat, START.lng], [DEST.lat, DEST.lng]],

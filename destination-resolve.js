@@ -233,9 +233,9 @@ async function findBestLoop(startLat, startLng, {
 // a second retry-limiting mechanism there). The fallback call below does not
 // pass a loop-shape flag: tripMode and degraded are enough for
 // buildRouteForMode to pick one-way or the plain loop. Returns the (possibly updated)
-// dest/destName plus the built legs and loop overlap (null when
-// not a measured smart loop, and outbound/return are undefined when a smart
-// build produced nothing).
+// dest/destName plus the built legs and loop overlap (null for one-way and
+// degraded builds, and when findBestLoop built nothing — then outbound/return
+// are undefined too).
 async function buildRouteForDestination(startLat, startLng, {
     candidatePool, dest, destName, existingDests, maxKm, tripMode, spread, winterMode, onProgress,
     degraded = false, avoidBacktracking = false,

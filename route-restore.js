@@ -11,7 +11,7 @@
 // Callers differ only in where start/label/destName/tripMode come from and which
 // progress message precedes the build:
 //   loadingMessage   emitted via onProgress before the build (unconditional)
-//   buildingMessage  forwarded to buildRouteForMode (shown for non-smart builds)
+//   buildingMessage  forwarded to buildRouteForMode (shown for one-way and degraded builds)
 async function buildAndDisplay(startLat, startLng, destLat, destLng, {
     tripMode, locationInput, destName, onProgress,
     loadingMessage = null, buildingMessage = null, poiCategory = null,

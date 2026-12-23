@@ -38,10 +38,10 @@ beforeEach(() => {
 
 describe('buildRouteForMode dispatch', () => {
     // ── Branch: one-way ──────────────────────────────────────────────────────
-    test('one-way (smart off) → buildOneWay only, documented shape, message shown', async () => {
+    test('one-way → buildOneWay only, documented shape, message shown', async () => {
         const onProgress = vi.fn();
         const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: false, winterMode: false, onProgress,
+            tripMode: 'one-way', winterMode: false, onProgress,
             buildingMessage: 'Building route…',
         });
         expect(buildOneWay).toHaveBeenCalledTimes(1);
@@ -55,26 +55,16 @@ describe('buildRouteForMode dispatch', () => {
         expect(onProgress).toHaveBeenCalledWith('Building route…');
     });
 
-    test('one-way never takes the junction loop, even when a caller still passes smartRouting', async () => {
-        const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: true, winterMode: true, onProgress: vi.fn(),
-        });
-        expect(buildOneWay).toHaveBeenCalledTimes(1);
-        expect(buildJunctionLoop).not.toHaveBeenCalled();
-        expect(buildLoop).not.toHaveBeenCalled();
-        expect(r.return).toBeNull();
-    });
-
-    // ── Branch: smart round-trip ─────────────────────────────────────────────
-    test('round-trip + smartRouting → buildJunctionLoop with exact arg order', async () => {
+    // ── Branch: healthy round trip ───────────────────────────────────────────
+    test('healthy round trip → buildJunctionLoop only, with exact arg order', async () => {
         const onProgress = vi.fn();
         const spread = { offsetMult: 0.2, viaTs: [0.25, 0.5, 0.75] };
         const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: true, maxKm: 12, onProgress,
-            buildingMessage: 'Building route…', spread,
+            tripMode: 'round', winterMode: true, maxKm: 12, onProgress,
+            buildingMessage: 'Building route…', spread, degraded: false,
         });
         expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
-        // signature: (startLat, startLng, destLat, destLng, { maxKm, onProgress, winterMode, spread })
+        // signature: (startLat, startLng, destLat, destLng, { maxKm, onProgress, winterMode, spread, avoidBacktracking })
         expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
             { maxKm: 12, onProgress, winterMode: true, spread, avoidBacktracking: false });
         expect(buildOneWay).not.toHaveBeenCalled();
@@ -83,46 +73,38 @@ describe('buildRouteForMode dispatch', () => {
             outbound: { coords: ['jl-out'] },
             return: { coords: ['jl-ret'] },
         });
-        // smart branch reports its own progress — must NOT emit the building message
+        // the junction loop reports its own progress — must NOT emit the building message
         expect(onProgress).not.toHaveBeenCalledWith('Building route…');
     });
 
-    test('round-trip + smartRouting → omitted maxKm and spread are forwarded as undefined', async () => {
+    test('healthy round trip → omitted maxKm and spread are forwarded as undefined', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: false, onProgress: vi.fn(),
+            tripMode: 'round', winterMode: false, onProgress: vi.fn(),
         });
         expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
             { maxKm: undefined, onProgress: expect.any(Function), winterMode: false, spread: undefined, avoidBacktracking: false });
     });
 
-    // There is no healthy "plain loop" switch. smartRouting used to look like
-    // one, but a false on a non-degraded round trip must not dodge the junction
-    // loop — the only plain loop is the degraded branch below.
-    test('a healthy round trip uses the junction loop even when smartRouting is false', async () => {
-        const onProgress = vi.fn();
-        const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: false, winterMode: false, onProgress,
-            buildingMessage: 'Building route…',
+    // tripMode and degraded are the whole signal. Each value below is the one
+    // that would pick a different builder if the dispatcher consulted the flag.
+    test('a leftover smartRouting flag is ignored', async () => {
+        await globalThis.buildRouteForMode(60, 24, 61, 25, {
+            tripMode: 'one-way', smartRouting: true, winterMode: true, onProgress: vi.fn(),
         });
-        expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
-        expect(buildLoop).not.toHaveBeenCalled();
-        expect(buildOneWay).not.toHaveBeenCalled();
-        expect(r.outbound).toEqual({ coords: ['jl-out'] });
-        // The junction branch reports its own progress and skips buildingMessage.
-        expect(onProgress).not.toHaveBeenCalledWith('Building route…');
-    });
+        expect(buildOneWay).toHaveBeenCalledTimes(1);
+        expect(buildJunctionLoop).not.toHaveBeenCalled();
 
-    test('round-trip + smart off + degraded → buildLoop receives degraded: true', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'round', smartRouting: false, winterMode: false, onProgress: vi.fn(),
-            buildingMessage: 'Building route…', degraded: true,
         });
-        expect(buildLoop).toHaveBeenCalledWith(60, 24, 61, 25, undefined, { degraded: true, avoidBacktracking: false });
+        expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
+        expect(buildOneWay).toHaveBeenCalledTimes(1);
+        expect(buildLoop).not.toHaveBeenCalled();
     });
 
     test('one-way builds are unaffected by degraded', async () => {
         const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: false, winterMode: false, onProgress: vi.fn(),
+            tripMode: 'one-way', winterMode: false, onProgress: vi.fn(),
             buildingMessage: 'Building route…', degraded: true,
         });
         expect(buildOneWay).toHaveBeenCalledTimes(1);
@@ -136,7 +118,7 @@ describe('buildRouteForMode dispatch', () => {
     test('no buildingMessage → onProgress not called for one-way / plain loop', async () => {
         const onProgress = vi.fn();
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: false, onProgress,
+            tripMode: 'one-way', onProgress,
         });
         expect(onProgress).not.toHaveBeenCalled();
 
@@ -155,28 +137,24 @@ describe('degraded round trips never reach the junctions path', () => {
     // buildRouteForMode DIRECTLY. A degraded round trip must take the plain
     // loop here too, or a spread reroute during a shelly outage still fires a
     // junctions-cache fetch at the same dead machine.
-    test('degraded takes the plain loop and forwards the flag', async () => {
-        await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: false,
-            maxKm: 5, spread: { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] }, degraded: true,
+    test('degraded round trip → buildLoop only, flag forwarded, message shown', async () => {
+        const onProgress = vi.fn();
+        const spread = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
+        const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
+            tripMode: 'round', winterMode: false, maxKm: 5, onProgress,
+            buildingMessage: 'Building route…', spread, degraded: true,
         });
 
         expect(buildJunctionLoop).not.toHaveBeenCalled();
-        expect(buildLoop).toHaveBeenCalledWith(
-            60, 24, 61, 25,
-            { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] },
-            { degraded: true, avoidBacktracking: false },
-        );
-    });
-
-    test('a healthy round trip still uses the junctions path', async () => {
-        await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: false,
-            maxKm: 5, spread: { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] }, degraded: false,
+        expect(buildOneWay).not.toHaveBeenCalled();
+        expect(buildLoop).toHaveBeenCalledTimes(1);
+        expect(buildLoop).toHaveBeenCalledWith(60, 24, 61, 25, spread,
+            { degraded: true, avoidBacktracking: false });
+        expect(r).toEqual({
+            outbound: { coords: ['loop-out'] },
+            return: { coords: ['loop-ret'] },
         });
-
-        expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
-        expect(buildLoop).not.toHaveBeenCalled();
+        expect(onProgress).toHaveBeenCalledWith('Building route…');
     });
 });
 
@@ -188,20 +166,10 @@ describe('avoidBacktracking reaches every loop builder', () => {
     // expects the default false; these pin the true path on each branch.
     const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
 
-    test('smart round trip → buildJunctionLoop receives it', async () => {
-        await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: false,
-            maxKm: 5, spread: SPREAD, avoidBacktracking: true,
-        });
-        expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
-            expect.objectContaining({ spread: SPREAD, avoidBacktracking: true }));
-        expect(buildLoop).not.toHaveBeenCalled();
-    });
-
-    test('a healthy round trip forwards it to the junction loop, not buildLoop', async () => {
+    test('healthy round trip → buildJunctionLoop receives it', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'round', winterMode: false,
-            spread: SPREAD, avoidBacktracking: true,
+            maxKm: 5, spread: SPREAD, avoidBacktracking: true,
         });
         expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
             expect.objectContaining({ spread: SPREAD, avoidBacktracking: true }));
@@ -210,7 +178,7 @@ describe('avoidBacktracking reaches every loop builder', () => {
 
     test('degraded round trip → buildLoop receives it alongside degraded', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: true, winterMode: false,
+            tripMode: 'round', winterMode: false,
             maxKm: 5, spread: SPREAD, degraded: true, avoidBacktracking: true,
         });
         expect(buildJunctionLoop).not.toHaveBeenCalled();
@@ -220,7 +188,7 @@ describe('avoidBacktracking reaches every loop builder', () => {
 
     test('one-way ignores it — there is no envelope to widen', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: false, avoidBacktracking: true,
+            tripMode: 'one-way', avoidBacktracking: true,
         });
         expect(buildOneWay).toHaveBeenCalledWith(60, 24, 61, 25);
         expect(buildJunctionLoop).not.toHaveBeenCalled();
