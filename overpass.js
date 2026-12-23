@@ -25,7 +25,7 @@
 const POOL_TIMEOUT_MS = 60000;
 
 // POST to junctions-cache and hand back the parsed JSON. Every non-2xx throws
-// the same busy error: a 400, a 413, and a 502 are all "try again" to a walker.
+// the same busy error: a 400, a 413, a 429 and a 502 are all "try again" to a walker.
 async function postJunctionsCache(path, body) {
     const response = await fetchWithTimeout(path, {
         method: 'POST',
@@ -43,7 +43,7 @@ async function postJunctionsCache(path, body) {
 // The reject-vs-empty distinction is load-bearing: resolveCandidatePool has
 // separate branches (and separate progress messages) for "the lookup failed"
 // and "the lookup found nothing". So every non-2xx — 400 bad body, 413 body too
-// large, 502 upstream busy — throws, and a 200 resolves, even with an empty
+// large, 429 too many lookups, 502 upstream busy — throws, and a 200 resolves, even with an empty
 // pool. A 200 whose body somehow carries no candidates array is read as an
 // empty pool rather than an error: "nothing nearby, using a random point" is
 // the better failure for a walker than no walk at all.
