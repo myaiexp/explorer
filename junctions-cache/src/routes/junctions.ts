@@ -13,18 +13,19 @@ import { queryHasAnchor, QUERY_ANCHOR_ERROR, readParsedBody } from '../lib/post-
 import { logStart, respondLookup } from './respond.js';
 
 function lookupJunctions(c: Context, { bbox, exclude, bboxLog }: JunctionsScope, anchor: Anchor | null) {
-    const scopeLog = { bbox: bboxLog, exclude };
     if (anchor) {
+        // No bbox in this line: the client pads the start/destination box by a
+        // computable amount, so its edges would undo logStart's rounding.
         return respondLookup(c, () => getJunctionsAnchored(anchor, exclude, bbox), {
             event: 'lookup',
             pointsKey: 'junctions',
-            logFields: { mode: 'anchored', start: logStart(anchor), maxKm: Math.ceil(anchor.maxKm), ...scopeLog },
+            logFields: { mode: 'anchored', start: logStart(anchor), maxKm: Math.ceil(anchor.maxKm), exclude },
         });
     }
     return respondLookup(c, () => getJunctions(bbox, exclude), {
         event: 'lookup',
         pointsKey: 'junctions',
-        logFields: { mode: 'bbox', ...scopeLog },
+        logFields: { mode: 'bbox', bbox: bboxLog, exclude },
     });
 }
 

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { resetRateLimiter } from '../middleware/rate-limit.js';
 import { sectionsRoutes } from './sections.js';
 import { schema } from '../db.js';
+import { MAX_FAVORITE_PAYLOAD_DEPTH } from '../lib/limits.js';
 import { makeFakeDb, AUTH, jsonReq } from './sections-test-fixtures.js';
 
 beforeEach(() => {
@@ -66,6 +67,35 @@ describe('favorites PUT', () => {
     const res = await app.request('/alice/favorites/f1', jsonReq('PUT', { payload: 'x' }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/payload must be an object/);
+    expect(ops).toHaveLength(0);
+  });
+});
+
+// JSON text of an object `levels` deep, built as a string because JSON.stringify
+// itself overflows the stack on the deepest one.
+function nestedJson(levels: number): string {
+  return '{"a":'.repeat(levels - 1) + '{}' + '}'.repeat(levels - 1);
+}
+
+describe('favorites PUT nesting limit', () => {
+  it('stores a payload exactly at the limit', async () => {
+    const { db, ops } = makeFakeDb({ userExists: true });
+    const body = `{"payload":${nestedJson(MAX_FAVORITE_PAYLOAD_DEPTH)}}`;
+    const res = await sectionsRoutes(db).request('/alice/favorites/f1', jsonReq('PUT', body));
+    expect(res.status).toBe(204);
+    expect(ops).toHaveLength(1);
+  });
+
+  it.each([
+    ['one level past the limit, wrapped', `{"payload":${nestedJson(MAX_FAVORITE_PAYLOAD_DEPTH + 1)}}`],
+    ['one level past the limit, flat', nestedJson(MAX_FAVORITE_PAYLOAD_DEPTH + 1)],
+    ['nested through arrays', `{"a":${'['.repeat(MAX_FAVORITE_PAYLOAD_DEPTH)}${']'.repeat(MAX_FAVORITE_PAYLOAD_DEPTH)}}`],
+    ['deep enough to overflow JSON.stringify', nestedJson(50_000)],
+  ])('answers 400 without writing: %s', async (_label, body) => {
+    const { db, ops } = makeFakeDb({ userExists: true });
+    const res = await sectionsRoutes(db).request('/alice/favorites/f1', jsonReq('PUT', body));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/payload is nested deeper than/);
     expect(ops).toHaveLength(0);
   });
 });

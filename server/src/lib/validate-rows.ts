@@ -13,12 +13,13 @@ import {
   LNG_MAX,
 } from './route-coords.js';
 import type { AnyRecord } from './type-guards.js';
-import { MAX_FAVORITE_PAYLOAD_LEN } from './limits.js';
+import { MAX_FAVORITE_PAYLOAD_DEPTH, MAX_FAVORITE_PAYLOAD_LEN } from './limits.js';
 import {
   MAX_LABEL_LEN,
   MAX_NAME_LEN,
   isIsoDate,
   tooLong,
+  nestedDeeperThan,
   payloadLength,
   parseRowId,
 } from './validate-fields.js';
@@ -141,6 +142,9 @@ export function validateFavoriteRow(
   // row the UI cannot draw, and one would abort first paint.
   if (typeof payload !== 'object' || Array.isArray(payload))
     return { error: 'payload must be an object' };
+  // Before payloadLength, whose JSON.stringify overflows the stack on a deep payload.
+  if (nestedDeeperThan(payload, MAX_FAVORITE_PAYLOAD_DEPTH))
+    return { error: `payload is nested deeper than ${MAX_FAVORITE_PAYLOAD_DEPTH} levels` };
   if (payloadLength(payload) > MAX_FAVORITE_PAYLOAD_LEN)
     return { error: `payload exceeds maximum size of ${MAX_FAVORITE_PAYLOAD_LEN}` };
   return { row: { id: parsedId.id, username, payload } };

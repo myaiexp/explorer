@@ -10,7 +10,7 @@ import { loadScripts } from './helpers/load.js';
 import {
     validateFavoriteRow, validateSavedLocationRow, validateTripRow, validateVisitRow,
 } from '../server/src/lib/validate-rows.ts';
-import { MAX_FAVORITE_PAYLOAD_LEN } from '../server/src/lib/limits.ts';
+import { MAX_FAVORITE_PAYLOAD_DEPTH, MAX_FAVORITE_PAYLOAD_LEN } from '../server/src/lib/limits.ts';
 import { MAX_LABEL_LEN } from '../server/src/lib/validate-fields.ts';
 
 const VALIDATORS = {
@@ -129,6 +129,22 @@ describe('row contents', () => {
         row.destName = 'x'.repeat(MAX_FAVORITE_PAYLOAD_LEN - JSON.stringify(row).length);
         expect(prepare('favorites', [row]).upload).toHaveLength(1);
         expectServerAccepts('favorites', [row]);
+    });
+
+    test('favorites: a payload at the nesting cap is uploaded, one level more is skipped', () => {
+        // The row itself is the payload, so it is the first level.
+        const nested = (levels) => {
+            let value = {};
+            for (let i = 1; i < levels; i++) value = { a: value };
+            return value;
+        };
+        const atCap = { id: 'at', ...nested(MAX_FAVORITE_PAYLOAD_DEPTH) };
+        const past = { id: 'past', ...nested(MAX_FAVORITE_PAYLOAD_DEPTH + 1) };
+        const out = prepare('favorites', [atCap, past]);
+        expect(out.upload).toEqual([atCap]);
+        expect(out.skipped).toBe(1);
+        expectServerAccepts('favorites', out.upload);
+        expect(validateFavoriteRow('past', 'alice', past)).toHaveProperty('error');
     });
 
     test('savedLocations: repairs the label, skips a place with no usable address', () => {

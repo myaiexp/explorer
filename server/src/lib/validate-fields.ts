@@ -58,6 +58,14 @@ export function tooLong(v: unknown, max: number): boolean {
   return typeof v === 'string' && v.length > max;
 }
 
+// True when objects and arrays nest more than `max` levels in v, v itself being the
+// first. Stops at the limit, so its own recursion is never deeper than max.
+export function nestedDeeperThan(v: unknown, max: number): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  if (max === 0) return true;
+  return Object.values(v).some((child) => nestedDeeperThan(child, max - 1));
+}
+
 // Serialized character length of a JSONB payload (0 for unserializable values like
 // undefined). Used to cap the favorites payload size.
 export function payloadLength(payload: unknown): number {

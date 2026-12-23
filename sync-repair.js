@@ -8,20 +8,28 @@
 (function () {
     'use strict';
 
-    // TWIN: server/src/lib/limits.ts MAX_FAVORITE_PAYLOAD_LEN. tests/sync-repair.test.js
-    // runs a favorite of exactly this size through the server's own validator.
+    // TWIN: server/src/lib/limits.ts, same names. tests/sync-repair.test.js runs a
+    // favorite exactly at each cap through the server's own validator.
     var MAX_FAVORITE_PAYLOAD_LEN = 512000;
+    var MAX_FAVORITE_PAYLOAD_DEPTH = 16;
 
     function isRow(row) {
         return !!row && typeof row === 'object' && !Array.isArray(row);
     }
 
-    // Any object is a favorite the server can store, so there is nothing to repair:
-    // it fits or it does not. A row with a payload key is the server's own
+    // TWIN: nestedDeeperThan in server/src/lib/validate-fields.ts.
+    function nestedDeeperThan(value, max) {
+        if (typeof value !== 'object' || value === null) { return false; }
+        if (max === 0) { return true; }
+        return Object.values(value).some(function (child) { return nestedDeeperThan(child, max - 1); });
+    }
+
+    // Any object within the two caps is a favorite the server can store, so there is
+    // nothing to repair: it fits or it does not. A row with a payload key is the server's own
     // { id, payload } shape; otherwise the row itself is the payload.
     function favoriteForUpload(row) {
         var payload = 'payload' in row ? row.payload : row;
-        if (!isRow(payload)) { return null; }
+        if (!isRow(payload) || nestedDeeperThan(payload, MAX_FAVORITE_PAYLOAD_DEPTH)) { return null; }
         return JSON.stringify(payload).length <= MAX_FAVORITE_PAYLOAD_LEN ? row : null;
     }
 

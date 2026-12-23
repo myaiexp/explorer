@@ -33,6 +33,14 @@ describe('filtersForTypes', () => {
         expect(r.error).toContain('nope');
     });
 
+    test.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
+        'the inherited object key %s is unknown',
+        key => {
+            const r = filtersForTypes([key]);
+            expect(r).toEqual({ ok: false, error: `unknown POI type(s): ${key}` });
+        },
+    );
+
     test('one unknown key among known ones still fails the whole request', () => {
         const r = filtersForTypes(['cafe', 'nope', 'park']);
         expect(r.ok).toBe(false);

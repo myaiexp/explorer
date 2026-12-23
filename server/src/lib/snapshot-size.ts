@@ -75,9 +75,13 @@ function jsonbText(value: unknown): string | null {
   }
   if (typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).filter((key) => jsonbText(obj[key]) !== null);
-    keys.sort(cmpJsonbKey);
-    const parts = keys.map((key) => `${JSON.stringify(key)}: ${jsonbText(obj[key])}`);
+    const parts: string[] = [];
+    // One call per child: a second one doubles the work at every nesting level,
+    // which lets a payload of a hundred bytes block the event loop.
+    for (const key of Object.keys(obj).sort(cmpJsonbKey)) {
+      const text = jsonbText(obj[key]);
+      if (text !== null) parts.push(`${JSON.stringify(key)}: ${text}`);
+    }
     return `{${parts.join(', ')}}`;
   }
   return null;

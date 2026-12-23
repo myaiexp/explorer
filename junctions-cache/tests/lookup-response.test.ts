@@ -70,7 +70,6 @@ describe('anchored POST /junctions', () => {
             cache: 'miss',
             start: LOGGED_START,
             maxKm: 10,
-            bbox: LOGGED_BBOX,
             exclude: 'default',
             count: 2,
             total: 3,
@@ -88,7 +87,6 @@ describe('anchored POST /junctions', () => {
             mode: 'anchored',
             start: LOGGED_START,
             maxKm: 10,
-            bbox: LOGGED_BBOX,
             exclude: 'default',
             err: 'overpass exhausted',
         }));
@@ -173,6 +171,18 @@ describe.each([
             err: 'overpass exhausted',
         }));
     });
+});
+
+// The client pads the start/destination box by a computable amount, so the box
+// edges give the start back at whatever precision the box is logged.
+test('an anchored junction lookup logs no bbox, on success or failure', async () => {
+    const { fetch, junctionsMock, logMock } = await loadServer();
+    junctionsMock.mockResolvedValueOnce(JUNCTIONS).mockRejectedValueOnce(new Error('overpass exhausted'));
+    await post(fetch, '/junctions', { bbox: BBOX, ...START, maxKm: 5 });
+    await post(fetch, '/junctions', { bbox: BBOX, ...START, maxKm: 6 });
+    const events = [...lines(logMock, 'INFO'), ...lines(logMock, 'ERROR')];
+    expect(events.map(l => l.event)).toEqual(['lookup', 'lookup_failed']);
+    for (const line of events) expect(line).not.toHaveProperty('bbox');
 });
 
 test('no lookup log line carries a full-precision start', async () => {

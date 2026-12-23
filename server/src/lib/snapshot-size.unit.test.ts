@@ -47,6 +47,30 @@ describe('storedJsonbBytes', () => {
     expect(storedJsonbBytes(() => {})).toBe(0);
   });
 
+  it('reads each nested value once, so the cost is linear in depth', () => {
+    // Counts reads instead of timing: a second read per level doubles the work at
+    // every level, and a slow synchronous call cannot be cut short by a timeout.
+    const depth = 16;
+    let reads = 0;
+    let value: object = {};
+    for (let i = 0; i < depth; i++) {
+      const child = value;
+      value = Object.defineProperty({}, 'a', {
+        enumerable: true,
+        get() {
+          reads++;
+          return child;
+        },
+      });
+    }
+    expect(storedJsonbBytes(value)).toBe('{"a": '.length * depth + '{}'.length + depth);
+    expect(reads).toBe(depth);
+  });
+
+  it('leaves out object keys whose value has no JSON form', () => {
+    expect(storedJsonbBytes({ a: undefined, b: 1, c: () => {} })).toBe('{"b": 1}'.length);
+  });
+
   it('counts UTF-8, not UTF-16 code units', () => {
     // One emoji is 2 UTF-16 units and 4 UTF-8 bytes. jsonb text adds the
     // space after ':' that compact JSON.stringify omits.
