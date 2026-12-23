@@ -474,12 +474,7 @@ describe('quota-full sync-down', () => {
 // ── isLocalStorageEmpty ───────────────────────────────────────────────────────
 
 describe('isLocalStorageEmpty', () => {
-    // isLocalStorageEmpty swallows JSON.parse errors and treats a corrupt section
-    // as empty (NOT as non-empty — the audit suggestion's "returns false"
-    // misreads the catch). Exercised via init Case 3, which only auto-loads when
-    // isLocalStorageEmpty() returns true. A throwing parse would propagate out of
-    // init and reject this await.
-    test('treats a corrupt-JSON section as empty (catch branch) → Case 3 auto-loads', async () => {
+    test('treats a corrupt-JSON section as empty → Case 3 loads the account once confirmed', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);   // Case 3 is consent-gated
         await initSync({
             path: '/wander/rugged-pine-42',

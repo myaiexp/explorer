@@ -175,7 +175,7 @@ describe('WanderSync.init', () => {
     // init Case 3 (no flag, empty storage, URL + token) — server 500. _token is
     // set before the fetch; a non-ok GET must reset it to null, stay anonymous,
     // populate nothing, and not throw.
-    test('Case 3: server 500 during auto-load resets token, stays anonymous, populates nothing', async () => {
+    test('Case 3: server 500 after the confirm resets token, stays anonymous, populates nothing', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);   // consent to adopt, then fetch 500s
         await expect(initSync({
             path: '/wander/rugged-pine-42',

@@ -1,25 +1,12 @@
 // @vitest-environment node
-// Tests for junctions-cache/src/cache.ts — in-memory cache, persistence, dedup.
+// Tests for junctions-cache/src/cache.ts and cache-store.ts — in-memory cache, persistence, dedup.
 // Node env (not the repo-root jsdom default): these tests use node:fs, which
 // jsdom stubs out under vite7. The temp dir lives in tests/helpers/isolated-app.ts.
-// Audit finding #1564: the inflight-dedup correctness property and the helpers
-// (wideBboxFromStart pole/cos handling, loadCache ENOENT/corrupt, saveCache
-// atomic write-rename, bumpAndSave debounce + re-save loop, filterToBbox) had
-// zero coverage.
 //
-// Unlike #1562 (fit-encoder hid internals behind a browser IIFE, forcing
-// load-time string injection), every behaviour the finding names is reachable
-// through cache.ts's exported surface — so the SUT is imported normally and is
-// never modified on disk (git diff stays empty):
-//   - inflight dedup → two concurrent getJunctions / getJunctionsAnchored calls.
-//   - filterToBbox   → getJunctionsAnchored returns filterToBbox(all, requested).
-//   - keyFor / startKeyFor quantization → cache-hit behaviour of near-identical
-//     bboxes / starts.
-//   - saveCache + bumpAndSave → driven through a getJunctions miss.
-//
-// cache.ts holds module-level singleton state (store/inflight/generation/saving) and
-// reads CACHE_PATH once at import, so each test gets a fresh module via
-// loadFresh() (resetCacheModules in tests/helpers/isolated-app.ts).
+// Both modules hold singleton state: cache.ts the inflight map, cache-store.ts
+// store/generation/saving. cache-store.ts also reads CACHE_PATH once at import, so
+// each stateful test gets fresh modules via loadFresh() (resetCacheModules in
+// tests/helpers/isolated-app.ts).
 
 import { describe, test, expect, vi, type Mock } from 'vitest';
 import { chmodSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
@@ -35,9 +22,9 @@ import {
 
 // Mock the Overpass boundary so dedup/persistence tests are deterministic and
 // never hit the network. Mock log to keep test output clean and to assert the
-// load/save log events. (Both are user modules, so the mock applies transitively
-// to cache.ts — vitest does NOT extend that to a source module's node:fs/promises
-// import, so the persistence tests use a real temp file and observe real fs.)
+// load/save log events. (Both are user modules, so the mocks apply transitively to
+// cache.ts and cache-store.ts — vitest does NOT extend that to cache-store.ts's
+// node:fs/promises import, so the persistence tests use a real temp file and observe real fs.)
 vi.mock('../src/overpass.js', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/overpass.js')>()),
     fetchJunctionsFromOverpass: vi.fn(),
@@ -583,7 +570,7 @@ describe('loadCache', () => {
 
 // ── saveCache — atomic tmp-write + rename, persisted across a reload ──────────
 //
-// vitest can't intercept cache.ts's node:fs/promises import (a source module's
+// vitest can't intercept cache-store.ts's node:fs/promises import (a source module's
 // builtin import bypasses both vi.mock and vi.spyOn — the ESM namespace is
 // non-configurable), so these tests run on real timers against a real temp file
 // and assert the observable filesystem + log effects rather than spying on fs.
@@ -944,7 +931,7 @@ describe('bumpAndSave', () => {
         const { cache, fetchMock } = await loadFresh(file);
         fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
-        // Save counter: cache.ts calls JSON.stringify only inside saveCache, on an
+        // Save counter: cache-store.ts calls JSON.stringify only inside saveCache, on an
         // object whose keys are cache keys (they contain '|'). fs itself can't be
         // spied from here, so the stringify count is the observable save count.
         const jsonSpy = vi.spyOn(JSON, 'stringify');

@@ -1,6 +1,5 @@
-// Account-wide size, row, and paging budgets for cloud backup. Field-shape
-// checks stay in validate-fields.ts; these numbers are what the write cap, the
-// default GET window, and the archive page all have to agree on.
+// Cloud-backup size, row, paging and write-volume limits — per row, per account, per network, and for the whole database.
+// Field-shape checks live in validate-fields.ts.
 
 // Serialized favorites JSONB payload cap (~0.5 MB) — favorites are small bookmark
 // blobs; this stops an arbitrarily-large object being persisted as JSONB.
