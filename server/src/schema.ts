@@ -1,4 +1,5 @@
 // Drizzle table definitions for wander cloud-backup tables
+import { sql } from 'drizzle-orm';
 import {
   pgTable,
   text,
@@ -6,6 +7,8 @@ import {
   doublePrecision,
   jsonb,
   inet,
+  cidr,
+  index,
   primaryKey,
 } from 'drizzle-orm/pg-core';
 
@@ -17,7 +20,23 @@ export const accounts = pgTable('accounts', {
   token: text('token').notNull().unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   ipFirstSeen: inet('ip_first_seen'),
-});
+  // The network whose accounts share MAX_SOURCE_BYTES (lib/source-storage.ts). An
+  // IPv6 customer can hold a whole /48, so a narrower group could be escaped by
+  // changing prefix. IPv4-mapped addresses are all in one /48 and stay whole.
+  // Accounts without a recorded address share 0.0.0.0/32 instead of going uncounted.
+  ipSource: cidr('ip_source')
+    .notNull()
+    .generatedAlwaysAs(
+      sql`CASE
+        WHEN ip_first_seen IS NULL THEN '0.0.0.0/32'::cidr
+        WHEN family(ip_first_seen) = 6 AND NOT ip_first_seen <<= '::ffff:0:0/96'::inet
+          THEN network(set_masklen(ip_first_seen, 48))
+        ELSE network(set_masklen(ip_first_seen, CASE family(ip_first_seen) WHEN 6 THEN 128 ELSE 32 END))
+      END`,
+    ),
+}, (t) => ({
+  ipSourceIdx: index('accounts_ip_source_idx').on(t.ipSource),
+}));
 
 // Composite PK (username, id): the client-supplied id is unique only WITHIN an
 // account, not globally. A bare `id` PK would let one account's PUT conflict on and

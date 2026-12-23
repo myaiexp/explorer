@@ -79,6 +79,17 @@ describe('past the service ceiling', () => {
     expect(row.destName).toBeNull();
   });
 
+  test('growth on disk is refused even when the text is no longer than before', async () => {
+    const blob = 'a'.repeat(40_000);
+    await db.insert(schema.favorites).values({ id: 'f', username: account.username, payload: { blob } });
+    const random = Array.from({ length: 40_000 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
+    expect((await send('PUT', '/favorites/f', { blob: random })).status).toBe(507);
+    const res = await send('POST', '/import', { favorites: [{ id: 'f', payload: { blob: random } }] });
+    expect(res.status).toBe(507);
+    const [row] = await db.select().from(schema.favorites);
+    expect(row.payload).toEqual({ blob });
+  });
+
   test('an update that does not grow its row still lands', async () => {
     await insertTestVisit(account.username, 'v');
     expect((await send('PUT', '/visits/v', { ...VISIT_BODY, distance: 9 })).status).toBe(204);

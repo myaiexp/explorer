@@ -9,12 +9,13 @@
 // header parsing (X-Real-IP, then the last XFF hop), the Retry-After deficit
 // math, the idle-≥-2-windows staleness rule, and the cap on insert (evict stale,
 // then refuse the new key). Do NOT sync the per-service policy: MAX_BUCKETS (50k
-// here vs 10k there), the extra periodic sweeper here, module-level maps +
+// here vs 10k there), the byte-cost bucket (`cost`, writeVolumeLimit) here, the extra periodic sweeper here, module-level maps +
 // REGISTRY here vs factory-owned maps there, and how a request earns trust for
 // its forwarding headers — the /run/wander-api.sock listener here (loopback is
 // NOT trusted) vs the TRUSTED_PROXIES peer list there.
 import type { Context, Next } from 'hono';
-import { clientIp } from '../lib/client-ip.js';
+import { clientIp, clientNetwork } from '../lib/client-ip.js';
+import { WRITE_VOLUME_BYTES_PER_HOUR } from '../lib/limits.js';
 
 interface Bucket {
   tokens: number;
@@ -29,6 +30,7 @@ const usernameBuckets = new Map<string, Bucket>();
 const ipWriteBuckets = new Map<string, Bucket>();
 const ipAccountBuckets = new Map<string, Bucket>();
 const ipReadBuckets = new Map<string, Bucket>();
+const networkVolumeBuckets = new Map<string, Bucket>();
 
 // Pairs each bucket map with the window it is consumed under, so the sweeper
 // can decide staleness per map (a bucket idle ≥ its window is fully refilled
@@ -38,6 +40,7 @@ const REGISTRY: ReadonlyArray<{ buckets: Map<string, Bucket>; windowMs: number }
   { buckets: ipWriteBuckets, windowMs: MINUTE },
   { buckets: ipReadBuckets, windowMs: MINUTE },
   { buckets: ipAccountBuckets, windowMs: HOUR },
+  { buckets: networkVolumeBuckets, windowMs: HOUR },
 ];
 
 // Hard ceiling per map. Far above any realistic active-client count for a
@@ -53,6 +56,7 @@ export function resetRateLimiter(cap = MAX_BUCKETS): void {
   ipWriteBuckets.clear();
   ipAccountBuckets.clear();
   ipReadBuckets.clear();
+  networkVolumeBuckets.clear();
   maxBuckets = cap;
 }
 
@@ -85,7 +89,8 @@ function consume(
   buckets: Map<string, Bucket>,
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  cost: number
 ): boolean {
   const now = Date.now();
   let bucket = buckets.get(key);
@@ -103,24 +108,25 @@ function consume(
   } else {
     refill(bucket, limit, windowMs, now);
   }
-  if (bucket.tokens < 1) {
+  if (bucket.tokens < cost) {
     return false;
   }
-  bucket.tokens -= 1;
+  bucket.tokens -= cost;
   return true;
 }
 
-// Seconds until ≥1 token is available again. Called right after a failed
+// Seconds until `cost` tokens are available again. Called right after a failed
 // consume(), so the bucket's tokens are current as of `now` (refill just ran).
 function retryAfter(
   buckets: Map<string, Bucket>,
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  cost: number
 ): number {
   const bucket = buckets.get(key);
   if (!bucket) return Math.ceil(windowMs / 1000);
-  const deficit = 1 - bucket.tokens;
+  const deficit = cost - bucket.tokens;
   if (deficit <= 0) return 1;
   const msNeeded = (deficit / limit) * windowMs;
   return Math.max(1, Math.ceil(msNeeded / 1000));
@@ -173,18 +179,19 @@ function limited(
   buckets: Map<string, Bucket>,
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  cost = 1
 ) {
-  if (consume(buckets, key, limit, windowMs)) return null;
-  const secs = retryAfter(buckets, key, limit, windowMs);
+  if (consume(buckets, key, limit, windowMs, cost)) return null;
+  const secs = retryAfter(buckets, key, limit, windowMs, cost);
   return c.json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(secs) });
 }
 
-/** 300 writes/min per IP. Mount BEFORE accountAuth so unauthenticated
+/** 300 writes/min per network. Mount BEFORE accountAuth so unauthenticated
  *  probing is bounded without touching the per-username bucket. */
 export function ipWriteRateLimit() {
   return async (c: Context, next: Next) => {
-    const denied = limited(c, ipWriteBuckets, clientIp(c), 300, MINUTE);
+    const denied = limited(c, ipWriteBuckets, clientNetwork(c), 300, MINUTE);
     if (denied) return denied;
     await next();
   };
@@ -201,6 +208,20 @@ export function usernameWriteRateLimit() {
   };
 }
 
+/** Body bytes written per hour per network. Mount AFTER accountAuth, so a wrong
+ *  token cannot spend a shared address's allowance, and after bodyLimit, which
+ *  bounds what this reads. Hono keeps the bytes for the handler's c.req.json(). */
+export function writeVolumeLimit() {
+  return async (c: Context, next: Next) => {
+    const bytes = (await c.req.arrayBuffer()).byteLength;
+    const denied = limited(
+      c, networkVolumeBuckets, clientNetwork(c), WRITE_VOLUME_BYTES_PER_HOUR, HOUR, bytes,
+    );
+    if (denied) return denied;
+    await next();
+  };
+}
+
 /** 60 reads/min per IP — throttles probing of GET /:username and DELETE /:username */
 export function readRateLimit() {
   return async (c: Context, next: Next) => {
@@ -210,10 +231,10 @@ export function readRateLimit() {
   };
 }
 
-/** 10 account creations/hour per IP */
+/** 10 account creations/hour per network */
 export function accountCreationRateLimit() {
   return async (c: Context, next: Next) => {
-    const denied = limited(c, ipAccountBuckets, clientIp(c), 10, HOUR);
+    const denied = limited(c, ipAccountBuckets, clientNetwork(c), 10, HOUR);
     if (denied) return denied;
     await next();
   };

@@ -9,17 +9,18 @@ import { isObject, isArray, type AnyRecord } from '../lib/type-guards.js';
 import {
   MAX_IMPORT_BODY_BYTES,
   MAX_ROWS_PER_SECTION,
+  MAX_SOURCE_BYTES,
   MAX_STORED_BYTES,
 } from '../lib/limits.js';
 import { ARCHIVE_SECTIONS } from '../lib/cloud-sections.js';
 import {
-  estimateStoredSnapshotBytes,
   incomingStoredBytes,
   wouldExceedStoredBudget,
 } from '../lib/snapshot-size.js';
-import { createServiceStorage, SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
+import { createServiceStorage, type ServiceStorage } from '../lib/service-storage.js';
+import { accountDiskBytes, refuseGrowthWithoutRoom, StorageRefusal } from '../lib/source-storage.js';
 import { accountAuth } from '../middleware/auth.js';
-import { ipWriteRateLimit, usernameWriteRateLimit } from '../middleware/rate-limit.js';
+import { ipWriteRateLimit, usernameWriteRateLimit, writeVolumeLimit } from '../middleware/rate-limit.js';
 import {
   validateTripRow,
   validateVisitRow,
@@ -63,12 +64,13 @@ export const importSavedLocationRow = nullOnError(validateSavedLocationRow);
 
 export function importRoutes(
   db: Db,
-  opts: { maxStoredBytes?: number; storage?: ServiceStorage } = {},
+  opts: { maxStoredBytes?: number; maxSourceBytes?: number; storage?: ServiceStorage } = {},
 ): Hono {
   // Production leaves this unset. Tests pass a tiny cap: MAX_IMPORT_BODY_BYTES
   // is below MAX_STORED_BYTES, so a live POST cannot carry enough data to
   // trip the quota below.
   const maxStoredBytes = opts.maxStoredBytes ?? MAX_STORED_BYTES;
+  const maxSourceBytes = opts.maxSourceBytes ?? MAX_SOURCE_BYTES;
   const storage = opts.storage ?? createServiceStorage(db);
   const app = new Hono();
 
@@ -89,6 +91,7 @@ export function importRoutes(
     accountAuth(db),
     usernameWriteRateLimit(),
     importBodyLimit,
+    writeVolumeLimit(),
     async (c) => {
     const username = c.req.param('username')!;
 
@@ -185,20 +188,16 @@ export function importRoutes(
       );
     }
 
-    // Past the service ceiling only an import that does not grow the account goes in.
-    if (
-      (await storage.isFull()) &&
-      incomingBytes > (await estimateStoredSnapshotBytes(db, username))
-    ) {
-      return c.json({ error: SERVICE_FULL_ERROR }, 507);
-    }
+    // Read before the transaction: isFull() takes a pool client of its own.
+    const serviceFull = await storage.isFull();
 
     // Atomic replace: wipe all four sections, then re-insert (same table order).
     // The generic row type is opaque to TS at this boundary, hence the cast.
     // The account-row lock is the one section PUTs take: without it a simultaneous
     // import or PUT commits rows this DELETE cannot see, past the caps checked above.
-    await db.transaction(async (tx) => {
+    const refusal = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT 1 FROM accounts WHERE username = ${username} FOR UPDATE`);
+      const before = await accountDiskBytes(tx, username);
       for (const { table } of collected) {
         await tx.delete(table).where(eq(table.username, username));
       }
@@ -208,7 +207,14 @@ export function importRoutes(
           await tx.insert(table).values(chunk as PgInsertValue<UserTable>[]);
         }
       }
+      const after = await accountDiskBytes(tx, username);
+      await refuseGrowthWithoutRoom(tx, username, { before, after }, { serviceFull, maxSourceBytes });
+      return null;
+    }).catch((err: unknown) => {
+      if (err instanceof StorageRefusal) return err;
+      throw err;
     });
+    if (refusal) return c.json({ error: refusal.message }, refusal.status);
 
     return new Response(null, { status: 204 });
   });

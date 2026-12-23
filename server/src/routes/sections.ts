@@ -6,11 +6,12 @@ import { eq, and, sql } from 'drizzle-orm';
 import type { PgTable, PgColumn, PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../db.js';
 import { schema } from '../db.js';
-import { ipWriteRateLimit, usernameWriteRateLimit } from '../middleware/rate-limit.js';
+import { ipWriteRateLimit, usernameWriteRateLimit, writeVolumeLimit } from '../middleware/rate-limit.js';
 import { accountAuth } from '../middleware/auth.js';
 import { isObject, type AnyRecord } from '../lib/type-guards.js';
 import {
   MAX_ROWS_PER_SECTION,
+  MAX_SOURCE_BYTES,
   MAX_STORED_BYTES,
   MAX_WRITE_BODY_BYTES,
 } from '../lib/limits.js';
@@ -22,6 +23,7 @@ import {
 } from '../lib/snapshot-size.js';
 import { createServiceStorage, SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
 import { hasNul } from '../lib/validate-fields.js';
+import { refuseGrowthWithoutRoom, rowDiskBytes, StorageRefusal } from '../lib/source-storage.js';
 import {
   validateTripRow,
   validateVisitRow,
@@ -43,13 +45,14 @@ interface Section<T extends PgTable & { id: PgColumn; username: PgColumn }> {
   buildRow: BuildRow<T>;
 }
 
-// Shared Hono app, db and storage ceiling. Middleware is NOT in here —
+// Shared Hono app, db and storage limits. Middleware is NOT in here —
 // registerSection builds the write chain itself so the security order cannot be
 // transposed at a call site.
 interface SectionDeps {
   app: Hono;
   db: Db;
   storage: ServiceStorage;
+  maxSourceBytes: number;
 }
 
 // Wires PUT (upsert) + DELETE for one section. The PUT body flow — JSON parse →
@@ -60,7 +63,7 @@ interface SectionDeps {
 // 60/min write budget. `auth` 401s when the account is missing, so both
 // handlers can assume :username names an existing account — no re-check here.
 function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn }>(
-  { app, db, storage }: SectionDeps,
+  { app, db, storage, maxSourceBytes }: SectionDeps,
   { path, table, buildRow }: Section<T>
 ): void {
   // ip-limit → auth → username-limit. One tuple, spread on both verbs, so the
@@ -73,7 +76,7 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
     onError: (c) => c.json({ error: 'Request body too large' }, 413),
   });
 
-  app.put(`/:username/${path}/:id`, ...writeGuards, writeBodyLimit, async (c) => {
+  app.put(`/:username/${path}/:id`, ...writeGuards, writeBodyLimit, writeVolumeLimit(), async (c) => {
     const username = c.req.param('username')!;
     const id = c.req.param('id')!;
 
@@ -127,16 +130,18 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
           } as const;
         }
       }
-      // Service ceiling, then the per-account budget. Same estimator GET
-      // uses; charged as a delta so an update is not double-counted. Shrinks
-      // skip both, and the SUM with them. The account-row lock above serializes
-      // concurrent growth so two PUTs cannot both observe current < cap and both
-      // insert.
+      // A new row always grows the database, so refuse it before writing anything.
+      if (serviceFull && existing.length === 0) {
+        return { status: 507, error: SERVICE_FULL_ERROR } as const;
+      }
+      // The per-account budget. Same estimator GET uses; charged as a delta so an
+      // update is not double-counted. Shrinks skip it, and the SUM with it. The
+      // account-row lock above serializes one account's growth, so two PUTs cannot
+      // both observe current < cap and both insert.
       const newBytes = incomingStoredBytes(table, built.row);
       const oldBytes =
         existing.length === 0 ? 0 : await estimateRowStoredBytes(tx, table, username, id);
       if (newBytes > oldBytes) {
-        if (serviceFull) return { status: 507, error: SERVICE_FULL_ERROR } as const;
         const current = await estimateStoredSnapshotBytes(tx, username);
         if (wouldExceedStoredBudget(newBytes, current, oldBytes)) {
           return {
@@ -145,6 +150,7 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
           } as const;
         }
       }
+      const before = existing.length === 0 ? 0 : await rowDiskBytes(tx, table, username, id);
       await tx
         .insert(table)
         .values(built.row)
@@ -152,7 +158,12 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
           target: [table.username, table.id],
           set: set as PgUpdateSetSource<T>,
         });
+      const after = await rowDiskBytes(tx, table, username, id);
+      await refuseGrowthWithoutRoom(tx, username, { before, after }, { serviceFull, maxSourceBytes });
       return null;
+    }).catch((err: unknown) => {
+      if (err instanceof StorageRefusal) return { status: err.status, error: err.message };
+      throw err;
     });
     if (refusal) return c.json({ error: refusal.error }, refusal.status);
 
@@ -173,10 +184,15 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
 
 export function sectionsRoutes(
   db: Db,
-  storage: ServiceStorage = createServiceStorage(db),
+  opts: { storage?: ServiceStorage; maxSourceBytes?: number } = {},
 ): Hono {
   const app = new Hono();
-  const deps: SectionDeps = { app, db, storage };
+  const deps: SectionDeps = {
+    app,
+    db,
+    storage: opts.storage ?? createServiceStorage(db),
+    maxSourceBytes: opts.maxSourceBytes ?? MAX_SOURCE_BYTES,
+  };
 
   // Each section delegates to the shared validator (lib/validate-rows.ts), which
   // returns { error } | { row }; the PUT handler surfaces the error string as its

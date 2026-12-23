@@ -63,7 +63,7 @@ export function makeFakeDb(opts: {
       };
     },
     execute() {
-      // FOR UPDATE ignores the result; stored-bytes helpers read `.bytes`.
+      // FOR UPDATE ignores the result; the size helpers read `.bytes`.
       return Promise.resolve([{ bytes: opts.storedBytes ?? 0 }]);
     },
     transaction(fn: (tx: unknown) => Promise<unknown>) {

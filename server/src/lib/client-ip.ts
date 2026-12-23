@@ -93,14 +93,14 @@ function expandIpv6(ip: string): string[] | null {
   return out;
 }
 
-// Rate-limit key for an IPv6 address: the /64, so a client rotating the
-// interface identifier does not get a fresh bucket per address. IPv4, dotted
+// Rate-limit key for an IPv6 address: by default the /64, so a client rotating
+// the interface identifier does not get a fresh bucket per address. IPv4, dotted
 // IPv4-mapped (`::ffff:a.b.c.d`), and hex-form IPv4-mapped stay the full
 // address — collapsing those would merge distinct v4 clients. Unparseable
 // values stay whole too, so garbage is not folded into one shared key.
 // TWIN: junctions-cache/src/rate-limit.ts ipv6BucketKey. Not applied to
 // clientIpForStorage — ipFirstSeen keeps the address we actually saw.
-export function ipv6BucketKey(ip: string): string {
+export function ipv6BucketKey(ip: string, prefixHextets = 4): string {
   if (!ip.includes(':')) return ip;
   if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(ip)) return ip;
   const hextets = expandIpv6(ip);
@@ -108,7 +108,7 @@ export function ipv6BucketKey(ip: string): string {
   const mapped = hextets[0] === '0' && hextets[1] === '0' && hextets[2] === '0'
     && hextets[3] === '0' && hextets[4] === '0' && hextets[5] === 'ffff';
   if (mapped) return ip;
-  return `${hextets.slice(0, 4).join(':')}::/64`;
+  return `${hextets.slice(0, prefixHextets).join(':')}::/${prefixHextets * 16}`;
 }
 
 function lastXffHop(c: Context): string | undefined {
@@ -131,6 +131,13 @@ function forwardedClientIp(c: Context): string | undefined {
   return lastXffHop(c);
 }
 
+function clientAddress(c: Context): string {
+  const peer = peerAddress(c);
+  return fromTrustedProxy(c, peer)
+    ? (forwardedClientIp(c) ?? peer ?? 'unknown')
+    : (peer ?? 'unknown');
+}
+
 /**
  * Rate-limit / bucket key. Prefer the nginx-overwritten client address when
  * the request came through a trusted proxy; otherwise use the TCP peer itself
@@ -140,11 +147,15 @@ function forwardedClientIp(c: Context): string | undefined {
  * so those share one bucket rather than each getting a fresh one.
  */
 export function clientIp(c: Context): string {
-  const peer = peerAddress(c);
-  const raw = fromTrustedProxy(c, peer)
-    ? (forwardedClientIp(c) ?? peer ?? 'unknown')
-    : (peer ?? 'unknown');
-  return ipv6BucketKey(raw);
+  return ipv6BucketKey(clientAddress(c));
+}
+
+/**
+ * Key for limits on what is stored (writes, accounts): like clientIp, but the IPv6
+ * /48, because one customer can hold that many /64s. The same grouping as accounts.ip_source in schema.ts.
+ */
+export function clientNetwork(c: Context): string {
+  return ipv6BucketKey(clientAddress(c), 3);
 }
 
 /**

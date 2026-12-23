@@ -22,6 +22,9 @@ export interface SectionDescriptor {
   // Bytes of those columns in one row, as SQL. octet_length(::text) is the
   // uncompressed text; pg_column_size is TOAST-compressed and would under-count.
   rowBytes: SQL;
+  // The same columns as they sit on disk, TOAST-compressed. Postgres reads this
+  // from the row header without decompressing, so it is cheap over many rows.
+  rowDiskBytes: SQL;
 }
 
 // Counted columns are read off the drizzle table, not listed: a column added in
@@ -34,6 +37,7 @@ function describeSection(
     ['text', 'jsonb'].includes(column.getSQLType()),
   );
   const terms = counted.map(([, column]) => sql`COALESCE(octet_length(${column}::text), 0)`);
+  const diskTerms = counted.map(([, column]) => sql`COALESCE(pg_column_size(${column}), 0)`);
   return {
     table,
     sortColumn,
@@ -42,6 +46,7 @@ function describeSection(
       jsonb: column.getSQLType() === 'jsonb',
     })),
     rowBytes: sql.join(terms, sql` + `),
+    rowDiskBytes: sql.join(diskTerms, sql` + `),
   };
 }
 

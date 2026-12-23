@@ -52,9 +52,11 @@ Every read/write requires `Authorization: Bearer <token>` (or the
 - `DELETE /api/:username` — wipe the account
 
 `POST /api/accounts` and `GET /api/health` are unauthenticated.
-`POST /api/accounts` is rate-limited at 10 creations/hour/IP.
+`POST /api/accounts` is rate-limited at 10 creations/hour per network.
 
-The per-IP key is nginx's `X-Real-IP` only for requests that arrived on the
+"Network" here is the IPv4 address or the IPv6 /48, since one customer can hold a
+whole /48; read limits use the /64. The address is nginx's `X-Real-IP` only for
+requests that arrived on the
 proxy socket (`src/lib/client-ip.ts`). Every other connection — loopback TCP
 included, since any local uid can reach it — is keyed on its own peer address
 and never records `ipFirstSeen`. `TRUSTED_PROXIES=ip,ip`
@@ -67,11 +69,15 @@ endpoint cannot be used to enumerate usernames. `GET /api/:username`,
 token-bucket of 60/min (`readRateLimit`) so failed-auth probing is throttled
 before the Postgres lookup.
 
-Writes — section PUT/DELETE and import — pass two more buckets
-(`src/middleware/rate-limit.ts`): 300/min per IP (`ipWriteRateLimit`, mounted
+Writes — section PUT/DELETE and import — pass more buckets
+(`src/middleware/rate-limit.ts`): 300/min per network (`ipWriteRateLimit`, mounted
 before auth so unauthenticated probing is bounded) and 60/min per username
 (`usernameWriteRateLimit`, mounted after auth so a wrong token cannot spend the
-owner's budget). Every limiter answers `429` with `Retry-After`, which the
+owner's budget). A write that carries a body also spends from 32 MiB of body bytes
+per hour per network (`writeVolumeLimit`):
+replacing a row leaves its old version on disk until autovacuum frees it, so
+re-sending one import would otherwise grow the database without storing anything
+new. Every limiter answers `429` with `Retry-After`, which the
 client's flush worker honours.
 
 ## Caps
@@ -89,6 +95,16 @@ client's flush worker honours.
   `octet_length` of every text and jsonb column, the same estimator GET uses.
   Growing PUTs 409, imports over it 400; shrinks still go through. Row count ×
   per-row caps alone would allow ~5 GiB of favorites JSONB.
+- All accounts created from one network share 64 MiB (`MAX_SOURCE_BYTES`), so a
+  single client cannot reach the ceiling below by making accounts. The network is
+  `accounts.ip_source`, which Postgres derives from `ip_first_seen`: the whole IPv4
+  address, or the IPv6 /48. `src/lib/source-storage.ts` counts bytes on disk plus a
+  fixed charge per row, since thousands of nearly empty rows are mostly overhead.
+  The size is read after the write, inside its transaction, because compression and
+  the jsonb format put it anywhere from far below the JSON text to about 6 times
+  above it. A write that grew on disk past the budget is rolled back with a 409;
+  shrinks still go through. Requests
+  running at the same moment can overshoot it by what they carry.
 - The whole database may reach 1 GiB (`MAX_SERVICE_BYTES`, measured with
   `pg_database_size` at most every 5 s). Past that, new accounts and writes that
   grow a row or an account get 507; reads, deletes and non-growing writes still
@@ -103,15 +119,27 @@ client's flush worker honours.
 ## When storage is full
 
 Accounts are anonymous and free, so the ceiling is what keeps them from filling
-the disk Postgres shares with the rest of the VPS. The service logs
+the disk Postgres shares with the rest of the VPS. Filling it takes
+several networks writing as much as they are allowed to, or real growth. The largest
+payloads one network can send grew the database by about 175 MiB: 64 MiB of live
+rows, and dead ones that autovacuum frees for reuse. Index pages left nearly empty by
+shrinking imports are not charged to anyone and would add up over hours; the check
+below rebuilds them.
+
+`wander-storage-check.timer` runs `dist/check-storage.js` every 15 minutes. Past half
+the ceiling (`SERVICE_WARN_BYTES`) it runs `REINDEX TABLE` on the four section tables,
+which blocks their writes for as long as each takes. If the database is still over,
+it fails, and helm's `error-tracker.timer` pages
+on the failed unit while writes still work. Past the ceiling the service logs
 `Storage ceiling passed` once, and each 507 is a 5xx in the nginx access log, which
 helm's `error-tracker.timer` pages on.
 
 Deleting rows does not lower `pg_database_size`: Postgres keeps the freed pages
 for reuse. To reopen the service, find the accounts responsible (group the four
-section tables by `username`), delete them from `accounts` (the sections cascade),
-then run `VACUUM FULL` on the section tables. It locks each table and needs free
-disk for the copy it writes. If the growth is real use, raise `MAX_SERVICE_BYTES`.
+section tables by `username`, and `accounts` by `ip_source`), delete them from
+`accounts` (the sections cascade), then run `VACUUM FULL` on the section tables. It
+locks each table and needs free disk for the copy it writes. The same steps clear a
+failed storage check. If the growth is real use, raise `MAX_SERVICE_BYTES`.
 
 Accounts that never stored a row are not expired. Such a row is a few hundred
 bytes and counts toward the ceiling, and deleting one would break the backup link

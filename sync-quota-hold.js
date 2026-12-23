@@ -1,6 +1,7 @@
 // Which queued mutation to send next while the cloud backup is full. The server
-// answers 409 to a PUT that would take the account past its row or byte cap: the
-// entry is fine and would land once older data is deleted. 507 is the same refusal
+// answers 409 to a PUT that would take the account past its row or byte cap, or the
+// accounts created from the same network past the budget they share: the entry is
+// fine and would land once older data is deleted. 507 is the same refusal
 // for the whole service, where deleting this account's data may not help. So a refused put is
 // held — left in the outbox and passed over — until a delete has freed space.
 // Holds live in memory only, so every page load tries each held put again.

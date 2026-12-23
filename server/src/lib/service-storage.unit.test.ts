@@ -1,6 +1,6 @@
 // Unit tests for the service-wide storage ceiling — caching, logging, failures.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_SERVICE_BYTES, MAX_STORED_BYTES, SERVICE_SIZE_TTL_MS } from './limits.js';
+import { MAX_SERVICE_BYTES, MAX_SOURCE_BYTES, MAX_STORED_BYTES, SERVICE_SIZE_TTL_MS } from './limits.js';
 import { createServiceStorage } from './service-storage.js';
 
 function sizedDb(bytes: unknown) {
@@ -24,8 +24,9 @@ describe('createServiceStorage', () => {
     expect(await createServiceStorage(sizedDb(String(MAX_SERVICE_BYTES + 1))).isFull()).toBe(true);
   });
 
-  it('has room for many accounts at their own quota', () => {
-    expect(MAX_SERVICE_BYTES).toBeGreaterThanOrEqual(16 * MAX_STORED_BYTES);
+  it('takes many full sources to fill, and one account fits inside a source', () => {
+    expect(MAX_SERVICE_BYTES).toBeGreaterThanOrEqual(16 * MAX_SOURCE_BYTES);
+    expect(MAX_SOURCE_BYTES).toBeGreaterThanOrEqual(MAX_STORED_BYTES);
   });
 
   it('measures once for concurrent callers and again after the TTL', async () => {

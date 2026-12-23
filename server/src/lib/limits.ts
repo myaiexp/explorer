@@ -74,11 +74,28 @@ export const ARCHIVE_PAGE_MAX_BYTES = 2 * 1024 * 1024;
 // shrinks still go through.
 export const MAX_STORED_BYTES = 32 * 1024 * 1024;
 
+// Disk budget shared by every account created from one network (accounts.ip_source),
+// so that a single client making accounts cannot reach MAX_SERVICE_BYTES by itself.
+// Measured on disk (lib/source-storage.ts), unlike MAX_STORED_BYTES. A shared
+// address, such as a household or a mobile carrier's NAT, shares it too: 64 MiB is
+// 8 times what the whole database held in 2026-12.
+export const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
+
+// Request-body bytes one network may write per hour. MAX_SOURCE_BYTES bounds what is
+// stored, but replacing a row leaves the old version on disk until autovacuum frees
+// it for reuse, so re-sending one 5 MiB import grows the database by 5 MiB each time.
+// The largest allowed body has to fit, or it could never be sent.
+export const WRITE_VOLUME_BYTES_PER_HOUR = 32 * 1024 * 1024;
+
 // Ceiling for the whole database, as pg_database_size reports it. Accounts are
 // free and anonymous, so the per-account budget alone does not bound the disk,
 // which this database shares with everything else on the box. Past it, new accounts
 // and growing writes get 507. 1 GiB is over 100 times the size it had in 2026-12.
 export const MAX_SERVICE_BYTES = 1024 * 1024 * 1024;
+
+// Where the storage check starts failing (check-storage.ts), which pages the
+// operator while writes still succeed.
+export const SERVICE_WARN_BYTES = MAX_SERVICE_BYTES / 2;
 
 // How long one measurement of the database size is reused. It is also how long
 // writes can overshoot the ceiling, so it stays short.
