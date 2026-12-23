@@ -115,7 +115,7 @@ describe('outbox enqueue and per-status handling', () => {
         }
     });
 
-    // HTTP 204, then saveOutbox(remaining) fails: the processed head is still
+    // HTTP 204, then the queue removal can't be written: the processed entry is still
     // on disk. Back off (nextBackoff from 0 → 1000ms) rather than
     // scheduleFlush(0) — a tight retry would re-PUT the same entry forever
     // until the tab OOMs (finding #7924).
@@ -250,7 +250,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
 
     // apiFetch rejection (network down, fetchWithTimeout AbortError) must
     // clear _flushing and arm the 1s backoff. If .catch left _flushing true,
-    // the timer's flushHead would no-op and freeze the durable queue
+    // the timer's flushNext would no-op and freeze the durable queue
     // (finding #7923). net.js exists so a hung request becomes this reject.
     test('fetch AbortError clears _flushing and retries after 1s backoff (finding #7923)', async () => {
         vi.useFakeTimers();
@@ -410,7 +410,7 @@ describe('flush pump recovery and single-flight guard', () => {
     });
 
     // Two back-to-back mutations must not double-flush the first entry. A
-    // never-resolving fetch keeps the first flush in-flight; the flushHead
+    // never-resolving fetch keeps the first flush in-flight; the flushNext
     // _flushing guard collapses the duplicate schedule to a single request.
     test('back-to-back mutations issue only one in-flight request for the first entry', async () => {
         await setupAccepted('rugged-pine-42');

@@ -52,6 +52,9 @@ export const SCRIPT_DEPS = {
     // The synced-down trip rows go through the same normalizeVisit gate an
     // uploaded backup file does (#2735), so visit-shape must load first.
     'sync-sections': ['visit-shape'],
+    // Both read SyncOutbox when their IIFE runs.
+    'sync-quota-hold': ['sync-outbox'],
+    'sync-flush':   ['sync-outbox', 'sync-quota-hold'],
     'sync':         ['sync-flush', 'sync-sections', 'sync-init', 'sync-accept'],
     // The state machine reads the section helpers directly (mergeSection /
     // populateSection / wipeSections), so it needs them loaded too.

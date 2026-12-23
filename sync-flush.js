@@ -1,38 +1,18 @@
-// Durable outbox + flush pump for cloud-backup mutations. Owns the
-// walk_sync_outbox queue and a single-flight flush worker with exponential
-// backoff. It holds no account/consent state of its own — the host injects an
-// authenticated apiFetch and a getUsername() accessor (null ⇒ not syncable yet),
-// so the worker reads nothing of sync.js's internals.
+// Flush pump for cloud-backup mutations — a single-flight worker with exponential
+// backoff that sends the entries sync-outbox.js stores. It holds no account/consent
+// state of its own — the host injects an authenticated apiFetch and a getUsername()
+// accessor (null ⇒ not syncable yet), so the worker reads nothing of sync.js's
+// internals.
 //
-// Load order: <script src="sync-flush.js"> BEFORE sync.js — sync.js's IIFE builds
+// Load order: sync-outbox.js + sync-quota-hold.js BEFORE this; this BEFORE sync.js — sync.js's IIFE builds
 // the worker at load time (to wire the 'online' listener to it).
 
 (function () {
     'use strict';
 
-    var OUTBOX_KEY = 'walk_sync_outbox';
     var BACKOFF_STEPS = [1000, 2000, 4000, 8000, 16000, 60000];
 
-    // The outbox rides on storage.js's readStoredArray/writeStoredArray so the
-    // parse-or-default + quota-aware write contract lives in exactly one place
-    // (the pattern sync-sections.js already uses for the walk_* keys). Resolved
-    // off globalThis at call time because storage.js loads AFTER this script —
-    // both are defined well before any outbox op runs. writeStoredArray's quota
-    // handler frees space by trimming old visit geometry, so a full localStorage
-    // does not silently drop queued mutations here either. Returns the boolean
-    // so callers can skip scheduleFlush when the durable queue write failed —
-    // otherwise flush would run against a queue that never accepted the entry.
-    function parseOutbox() {
-        return globalThis.readStoredArray(OUTBOX_KEY);
-    }
-
-    function saveOutbox(entries) {
-        return globalThis.writeStoredArray(OUTBOX_KEY, entries);
-    }
-
-    function clearOutbox() {
-        localStorage.removeItem(OUTBOX_KEY);
-    }
+    var Outbox = globalThis.SyncOutbox;
 
     // The URL segment for a section. Mapped at send time, not at enqueue, so an
     // entry already sitting in a durable queue reaches the right route too.
@@ -64,8 +44,9 @@
         // toast once until the host rebinds consent and calls resume().
         var _authBlocked = false;
         var _authNotified = false;
+        var quota = globalThis.createSyncQuotaHold();
 
-        // The pump's only entry point: run flushHead after delayMs (0 ⇒ next
+        // The pump's only entry point: run flushNext after delayMs (0 ⇒ next
         // microtask). Every caller — enqueue, the post-request reschedule, the
         // online handler, the host's load-time nudge — goes through this, so
         // there is one place where a flush can start. An auth block freezes the
@@ -76,11 +57,11 @@
             if (delayMs > 0) {
                 _backoffTimer = setTimeout(function () {
                     _backoffTimer = null;
-                    flushHead();
+                    flushNext();
                 }, delayMs);
             } else {
                 // Use a microtask so callers finish before we start
-                Promise.resolve().then(flushHead);
+                Promise.resolve().then(flushNext);
             }
         }
 
@@ -98,55 +79,77 @@
         // drained and no request is in flight. This is the event-based completion signal.
         function settleFlushWaiters() {
             if (_flushing) { return; }
-            if (parseOutbox().length > 0) { return; }
+            if (Outbox.read().length > 0) { return; }
             var waiters = _flushWaiters;
             _flushWaiters = [];
             for (var i = 0; i < waiters.length; i++) { waiters[i](); }
         }
 
-        // Drop the head entry just processed (re-reading the outbox so a concurrent
-        // enqueue during the in-flight request is preserved), persist, and either
-        // reschedule for the next entry or signal flush completion.
-        function consumeOutboxHead() {
-            var remaining = parseOutbox();
-            remaining.shift();
-            // If the head drop can't be persisted, localStorage still holds the
+        // Remove the entry just processed, then either reschedule for the next one
+        // or signal flush completion. landed ⇒ the server applied it, which also
+        // retires any held put for the same row.
+        function finishEntry(entry, landed) {
+            // If the removal can't be persisted, localStorage still holds the
             // processed entry. Back off rather than scheduleFlush(0): a tight
-            // retry would re-send the same entry forever (HTTP succeeds, shift
+            // retry would re-send the same entry forever (HTTP succeeds, removal
             // fails, re-arm) and OOM the page. PUT/DELETE are idempotent so a
-            // later attempt is safe; waiters stay pending until the drop lands.
-            if (!saveOutbox(remaining)) {
+            // later attempt is safe; waiters stay pending until the removal lands.
+            if (!Outbox.remove(entry, landed)) {
                 _backoffMs = nextBackoff(_backoffMs);
                 scheduleFlush(_backoffMs);
                 return;
             }
-            if (remaining.length > 0) {
+            if (Outbox.read().length > 0) {
                 scheduleFlush(0);
+            } else {
+                quota.drained();
             }
             settleFlushWaiters();
         }
 
-        // Send exactly ONE entry — the head of the queue — and reschedule for the
-        // next one on completion. Named for that: it is not "flush the outbox",
-        // and calling it twice concurrently is a no-op by the _flushing guard.
-        function flushHead() {
+        // Send exactly ONE entry and reschedule for the next one on completion.
+        // Calling it twice concurrently is a no-op by the _flushing guard.
+        function flushNext() {
             if (_destroyed || _flushing || _authBlocked) { return; }
-            var username = getUsername();
-            if (!username) { settleFlushWaiters(); return; }
-            var outbox = parseOutbox();
-            if (outbox.length === 0) { settleFlushWaiters(); return; }
-
+            if (!getUsername() || !quota.next()) { settleFlushWaiters(); return; }
             _flushing = true;
-            var entry = outbox[0];
+            var sending = Outbox.withLock(sendNext);
+            if (sending) { sending.catch(retryLater); }
+        }
+
+        function retryLater() {
+            _flushing = false;
+            _backoffMs = nextBackoff(_backoffMs);
+            scheduleFlush(_backoffMs);
+        }
+
+        // Runs with the flush lock held. Username and entry are read here because
+        // the wait for the lock can outlast either of them.
+        function sendNext() {
+            var username = _destroyed ? null : getUsername();
+            var entry = username ? quota.next() : undefined;
+            if (!entry) {
+                _flushing = false;
+                settleFlushWaiters();
+                return undefined;
+            }
+
+            var isDelete = entry.op === 'delete';
+            var body = isDelete ? undefined : Outbox.payloadOf(entry);
+            if (!isDelete && body === undefined) {
+                _flushing = false;
+                finishEntry(entry, false);
+                return undefined;
+            }
+
             // Segments, not a concatenated path: apiFetch encodes each one. An
             // entry.id can carry user-supplied text (importVisits takes ids
             // verbatim from an uploaded backup file), and a raw '/' or '..' in
             // it would redirect this authenticated write to another endpoint.
             var segments = [username, sectionRoute(entry.section), entry.id];
-            var method = entry.op === 'delete' ? 'DELETE' : 'PUT';
-            var body = entry.op === 'delete' ? undefined : entry.data;
+            var method = isDelete ? 'DELETE' : 'PUT';
 
-            apiFetch(method, segments, body).then(function (res) {
+            return apiFetch(method, segments, body).then(function (res) {
                 _flushing = false;
 
                 // Reset the ladder only on outcomes that aren't a server fault:
@@ -156,7 +159,8 @@
                 // there would call nextBackoff(0) and retry every fault at ~1s.
                 if (res.status >= 200 && res.status < 300) {
                     _backoffMs = 0;
-                    consumeOutboxHead();
+                    if (isDelete) { quota.deleteLanded(); }
+                    finishEntry(entry, true);
                     return;
                 }
 
@@ -170,8 +174,8 @@
                 // 401/403: wrong/missing token or deleted account — not an
                 // entry-level reject. Dropping the whole durable queue would
                 // silently diverge cloud from local with only a console.warn.
-                // Hard-stop: keep the head, toast once, freeze
-                // the pump until resume() after consent is re-bound.
+                // Hard-stop: keep the entry, toast once, freeze the pump until
+                // resume() after consent is re-bound.
                 if (res.status === 401 || res.status === 403) {
                     _backoffMs = 0;
                     _authBlocked = true;
@@ -187,12 +191,23 @@
                     return;
                 }
 
+                // 409: the account is at its row or byte cap — a property of the
+                // account, not of this entry. Hold the put and carry on: updates,
+                // shrinks and deletes behind it can still land, and a delete is
+                // what makes room for it.
+                if (res.status === 409 && !isDelete) {
+                    _backoffMs = 0;
+                    quota.hold(entry);
+                    scheduleFlush(0);
+                    return;
+                }
+
                 // Other 4xx (400 validation, 404 unknown section/id, …): the
                 // entry itself is unrecoverable — drop it and continue.
                 if (res.status >= 400 && res.status < 500) {
                     _backoffMs = 0;
                     console.warn('[WanderSync] Dropping outbox entry due to ' + res.status, entry);
-                    consumeOutboxHead();
+                    finishEntry(entry, false);
                     return;
                 }
 
@@ -201,22 +216,14 @@
                 _backoffMs = nextBackoff(_backoffMs);
                 scheduleFlush(_backoffMs);
 
-            }).catch(function () {
-                _flushing = false;
-                _backoffMs = nextBackoff(_backoffMs);
-                scheduleFlush(_backoffMs);
             });
         }
 
-        // Append a mutation and start the pump. Re-reads the persisted queue so a
-        // concurrent flush's shift() isn't clobbered. Skip the pump when the
-        // durable write fails — flushing a mutation that never landed would only
-        // waste requests, and the next successful enqueue re-drives the pump.
+        // Append a mutation and start the pump. Skip the pump when the durable
+        // write fails — flushing a mutation that never landed would only waste
+        // requests, and the next successful enqueue re-drives the pump.
         function enqueue(entry) {
-            var outbox = parseOutbox();
-            outbox.push(entry);
-            if (!saveOutbox(outbox)) return;
-            scheduleFlush(0);
+            if (Outbox.append(entry)) { scheduleFlush(0); }
         }
 
         // Resolves when the outbox is fully drained. It does NOT itself drain the
@@ -225,12 +232,12 @@
         // Completion is signalled through settleFlushWaiters rather than polled.
         function whenDrained() {
             return new Promise(function (resolve) {
-                if (_destroyed || (!_flushing && parseOutbox().length === 0)) {
+                if (_destroyed || (!_flushing && Outbox.read().length === 0)) {
                     resolve();
                     return;
                 }
                 _flushWaiters.push(resolve);
-                flushHead();
+                flushNext();
             });
         }
 
@@ -273,9 +280,9 @@
             scheduleFlush: scheduleFlush,
             resume: resume,
             destroy: destroy,
-            peek: parseOutbox,
-            length: function () { return parseOutbox().length; },
-            clear: clearOutbox
+            peek: Outbox.read,
+            length: function () { return Outbox.read().length; },
+            clear: Outbox.clear
         };
     }
 

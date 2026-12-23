@@ -137,7 +137,7 @@ export async function drainFlushPump() {
 }
 
 // Settle one fake-timer flush hop: enqueue → scheduleFlush(0) → setTimeout →
-// flushHead → fetch().then. Depth 3 covers the microtask chain from the
+// flushNext → fetch().then. Depth 3 covers the microtask chain from the
 // scheduled callback through the fetch resolution into the .then that either
 // dequeues or arms the next backoff (audit #5723). One fewer and the first
 // fetch may not have fired yet. Not a substitute for drainFlushPump — that

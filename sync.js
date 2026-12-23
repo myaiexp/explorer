@@ -1,7 +1,9 @@
 // Cloud-backup sync engine — the auth triple + public API. It owns the
 // account/consent state and the authenticated transport; the three data-heavy
 // sub-concerns live in sibling modules this file composes:
-//   • sync-flush.js    — the durable outbox + single-flight backoff flush worker
+//   • sync-flush.js    — the single-flight backoff flush worker, over the durable
+//                        outbox (sync-outbox.js) and the account-full hold
+//                        (sync-quota-hold.js)
 //   • sync-sections.js — read/merge/normalize/write of the four synced sections
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
 //   • sync-accept.js   — account creation + the first upload of this device
@@ -11,8 +13,8 @@
 //   showConsentToast() must return a Promise that resolves to 'accepted' or 'declined'.
 //   If window.WanderSyncUI?.showConsentToast is not set, requestConsent() falls back to window.confirm().
 //
-// Load order: net.js (for fetchWithTimeout) + sync-flush.js + sync-sections.js
-// + sync-init.js + sync-accept.js BEFORE this; this BEFORE app.js.
+// Load order: net.js (for fetchWithTimeout) + sync-outbox.js + sync-quota-hold.js
+// + sync-flush.js + sync-sections.js + sync-init.js + sync-accept.js BEFORE this; this BEFORE app.js.
 
 (function () {
     'use strict';
@@ -150,7 +152,7 @@
 
     // ── Flush worker ─────────────────────────────────────────────────────────────
 
-    // The outbox + backoff pump lives in sync-flush.js. It reads none of this
+    // The backoff pump lives in sync-flush.js. It reads none of this
     // module's state directly: getUsername() gates flushing on accepted + a bound
     // username + no init() in progress, and apiFetch carries the Bearer token.
     var flushWorker = globalThis.createSyncFlushWorker({
@@ -186,7 +188,7 @@
             // resume() rather than bare scheduleFlush(0): clears any prior auth
             // hard-stop (401/403 paused the pump without dropping the queue) and
             // re-arms once consent/token is known good. Fresh workers have no
-            // backoff to reset; flushHead no-ops when the queue is empty.
+            // backoff to reset; flushNext no-ops when the queue is empty.
             var consent = readConsentRecord();
             var previous = (consent && consent.state === 'accepted') ? consent.username : null;
             // Hold the pump across the state machine. The Case 2 merge tells stale
@@ -197,7 +199,7 @@
             return WanderSync._runInit().finally(function () {
                 _holdFlush = false;
             }).then(function (result) {
-                // Outbox entries have no owner; flushHead builds the path from the
+                // Outbox entries have no owner; flushNext builds the path from the
                 // current username. Clear only after a successful bind to a
                 // different account. A failed or cancelled switch rolls _username
                 // back, so previous === _username and that account's queue stays.
