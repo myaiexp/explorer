@@ -5,6 +5,8 @@
 //                        outbox (sync-outbox.js) and the hold for puts refused
 //                        while storage is full (sync-quota-hold.js)
 //   • sync-sections.js — read/merge/normalize/write of the four synced sections
+//   • sync-consent.js  — the stored consent record all tabs share, and following a
+//                        change another tab made to it
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
 //   • sync-accept.js   — account creation + the first upload of this device, with
 //                        its stored rows repaired by sync-repair.js
@@ -15,16 +17,12 @@
 //   If window.WanderSyncUI?.showConsentToast is not set, requestConsent() falls back to window.confirm().
 //
 // Load order: net.js (for fetchWithTimeout) + sync-outbox.js + sync-quota-hold.js
-// + sync-flush.js + sync-sections.js + sync-init.js + sync-repair.js + sync-accept.js BEFORE this; this BEFORE app.js.
+// + sync-flush.js + sync-sections.js + sync-consent.js + sync-init.js + sync-repair.js
+// + sync-accept.js BEFORE this; this BEFORE app.js.
 
 (function () {
     'use strict';
 
-    // Origin-scoped on https://mase.fi, not path-scoped. XSS anywhere on this
-    // origin can read the bearer — accepted same-origin trust: the client must
-    // hold plaintext so share-links can put it in the fragment (the API stores
-    // only a hash). See server/README.md "Client contract".
-    var BACKUP_KEY = 'walk_cloud_backup';
     var USERNAME_RE = /^[a-z]+-[a-z]+-\d{1,2}$/;
     // One absolute constant, deliberately NOT derived from location.pathname:
     // a page served at /explorer/… calling /wander/api is same-origin, so the
@@ -32,9 +30,6 @@
     // drift out of sync with the prefix it was loaded under. nginx keeps an
     // /explorer/api/ proxy anyway, for pages loaded before the rename.
     var API_BASE = '/wander/api';
-
-    // The four synced sections + their local-data helpers live in sync-sections.js.
-    var Sections = globalThis.SyncSections;
 
     // ── Internal state ──────────────────────────────────────────────────────────
 
@@ -45,28 +40,7 @@
 
     // ── Helpers ─────────────────────────────────────────────────────────────────
 
-    // The consent record persisted under BACKUP_KEY is a structured record:
-    // { state: 'accepted'|'declined', username?, token? } — the user's
-    // backup-consent decision plus the account it is bound to.
-    function readConsentRecord() {
-        try {
-            var raw = localStorage.getItem(BACKUP_KEY);
-            return raw ? JSON.parse(raw) : null;
-        } catch (e) {
-            return null;
-        }
-    }
-
-    function writeConsentRecord(obj) {
-        localStorage.setItem(BACKUP_KEY, JSON.stringify(obj));
-    }
-
-    function clearConsentRecord() {
-        localStorage.removeItem(BACKUP_KEY);
-    }
-
-    // The auth triple has exactly one owner (this file), so sync-init.js and
-    // sync-accept.js mutate it through these two setters rather than reaching into the closure.
+    // This file is the auth triple's one owner; siblings set it through these two.
     // setToken alone is the tentative-credential step: an adopt sets the token
     // before the download that might yet roll it back, leaving state/username
     // untouched until the account has actually landed.
@@ -124,6 +98,19 @@
         return fetchWithTimeout(API_BASE + apiPath(segments), opts, ms);
     }
 
+    // ── Consent record ───────────────────────────────────────────────────────────
+
+    var consent = globalThis.createSyncConsent({
+        getAuth: function () { return { state: _state, username: _username, token: _token }; },
+        setAuth: setAuth,
+        isBusy: function () { return _holdFlush || accountCreator.isAccepting(); },
+        enqueue: function (entry) { flushWorker.enqueue(entry); },
+        onChange: function () {
+            if (_state === 'accepted') { flushWorker.resume(); }
+            fireStateChange();
+        }
+    });
+
     // ── Load-time state machine ──────────────────────────────────────────────────
 
     // The consent/URL cases live in sync-init.js. It owns no state either: it
@@ -131,8 +118,10 @@
     // the outcome back through setAuth/setToken.
     var initMachine = globalThis.createSyncInit({
         apiFetch: apiFetch,
-        readConsentRecord: readConsentRecord,
-        writeConsentRecord: writeConsentRecord,
+        readConsentRecord: consent.read,
+        writeConsentRecord: consent.write,
+        restoreFromConsent: consent.restore,
+        boundElsewhere: consent.boundElsewhere,
         setAuth: setAuth,
         setToken: setToken,
         fireStateChange: fireStateChange,
@@ -142,10 +131,9 @@
 
     // ── Account creation ─────────────────────────────────────────────────────────
 
-    // Writes the auth triple back through the same two setters sync-init.js uses.
     var accountCreator = globalThis.createSyncAccept({
         apiFetch: apiFetch,
-        writeConsentRecord: writeConsentRecord,
+        consent: consent,
         setAuth: setAuth,
         setToken: setToken,
         enqueue: function (entry) { flushWorker.enqueue(entry); },
@@ -156,10 +144,15 @@
 
     // The backoff pump lives in sync-flush.js. It reads none of this
     // module's state directly: getUsername() gates flushing on accepted + a bound
-    // username + no init() in progress, and apiFetch carries the Bearer token.
+    // username + no init() in progress, and apiFetch carries the Bearer token. It
+    // follows the record first: the queue is shared, so after a switch in another
+    // tab its entries are no longer for the account this tab remembers.
     var flushWorker = globalThis.createSyncFlushWorker({
         apiFetch: apiFetch,
-        getUsername: function () { return (_state === 'accepted' && !_holdFlush) ? _username : null; }
+        getUsername: function () {
+            consent.follow();
+            return (_state === 'accepted' && !_holdFlush) ? _username : null;
+        }
     });
 
     // ── Online listener ──────────────────────────────────────────────────────────
@@ -182,17 +175,8 @@
         },
 
         init: function () {
-            // Start the flush pump once the state machine settles: a mutation
-            // persisted to the durable outbox but not drained before the tab
-            // closed is otherwise only pumped by a fresh enqueue() or the 'online'
-            // event — neither fires on a normal reload while already online. So a
-            // queue that survived the restart would strand until the next mutation.
-            // resume() rather than bare scheduleFlush(0): clears any prior auth
-            // hard-stop (401/403 paused the pump without dropping the queue) and
-            // re-arms once consent/token is known good. Fresh workers have no
-            // backoff to reset; flushNext no-ops when the queue is empty.
-            var consent = readConsentRecord();
-            var previous = (consent && consent.state === 'accepted') ? consent.username : null;
+            var bound = consent.account();
+            var previous = bound ? bound.username : null;
             // Hold the pump across the state machine. The Case 2 merge tells stale
             // server rows by what is still queued, and its GET can predate a
             // mutation made while it was in flight; an entry flushed in that window
@@ -205,9 +189,17 @@
                 // current username. Clear only after a successful bind to a
                 // different account. A failed or cancelled switch rolls _username
                 // back, so previous === _username and that account's queue stays.
-                if (previous && _state === 'accepted' && _username && _username !== previous) {
-                    flushWorker.clear();
+                if (_state === 'accepted' && _username && _username !== previous) {
+                    if (previous) { flushWorker.clear(); }
+                    consent.forgetMissed();
+                } else if (_state === 'accepted' && !consent.boundElsewhere(previous)) {
+                    // Changes made while the failed switch was downloading.
+                    consent.replayMissed();
                 }
+                consent.follow();
+                // A queue that survived the reload is otherwise pumped only by the
+                // next mutation or 'online' event. resume(), not scheduleFlush(0):
+                // it also clears a 401/403 stop now that the token is known good.
                 if (_state === 'accepted') { flushWorker.resume(); }
                 return result;
             });
@@ -227,6 +219,8 @@
         },
 
         requestConsent: function () {
+            consent.follow();
+            if (_state === 'accepted') { return Promise.resolve('accepted'); }
             if (window.WanderSyncUI && typeof window.WanderSyncUI.showConsentToast === 'function') {
                 return window.WanderSyncUI.showConsentToast();
             }
@@ -250,7 +244,9 @@
         },
 
         decline: function () {
-            writeConsentRecord({ state: 'declined' });
+            consent.follow();
+            if (consent.account()) { return; }
+            consent.write({ state: 'declined' });
             _state = 'declined';
             fireStateChange();
         },
@@ -260,11 +256,12 @@
             var usernameToDelete = _username;
             return apiFetch('DELETE', [usernameToDelete]).then(function (res) {
                 if (!res.ok) { throw new Error('DELETE account failed: ' + res.status); }
-                clearConsentRecord();
+                // Another tab can have switched accounts during the request, and
+                // the record then holds the only copy of that account's token.
+                if (consent.boundElsewhere(usernameToDelete)) { consent.follow(); return; }
+                consent.clear();
                 flushWorker.clear();
-                _state = 'anonymous';
-                _username = null;
-                _token = null;
+                setAuth('anonymous', null, null);
                 history.replaceState(null, '', '/wander/');
                 fireStateChange();
             });
@@ -272,7 +269,10 @@
 
         mutate: function (section, op, id, data) {
             var entry = { section: section, op: op, id: id, data: data };
-            if (accountCreator.hold(entry) || _state !== 'accepted') { return; }
+            if (accountCreator.hold(entry)) { return; }
+            consent.follow();
+            // Bound elsewhere here means init() is running, when follow() has to wait.
+            if (_state !== 'accepted' || consent.boundElsewhere(_username)) { consent.miss(entry); return; }
             flushWorker.enqueue(entry);
         },
 
@@ -283,13 +283,14 @@
             whenDrained: flushWorker.whenDrained
         },
 
-        // Retire this instance: detach the window listener and make the flush
+        // Retire this instance: detach the window listeners and make the flush
         // worker inert. Only the test harness calls it — reloading this script in
         // a shared realm otherwise strands every prior instance's 'online' handler
         // and backoff timer on the window, all still pumping the one shared outbox
         // key with their own stale username/token.
         _destroy: function () {
             window.removeEventListener('online', handleOnline);
+            consent.destroy();
             flushWorker.destroy();
         }
     };

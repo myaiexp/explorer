@@ -33,15 +33,24 @@ function showConsentToast() {
         acceptBtn.className = 'primary';
         acceptBtn.textContent = 'Accept';
 
+        const openedAs = WanderSync.getState().state;
         let settled = false;
         let autoTimer;
         const settle = (choice) => {
             if (settled) return;
             settled = true;
             clearTimeout(autoTimer);
+            window.removeEventListener('wander-sync-state-change', closeIfAnswered);
             toast.remove();
             resolve(choice);
         };
+        // The question can be answered in another tab while it is open here.
+        const closeIfAnswered = () => {
+            const { state } = WanderSync.getState();
+            if (state === 'accepted') settle('accepted');
+            else if (state === 'declined' && openedAs !== 'declined') settle('declined');
+        };
+        window.addEventListener('wander-sync-state-change', closeIfAnswered);
 
         declineBtn.addEventListener('click', () => {
             WanderSync.decline();

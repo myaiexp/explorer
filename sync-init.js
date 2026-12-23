@@ -16,6 +16,11 @@
     //   apiFetch(method, segments, body) → Promise<Response>, Bearer-authenticated
     //   readConsentRecord()  → the stored { state, username?, token? } or null
     //   writeConsentRecord(obj)
+    //   restoreFromConsent(record)  set the auth triple from a record. The single
+    //                               answer to "what is this device bound to when we
+    //                               are NOT adopting a URL account?": every such path
+    //                               goes through it
+    //   boundElsewhere(username)  the record names an account other than username
     //   setAuth(state, username, token)  replace the whole auth triple
     //   setToken(token)                  set the token alone, before a fetch that
     //                                    needs it and might yet be rolled back
@@ -26,6 +31,8 @@
         var apiFetch = deps.apiFetch;
         var readConsentRecord = deps.readConsentRecord;
         var writeConsentRecord = deps.writeConsentRecord;
+        var restoreFromConsent = deps.restoreFromConsent;
+        var boundElsewhere = deps.boundElsewhere;
         var setAuth = deps.setAuth;
         var setToken = deps.setToken;
         var fireStateChange = deps.fireStateChange;
@@ -72,21 +79,6 @@
             } catch (e) {
                 return null;
             }
-        }
-
-        // Derive the in-memory state from the stored consent record — the single
-        // answer to "what is this device bound to when we are NOT adopting a URL
-        // account?". Every such path routes through here: no URL segment, a bare link
-        // with no token, a cancelled adopt/switch, and a switch whose download failed.
-        // An accepted record must stay accepted. Dropping it to anonymous makes
-        // mutate() no-op for the rest of the session, so walks stop syncing with
-        // no UI signal.
-        function restoreFromConsent(consent) {
-            if (consent && consent.state === 'accepted') {
-                setAuth('accepted', consent.username, consent.token || null);
-                return;
-            }
-            setAuth((consent && consent.state === 'declined') ? 'declined' : 'anonymous', null, null);
         }
 
         // Guarded toast — this module owns no DOM of its own and toast.js may not
@@ -184,11 +176,18 @@
             var urlAccount = parseUrlAccount();
             var urlUser = urlAccount ? urlAccount.username : null;
             var urlToken = parseUrlToken();
+            var storedUser = (consent && consent.state === 'accepted') ? consent.username : null;
 
             // Adopting a URL-sourced account (Cases 3 & 4/5): on a successful
             // download bind + persist consent; on failure roll back the token that
             // was set tentatively before the fetch.
             function bindAdoptedAccount() {
+                // Another tab can have bound this device while the prompt or the
+                // download was open. The user agreed to replace what was bound
+                // before that, and the record is the only copy of the new token.
+                if (boundElsewhere(urlUser) && boundElsewhere(storedUser)) {
+                    throw new Error('another tab bound this device meanwhile');
+                }
                 writeConsentRecord({ state: 'accepted', username: urlUser, token: urlToken });
                 setAuth('accepted', urlUser, urlToken);
                 fireStateChange();
@@ -224,6 +223,8 @@
                 // (the adopt paths below already fire it via bindAdoptedAccount).
                 return loadAccount(urlUser, {
                     applySection: function (section, rows) {
+                        // Local rows are the other account's once another tab switched.
+                        if (boundElsewhere(urlUser)) { return true; }
                         return Sections.mergeSection(section, rows, readOutbox());
                     },
                     onSuccess: fireStateChange
@@ -266,7 +267,6 @@
             }
 
             // Case 4/5: URL segment + token with non-empty localStorage or different stored user
-            var storedUser = (consent && consent.state === 'accepted') ? consent.username : null;
             var msg = storedUser
                 ? 'Switching to account ' + urlUser + ' from ' + storedUser + ' — your local data will be replaced.'
                 : 'Loading account ' + urlUser + ' — this will replace your current local data.';

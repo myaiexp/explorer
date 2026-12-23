@@ -4,7 +4,7 @@
 // before the account counts as bound.
 //
 // It holds the mutations made during that import and no account state — the host
-// injects an authenticated apiFetch, the consent-record writer, and the two auth
+// injects an authenticated apiFetch, the shared consent record, and the two auth
 // setters, so the auth triple (_state/_username/_token) keeps a single owner in sync.js.
 //
 // Load order: sync-sections.js + sync-repair.js BEFORE this (both are read off
@@ -19,7 +19,7 @@
 
     // deps:
     //   apiFetch(method, segments, body, ms) → Promise<Response>, Bearer-authenticated
-    //   writeConsentRecord(obj)
+    //   consent                          the shared record, from sync-consent.js
     //   setAuth(state, username, token)  replace the whole auth triple
     //   setToken(token)                  set the token alone — the import below
     //                                    needs it, and a failed import rolls it back
@@ -29,12 +29,15 @@
     //   accept()       Promise of { skipped }, resolved once the account is bound;
     //                  skipped counts the local rows the backup could not take. A
     //                  failed import rejects with an Error whose .status is the HTTP
-    //                  status, if there was one.
+    //                  status, if there was one. When another tab has bound the
+    //                  device, now or by the end of the import, it binds to that
+    //                  account and resolves with 0.
+    //   isAccepting()  true while accept() is setting the auth triple
     //   hold(mutation) true when it took a mutation made during the import, which
-    //                  is then queued on success and dropped on failure.
+    //                  is then queued on success and noted as missed on failure.
     globalThis.createSyncAccept = function (deps) {
         var apiFetch = deps.apiFetch;
-        var writeConsentRecord = deps.writeConsentRecord;
+        var consent = deps.consent;
         var setAuth = deps.setAuth;
         var setToken = deps.setToken;
         var fireStateChange = deps.fireStateChange;
@@ -48,6 +51,7 @@
         // the page: closing it mid-import abandons this account, and entries left
         // behind would be replayed into the next one.
         var _held = null;
+        var _accepting = false;
 
         function hold(mutation) {
             if (_held === null) { return false; }
@@ -105,21 +109,25 @@
             setToken(null);
         }
 
-        function accept() {
+        function createAccount(onCreated) {
             return apiFetch('POST', ['accounts']).then(function (res) {
                 if (!res.ok) { throw new Error('POST /accounts failed: ' + res.status); }
                 return res.json();
             }).then(function (body) {
                 var username = body.username;
                 var token = body.token;
+                onCreated(username);
                 // Set the token before the import below — that request is now authenticated.
                 setToken(token);
 
                 return uploadSections(username).then(function (skipped) {
-                    writeConsentRecord({ state: 'accepted', username: username, token: token });
+                    // Another tab enabled backup during the import. Its record is the
+                    // only copy of that token, so this account is the one to give up.
+                    if (consent.account()) { throw new Error('Another tab enabled cloud backup first'); }
+                    consent.write({ state: 'accepted', username: username, token: token, created: true });
                     return skipped;
                 }).catch(function (e) {
-                    takeHeld();
+                    takeHeld().forEach(consent.miss);
                     discardAccount(username);
                     throw e;
                 }).then(function (skipped) {
@@ -135,6 +143,25 @@
             });
         }
 
-        return { accept: accept, hold: hold };
+        function accept() {
+            consent.follow();
+            if (consent.account()) { return Promise.resolve({ skipped: 0 }); }
+            var created = null;
+            _accepting = true;
+            return createAccount(function (username) { created = username; }).then(function (result) {
+                _accepting = false;
+                consent.forgetMissed();   // the import carried them
+                consent.follow();
+                return result;
+            }, function (e) {
+                _accepting = false;
+                consent.follow();
+                // Backed up after all, by another tab's account.
+                if (consent.boundElsewhere(created)) { return { skipped: 0 }; }
+                throw e;
+            });
+        }
+
+        return { accept: accept, hold: hold, isAccepting: function () { return _accepting; } };
     };
 }());

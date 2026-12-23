@@ -160,7 +160,7 @@ refuses would be a 500, which the client's sync queue retries forever.
 
 ## Client contract
 
-`sync.js` stores the token in the `walk_cloud_backup` consent record and
+`sync-consent.js` stores the token in the `walk_cloud_backup` consent record and
 carries it in the URL **fragment** (`/wander/<username>#t=<token>`) so the
 private link works cross-device while keeping the secret out of server
 logs/Referer. The overflow menu's "Copy backup link" button

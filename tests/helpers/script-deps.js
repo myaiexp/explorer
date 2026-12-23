@@ -59,7 +59,9 @@ export const SCRIPT_DEPS = {
     // Both read SyncOutbox when their IIFE runs.
     'sync-quota-hold': ['sync-outbox'],
     'sync-flush':   ['sync-outbox', 'sync-quota-hold'],
-    'sync':         ['sync-flush', 'sync-sections', 'sync-init', 'sync-accept'],
+    'sync':         ['sync-flush', 'sync-sections', 'sync-consent', 'sync-init', 'sync-accept'],
+    // Missed changes are replayed against the stored sections.
+    'sync-consent': ['sync-sections'],
     // The state machine reads the section helpers directly (mergeSection /
     // populateSection / wipeSections), so it needs them loaded too.
     'sync-init':    ['sync-sections'],

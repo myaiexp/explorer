@@ -220,6 +220,44 @@ describe('showConsentToast', () => {
     });
 });
 
+// ── toast answered in another tab ────────────────────────────────────────────
+
+describe('consent answered in another tab while the toast is open', () => {
+    const OTHER = { state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42', created: true };
+    function otherTabStores(record) {
+        localStorage.setItem('walk_cloud_backup', JSON.stringify(record));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'walk_cloud_backup' }));
+    }
+
+    test.each([['accepted', OTHER], ['declined', { state: 'declined' }]])(
+        '%s closes it, and its timer leaves the record alone', async (state, record) => {
+            const pending = globalThis.showConsentToast();
+            otherTabStores(record);
+            await expect(pending).resolves.toBe(state);
+            expect(toastEl()).toBeNull();
+            vi.advanceTimersByTime(30000);
+            expect(consentRecord()).toEqual(record);
+        });
+
+    test('the timer firing before the event arrives keeps the account', async () => {
+        const pending = globalThis.showConsentToast();
+        localStorage.setItem('walk_cloud_backup', JSON.stringify(OTHER));
+        vi.advanceTimersByTime(30000);
+        await expect(pending).resolves.toBe('accepted');
+        expect(consentRecord()).toEqual(OTHER);
+        expectAcceptedMenu('rugged-pine-42');
+    });
+
+    test('reopened from the menu after a decline, it stays open until answered', async () => {
+        window.WanderSync.decline();
+        const pending = globalThis.showConsentToast();
+        window.dispatchEvent(new CustomEvent('wander-sync-state-change'));
+        expect(toastEl()).not.toBeNull();
+        button('Decline').click();
+        await expect(pending).resolves.toBe('declined');
+    });
+});
+
 // ── copyBackupLink ───────────────────────────────────────────────────────────
 
 describe('copyBackupLink', () => {
