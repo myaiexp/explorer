@@ -29,7 +29,7 @@ One Generate end to end (geocode → candidate pool → water screening → loop
 ## Development
 
 ```bash
-python3 -m http.server 8080     # frontend, repo root — pools, junctions and sync 404 here (docs/architecture.md)
+python3 -m http.server 8080     # frontend, repo root — pools, junctions and sync fail here (docs/architecture.md)
 pnpm test                       # frontend vitest; `pnpm test:related <file>` for a scoped run
 
 cd server

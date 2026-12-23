@@ -290,7 +290,7 @@ Small inline pill indicators in a `.badges-row` (flex, `gap: 6px`, wraps). One v
 .badge-car  { background: rgba(167,139,250,0.15); color: #a78bfa; }        /* car time */
 ```
 
-Amber `#fbbf24` and violet `#a78bfa` are the only hues outside the tokens; they exist only on these two badges.
+Amber `#fbbf24` and violet `#a78bfa` are literals, not tokens. Amber is also the favorite button's hover and active colour (`.btn-favorite`).
 
 ### Dropdown Menu
 
@@ -352,9 +352,9 @@ Pulsing dot + message:
 }
 ```
 
-### Error State
+### Notifications (Error, Success, Warning)
 
-`.notification` is hidden until `.active` is added, then slides in:
+`.notification` is hidden until `.active` is added, then slides in. The stylesheet carries the error look:
 
 ```css
 .notification {
@@ -366,6 +366,14 @@ Pulsing dot + message:
 }
 .notification.active { display: block; animation: slideDownFade 0.18s ease-out both; }
 ```
+
+`showToast` (`toast.js`) applies the other two variants to the same element as inline styles from `TOAST_VARIANTS`, and clears them when the toast hides:
+
+| Variant | Text      | Background                 | Border                    | Shown for |
+| ------- | --------- | -------------------------- | ------------------------- | --------- |
+| Error   | `#fca5a5` | `rgba(239, 68, 68, 0.15)`  | `rgba(239, 68, 68, 0.3)`  | 5 s       |
+| Success | `#86efac` | `rgba(34, 197, 94, 0.15)`  | `rgba(34, 197, 94, 0.3)`  | 4 s       |
+| Warning | `#fcd34d` | `rgba(245, 158, 11, 0.15)` | `rgba(245, 158, 11, 0.3)` | 5 s       |
 
 ### Scrollbar
 
