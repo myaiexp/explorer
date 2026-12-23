@@ -52,7 +52,7 @@ ssh shelly 'curl -s "http://127.0.0.1:5002/api/interpreter?data=[out:json];node(
 
 | Setting | Why |
 | --- | --- |
-| `wiktorn/overpass-api:v0.7.62.11` | Pinned. The volume holds a multi-hour import; an unpinned pull that changes the DB format on restart is a re-import, not a restart. |
+| `wiktorn/overpass-api:v0.7.62.11@sha256:…` | Pinned by digest, because a tag can be re-pushed; a version bump changes both, in the unit and in `install.sh`. The volume holds a multi-hour import; an unpinned pull that changes the DB format on restart is a re-import, not a restart. |
 | `OVERPASS_META=no` | The public Geofabrik extract carries no metadata and Wander reads no changeset/user. Halves disk and import time. |
 | `OVERPASS_USE_AREAS=false` | Wander never issues an `area` query. Area generation would burn background CPU forever for output nothing reads. |
 | `OVERPASS_STOP_AFTER_INIT=false` | The image stops after init by default (as of v0.7.62.11, 2026-09-01); under systemd it must keep serving. |

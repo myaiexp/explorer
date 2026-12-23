@@ -22,7 +22,8 @@ if [[ ! -f "$REPO_DIR/wander-overpass.service" ]]; then
     echo "[install] Copy the whole directory over; do not pipe this script into bash." >&2
     exit 1
 fi
-IMAGE=wiktorn/overpass-api:v0.7.62.11
+# Same reference as ExecStart in the unit; tests/overpass-image-pin.test.js compares them.
+IMAGE=wiktorn/overpass-api:v0.7.62.11@sha256:5f643f2aa500333f19458fe8be14457215d6e0b9f891ca5c5ed452b1f8882c47
 DB_DIR=/srv/overpass/db
 PORT=5002
 

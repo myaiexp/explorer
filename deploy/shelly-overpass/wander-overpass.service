@@ -7,9 +7,11 @@
 # consumer, so nothing needs the tailnet. Port 5002 — 5000 is osrm-foot,
 # 5001 is wander-junctions.
 #
-# The image tag is PINNED. Never move it to :latest — the /srv/overpass/db
-# volume holds a multi-hour import, and a tag that changes the on-disk DB
-# format on a restart turns that restart into a re-import.
+# The image is PINNED by digest; the tag beside it is only for the reader, since
+# docker resolves the digest and a tag can be re-pushed. Never move it to :latest —
+# the /srv/overpass/db volume holds a multi-hour import, and an image that changes
+# the on-disk DB format on a restart turns that restart into a re-import. A version
+# bump changes the tag and the digest together, here and in install.sh.
 #
 # The quoting below is load-bearing. systemd only recognises a quote that
 # opens an item (start of line or after unquoted whitespace), so
@@ -39,7 +41,7 @@ ExecStart=/usr/bin/docker run --rm --name wander-overpass \
     -e OVERPASS_PLANET_URL=https://download.geofabrik.de/europe/finland-latest.osm.pbf \
     -e OVERPASS_DIFF_URL=https://download.geofabrik.de/europe/finland-updates/ \
     -e "OVERPASS_PLANET_PREPROCESS=mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf" \
-    wiktorn/overpass-api:v0.7.62.11
+    wiktorn/overpass-api:v0.7.62.11@sha256:5f643f2aa500333f19458fe8be14457215d6e0b9f891ca5c5ed452b1f8882c47
 ExecStop=/usr/bin/docker stop wander-overpass
 # The initial import writes for hours; give the container room to flush its
 # indexes rather than being SIGKILLed mid-write into a corrupt DB.
