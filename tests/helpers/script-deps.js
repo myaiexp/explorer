@@ -32,10 +32,13 @@ export const SCRIPT_DEPS = {
     // fetchWithTimeout, plus kmToDegLat/Lng for the corridor bbox padding. The
     // pool bbox/distance math moved server-side with the Overpass queries.
     'overpass':     ['net', 'geo-utils'],
-    'result-panel': ['session-state'],
-    // The visited counter counts rows visitRenderParts accepts. Other visited.js
-    // collaborators are faked by its tests; this one is the real predicate.
-    'visited':      ['visit-shape'],
+    // measured-walk is its own script so these load the real rule without
+    // session.js, whose helpers route-view's suites stub.
+    'result-panel': ['session-state', 'measured-walk'],
+    // The visited counter counts rows visitRenderParts accepts, and the create
+    // gate is isMeasuredSession. Other visited.js collaborators are faked by its
+    // tests; these are the real predicates.
+    'visited':      ['visit-shape', 'measured-walk'],
     // computeSpreadParams; isSelfHostedDown is faked by its tests.
     'route-options': ['geometry'],
     // geometry (pointsAlongPath) + result-panel are pure/real collaborators named

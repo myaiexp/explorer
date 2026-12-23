@@ -1,6 +1,7 @@
 // Spread slider control — the loop-width slider and its debounced auto-reroute.
 // Loaded after route-options.js (readRouteBuildOptions), route-view.js
-// (renderRouteTail), loading.js and session-state.js; resolved as globals at call time.
+// (renderRouteTail), loading.js, session-state.js and measured-walk.js
+// (isMeasuredWalk); resolved as globals at call time.
 
 const SPREAD_DEBOUNCE_MS = 400;   // slider drag
 const SPREAD_STEP_DEBOUNCE_MS = 200; // +/- stepper click
@@ -45,12 +46,12 @@ async function rerouteWithCurrentSpread() {
             const outbound = r.outbound;
             const ret = r.return;
             // tryOsrm returns {outbound:null,return:null} on HTTP/parse failure
-            // rather than throwing. A usable replacement is an outbound — and,
-            // for loops, a return too. Clearing the polylines before the await
+            // rather than throwing. A usable replacement is a walk that routed
+            // end to end. Clearing the polylines before the await
             // would blank the map, and a one-sided null would overwrite the
             // session coords. Keep the previous view until the
             // replacement exists.
-            if (!outbound || (tripMode !== 'one-way' && !ret)) {
+            if (!isMeasuredWalk(outbound, ret, tripMode)) {
                 throw new Error('Failed to adjust route.');
             }
             if (tripMode !== 'one-way') junctions = r.junctions;

@@ -1,7 +1,7 @@
 // Visited walks — mark/undo the displayed route as visited, the visited counter,
 // and the map overlay's visibility toggle. Loaded after storage.js (getVisits/
-// VISITS_KEY), sync-helpers.js, session.js (snapshotSession, isMeasuredWalk)
-// and visit-shape.js (visitRenderParts).
+// VISITS_KEY), sync-helpers.js, session.js (snapshotSession),
+// measured-walk.js (isMeasuredSession) and visit-shape.js (visitRenderParts).
 //
 // renderVisitedLayer and visitedLayerGroup live in map-view.js, and
 // syncMarkVisitedBtn lives in the result panel. Both are resolved as globals
@@ -33,11 +33,7 @@ function markAsVisited() {
     // Create only. An estimate's distance is a crow-flies stand-in (session.js);
     // the button is already disabled, and this refuses a direct call too.
     // Undo above stays open so a walk marked before this gate can still be removed.
-    if (!isMeasuredWalk(
-        session.routeCoords?.length ? { coords: session.routeCoords } : null,
-        session.returnRouteCoords?.length ? { coords: session.returnRouteCoords } : null,
-        session.tripMode,
-    )) return;
+    if (!isMeasuredSession(session)) return;
 
     const visit = snapshotSession(session, {
         poiCategory: session.poiCategory || null,

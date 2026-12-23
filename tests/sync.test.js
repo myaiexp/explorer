@@ -419,6 +419,82 @@ describe('WanderSync.accept', () => {
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
         expect(window.WanderSync.getState().state).toBe('anonymous');
     });
+
+    // The server hands the token out once, so an account whose first upload
+    // failed is unreachable the moment the client drops it.
+    const DELETE_URL = '/wander/api/rugged-pine-42';
+    const deletes = () => global.fetch.mock.calls.filter(([, o]) => o.method === 'DELETE');
+
+    test.each([[413], [500], ['OFFLINE']])('import failing with %s deletes the new account', async (failure) => {
+        setLocation('/wander/');
+        setLocalStorage({});
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': failure === 'OFFLINE' ? failure : { status: failure },
+            ['DELETE ' + DELETE_URL]: { status: 204 },
+        });
+        loadSync();
+        const err = await window.WanderSync.accept().catch((e) => e);
+        expect(err).toBeInstanceOf(Error);
+        expect(err.status).toBe(failure === 'OFFLINE' ? undefined : failure);
+        expect(deletes()).toHaveLength(1);
+        expect(deletes()[0][0]).toBe(DELETE_URL);
+        expect(deletes()[0][1].headers.Authorization).toBe('Bearer tok-rp42');
+        expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', token: null });
+    });
+
+    test.each([['OFFLINE'], [{ status: 500 }]])('a failed cleanup (%o) still reports the import error', async (cleanup) => {
+        setLocation('/wander/');
+        setLocalStorage({});
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 413 },
+            ['DELETE ' + DELETE_URL]: cleanup,
+        });
+        loadSync();
+        await expect(window.WanderSync.accept()).rejects.toThrow('POST /import failed: 413');
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    });
+
+    test('a failed account creation has nothing to delete', async () => {
+        setLocation('/wander/');
+        setLocalStorage({});
+        mockFetch({ 'POST /wander/api/accounts': { status: 429 } });
+        loadSync();
+        await expect(window.WanderSync.accept()).rejects.toThrow();
+        expect(deletes()).toHaveLength(0);
+    });
+
+    test('an error after the account is recorded does not delete it or drop its token', async () => {
+        setLocation('/wander/');
+        setLocalStorage({});
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 204 },
+        });
+        loadSync();
+        vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
+        await expect(window.WanderSync.accept()).rejects.toThrow('SecurityError');
+        expect(deletes()).toHaveLength(0);
+        expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', token: 'tok-rp42' });
+    });
+
+    test('the upload outlives the default request timeout', async () => {
+        // 5 MiB on a slow mobile uplink takes longer than FETCH_TIMEOUT_MS.
+        setLocation('/wander/');
+        setLocalStorage({});
+        const timed = vi.spyOn(globalThis, 'fetchWithTimeout');
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 204 },
+        });
+        loadSync();
+        await window.WanderSync.accept();
+        const ms = (part) => timed.mock.calls.find(([url]) => url.endsWith(part))[2];
+        expect(ms('/import')).toBeGreaterThan(globalThis.FETCH_TIMEOUT_MS);
+        expect(ms('/accounts')).toBeUndefined();
+    });
 });
 
 // ── WanderSync.decline ─────────────────────────────────────────────────────

@@ -1,15 +1,6 @@
 // Result-panel button state, derived from the session on screen. Loaded after
-// session-state.js and favorites.js (updateFavoriteBtn); resolved as globals at
-// call time.
-
-// Same end-to-end rule as isMeasuredWalk (session.js), inlined. result-panel is
-// not a session.js dependency: route-view tests stub those helpers, and a
-// SCRIPT_DEP would overwrite the stubs when the script loads.
-function sessionRoutedEndToEnd(session) {
-    if (!session?.routeCoords?.length) return false;
-    if (session.tripMode !== 'one-way' && !session.returnRouteCoords?.length) return false;
-    return true;
-}
+// session-state.js, measured-walk.js (isMeasuredSession) and favorites.js
+// (updateFavoriteBtn); resolved as globals at call time.
 
 // The mark-visited button is DERIVED state, never independent DOM state: it
 // always reflects whether the session currently displayed has a recorded visit.
@@ -28,7 +19,7 @@ function syncMarkVisitedBtn() {
     const btn = document.getElementById('markVisitedBtn');
     // Undo stays available even when the stored walk has no geometry. A new
     // mark does not: the distance would be the crow-flies stand-in.
-    const canMark = visited || sessionRoutedEndToEnd(session);
+    const canMark = visited || isMeasuredSession(session);
     btn.classList.toggle('marked', visited);
     btn.disabled = !canMark;
     btn.title = canMark

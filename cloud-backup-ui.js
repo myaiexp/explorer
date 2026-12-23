@@ -61,7 +61,10 @@ function showConsentToast() {
                 settle('accepted');
             }).catch((err) => {
                 console.warn('Cloud backup enable failed', err);
-                showError('Could not enable cloud backup. Try again later.');
+                // 413 is the server's size cap: the same data fails every time.
+                showError(err && err.status === 413
+                    ? 'Your saved walks are too large for cloud backup. Use “Export visits” in the menu to save them to a file.'
+                    : 'Could not enable cloud backup. Try again later.');
                 settle('declined');
             });
         });

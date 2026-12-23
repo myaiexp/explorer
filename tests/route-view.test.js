@@ -3,7 +3,7 @@
  * Tests for route-view.js — displayRoute / renderRouteTail / buildDirectionsUrl
  * / updateDurationBadges. The walk-form reads are route-options.test.js.
  *
- * SCRIPT_DEPS pulls session-state, geometry, result-panel. session.js is loaded
+ * SCRIPT_DEPS pulls session-state, measured-walk, geometry, result-panel. session.js is loaded
  * extra so computeRouteTotals / routeSessionFields are real. map-view /
  * elevation / favorites are faked on globalThis.
  */

@@ -40,7 +40,7 @@ const RESULT_HTML = `
 beforeEach(() => {
   document.body.innerHTML = PANEL_HTML + RESULT_HTML;
   globalThis.updateFavoriteBtn = () => {};
-  // result-panel depends on session-state (SCRIPT_DEPS), same order as before.
+  // result-panel pulls in session-state and measured-walk (SCRIPT_DEPS).
   loadScripts('result-panel');
 });
 
@@ -73,8 +73,8 @@ describe('syncMarkVisitedBtn', () => {
   });
 
   test('an estimated route cannot be marked visited', () => {
-    // No route geometry: the distance badge is a crow-flies guess (session.js
-    // isMeasuredWalk). Recording it would store that guess as walked km.
+    // No route geometry: the distance badge is a crow-flies guess
+    // (measured-walk.js). Recording it would store that guess as walked km.
     setCurrentSession({ tripMode: 'round', destLat: 62, destLng: 25, distance: 4 });
     syncMarkVisitedBtn();
     expect(btn().disabled).toBe(true);
@@ -118,6 +118,19 @@ describe('syncMarkVisitedBtn', () => {
     syncMarkVisitedBtn();
     expect(btn().disabled).toBe(false);
     expect(btn().textContent).toBe('Visited! (undo)');
+  });
+
+  test('the button gate is the shared rule, not a copy of it', () => {
+    const real = globalThis.isMeasuredSession;
+    const session = { tripMode: 'one-way', routeCoords: [[62, 25], [62.1, 25.1]] };
+    try {
+      globalThis.isMeasuredSession = () => false;
+      setCurrentSession(session);
+      syncMarkVisitedBtn();
+      expect(btn().disabled).toBe(true);
+    } finally {
+      globalThis.isMeasuredSession = real;
+    }
   });
 
   test('resetResultPanel clears the label and hides a stale elevation chart', () => {

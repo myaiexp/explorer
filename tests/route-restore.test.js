@@ -56,9 +56,9 @@ beforeEach(() => {
     };
   };
 
-  // session.js for real: buildAndDisplay's persist gate is its isMeasuredWalk,
+  // measured-walk.js for real: buildAndDisplay's persist gate is its isMeasuredWalk,
   // a pure predicate with no collaborators of its own to clobber.
-  loadScripts('session', 'route-restore');
+  loadScripts('measured-walk', 'session', 'route-restore');
 });
 
 function sampleEntry(over = {}) {

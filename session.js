@@ -33,22 +33,6 @@ function computeRouteTotals(outbound, ret, straightKm, tripMode) {
     return { outKm, retKm, totalWalkKm, totalDuration, estimated };
 }
 
-// Is this leg pair a walk that was actually routed, end to end? The one owner of
-// the persist rule for history / favorites / the cloud backup: a round trip
-// needs BOTH legs, a one-way only its outbound. Anything less has a fabricated
-// distance inside its total (see computeRouteTotals), and the persisted row
-// stores that as plain measured km with nothing marking it.
-//
-// Coords, not truthiness: a truthy leg with empty coords is a failed route in a
-// route object's clothing and draws nothing on the map either.
-// computeRouteTotals deliberately stays on truthiness — restoreResult hands it a
-// zero-distance, coord-less return stub to mean "measured, contributes nothing".
-function isMeasuredWalk(outbound, ret, tripMode) {
-    if (!outbound?.coords?.length) return false;
-    if (tripMode !== 'one-way' && !ret?.coords?.length) return false;
-    return true;
-}
-
 // The eight route fields on currentSession, mapped from an outbound/return
 // route pair. Shared by displayRoute and rerouteWithCurrentSpread so adding a
 // route field (e.g. steps) is a one-line change in one place.
@@ -93,6 +77,5 @@ function snapshotSession(session, extra = {}) {
 }
 
 globalThis.computeRouteTotals = computeRouteTotals;
-globalThis.isMeasuredWalk = isMeasuredWalk;
 globalThis.routeSessionFields = routeSessionFields;
 globalThis.snapshotSession = snapshotSession;

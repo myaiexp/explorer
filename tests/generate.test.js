@@ -115,9 +115,9 @@ beforeEach(() => {
   };
   globalThis.saveToHistory = (session) => { saveToHistoryCalls.push(session); };
 
-  // session.js for real: the history gate is its isMeasuredWalk, a pure
+  // measured-walk.js for real: the history gate is its isMeasuredWalk, a pure
   // predicate with no collaborators of its own to clobber.
-  loadScripts('session', 'generate');
+  loadScripts('measured-walk', 'session', 'generate');
 });
 
 async function generate() {

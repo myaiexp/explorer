@@ -41,7 +41,7 @@ async function buildAndDisplay(startLat, startLng, destLat, destLng, {
     session.junctions = r.junctions;
     // Same gate as generateDestination, same owner: a trip missing a leg the
     // mode expects has a crow-flies stand-in inside its total, and persisting
-    // that stores a guess as measured km (session.js isMeasuredWalk).
+    // that stores a guess as measured km (measured-walk.js isMeasuredWalk).
     if (isMeasuredWalk(r.outbound, r.return, tripMode)) saveToHistory(session);
 }
 

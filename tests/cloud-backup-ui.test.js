@@ -172,6 +172,21 @@ describe('showConsentToast', () => {
         expect(syncMenu().del).toBe('none');
     });
 
+    test('an upload over the size limit says so instead of promising a retry', async () => {
+        mockFetch({
+            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+            'POST /wander/api/rugged-pine-42/import': { status: 413 },
+            'DELETE /wander/api/rugged-pine-42': { status: 204 },
+        });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const pending = globalThis.showConsentToast();
+        button('Accept').click();
+        await expect(pending).resolves.toBe('declined');
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/too large/i);
+        expect(errors[0]).not.toMatch(/try again later/i);
+    });
+
     test('timer does not decline() while Accept is in flight', async () => {
         let resolveAccept;
         const decline = vi.spyOn(window.WanderSync, 'decline');

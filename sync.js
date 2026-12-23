@@ -105,7 +105,8 @@
         return '/' + encoded.join('/');
     }
 
-    function apiFetch(method, segments, body) {
+    // `ms` overrides fetchWithTimeout's default ceiling for a large upload.
+    function apiFetch(method, segments, body, ms) {
         var headers = { 'Content-Type': 'application/json' };
         if (_token) { headers['Authorization'] = 'Bearer ' + _token; }
         var opts = {
@@ -119,7 +120,7 @@
         // (a hung apiFetch would keep _flushing = true and freeze the outbox).
         // The flush worker's .catch already treats a rejection as a retryable
         // failure, so the abort just triggers its normal backoff-and-retry.
-        return fetchWithTimeout(API_BASE + apiPath(segments), opts);
+        return fetchWithTimeout(API_BASE + apiPath(segments), opts, ms);
     }
 
     // ── Load-time state machine ──────────────────────────────────────────────────

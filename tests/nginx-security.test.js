@@ -342,6 +342,19 @@ describe('deploy/nginx-wander.conf API proxy (finding #7582)', () => {
         expect(block).toMatch(/^\s*proxy_set_header\s+X-Forwarded-For\s+\$remote_addr;/m);
         expect(directivesOf(block)).not.toMatch(/\$proxy_add_x_forwarded_for/);
     });
+
+    test('/wander/api/ admits every body the API itself accepts', () => {
+        // Without the directive nginx applies its 1 MiB default and answers 413
+        // before the API sees the upload, so its own caps never get a say.
+        const limits = readFileSync(resolve(ROOT, 'server/src/lib/limits.ts'), 'utf8');
+        const caps = [...limits.matchAll(/export const MAX_\w+_BODY_BYTES = ([\d_* ]+);/g)]
+            .map((m) => m[1].split('*').reduce((n, f) => n * Number(f.replaceAll('_', '')), 1));
+        expect(caps).toHaveLength(2);
+        const m = directivesOf(blockFor(conf, '/wander/api/'))
+            .match(/^\s*client_max_body_size\s+(\d+)m;/m);
+        expect(m).not.toBeNull();
+        expect(Number(m[1]) * 1_048_576).toBeGreaterThan(Math.max(...caps));
+    });
 });
 
 

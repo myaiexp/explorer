@@ -112,7 +112,7 @@ async function generateDestination() {
             // Only a walk that routed end to end gets persisted. displayRoute
             // still draws whatever it has, but history and the cloud backup
             // store a plain km number with nothing marking it as part guess —
-            // see isMeasuredWalk in session.js for the two ways a leg goes
+            // see isMeasuredWalk in measured-walk.js for the two ways a leg goes
             // missing and why a round trip needs both.
             if (isMeasuredWalk(outboundRoute, returnRoute, tripMode)) saveToHistory(session);
 

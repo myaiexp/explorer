@@ -8,7 +8,7 @@
  *
  * spread-control.js binds the slider listener at load time, so the DOM has to
  * exist before loadScripts. Collaborators other than loading.js / session-state.js
- * / session.js are faked on globalThis; withLoading + isBuilding stay real so
+ * / session.js / measured-walk.js are faked on globalThis; withLoading + isBuilding stay real so
  * the retry path is the production mutex, not a stub of it.
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -82,7 +82,7 @@ beforeEach(() => {
     globalThis.buildRouteForMode = buildRouteForMode;
 
     vi.useFakeTimers();
-    loadScripts('session-state', 'session', 'loading', 'spread-control');
+    loadScripts('session-state', 'measured-walk', 'session', 'loading', 'spread-control');
 });
 
 afterEach(() => {
@@ -269,6 +269,23 @@ describe('rerouteWithCurrentSpread', () => {
         expect(getCurrentSession().returnRouteCoords).toBe(RETURN.coords);
         expect(clearRouteLines).not.toHaveBeenCalled();
         expect(renderRouteTail).not.toHaveBeenCalled();
+        expect(errors).toEqual(['Failed to adjust route.']);
+    });
+
+    test('a leg with empty coords is a failed route and keeps the previous one', async () => {
+        const session = baseSession({
+            routeCoords: OUTBOUND.coords,
+            returnRouteCoords: RETURN.coords,
+        });
+        setCurrentSession(session);
+        buildRouteForMode.mockResolvedValue({
+            outbound: OUTBOUND, return: { ...RETURN, coords: [] }, junctions: null,
+        });
+
+        await rerouteWithCurrentSpread();
+
+        expect(getCurrentSession()).toBe(session);
+        expect(clearRouteLines).not.toHaveBeenCalled();
         expect(errors).toEqual(['Failed to adjust route.']);
     });
 

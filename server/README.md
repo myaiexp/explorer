@@ -76,7 +76,8 @@ client's flush worker honours.
 ## Caps
 
 - Request bodies: a section PUT is capped at 1 MiB (`MAX_WRITE_BODY_BYTES`),
-  an import at 5 MiB (`MAX_IMPORT_BODY_BYTES`); both are rejected before the
+  an import at 5 MiB (`MAX_IMPORT_BODY_BYTES`; nginx's `client_max_body_size`
+  for `/wander/api/` has to stay above it); both are rejected before the
   body is parsed.
 - Per-section PUT inserts and bulk import are capped at 10,000 rows
   (`MAX_ROWS_PER_SECTION`). Updates of an existing id are always allowed.
