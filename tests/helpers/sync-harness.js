@@ -162,20 +162,48 @@ export async function flushMicrotasks(n = 3) {
 
 // ── Common starting states ───────────────────────────────────────────────────
 
-export function setupAnonymous() {
-    setLocation('/wander/');
-    setLocalStorage({});
+/** The stored walk_cloud_backup value of a device bound to an account. */
+export function acceptedRecord(username, token) {
+    return JSON.stringify({ state: 'accepted', username, token });
+}
+
+/** A GET /:username body: all four sections, empty unless overridden. */
+export function accountBody(sections) {
+    return { visits: [], favorites: [], savedLocations: [], history: [], ...sections };
+}
+
+/**
+ * Put the page where a load would find it, then load the sync scripts — init()
+ * not yet called. Call this directly when a spy or a storage fault has to go in
+ * between the two; otherwise use initSync.
+ *
+ * `stored` holds raw localStorage strings and replaces everything there.
+ * `routes` is mockFetch's table; leave it out to keep the fetch already installed.
+ */
+export function seedSync({ path = '/wander/', hash, stored = {}, routes } = {}) {
+    setLocation(path, hash);
+    setLocalStorage(stored);
+    if (routes) mockFetch(routes);
     loadSync();
 }
 
+/** One page load: seedSync, then init(). Settles as init() does. */
+export async function initSync(page) {
+    seedSync(page);
+    return window.WanderSync.init();
+}
+
+export function setupAnonymous() {
+    seedSync();
+}
+
+/** A bound, already-synced account, with a bare fetch spy for the test to replace. */
 export async function setupAccepted(username) {
-    setLocation('/wander/' + username);
-    setLocalStorage({ walk_cloud_backup: JSON.stringify({ state: 'accepted', username, token: 'tok-' + username }) });
-    mockFetch({
-        ['/wander/api/' + username]: { visits: [], favorites: [], savedLocations: [], history: [] },
+    await initSync({
+        path: '/wander/' + username,
+        stored: { walk_cloud_backup: acceptedRecord(username, 'tok-' + username) },
+        routes: { ['/wander/api/' + username]: accountBody() },
     });
-    loadSync();
-    await window.WanderSync.init();
     global.fetch = vi.fn();
 }
 

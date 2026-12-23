@@ -8,7 +8,7 @@
  */
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
+    installSyncLifecycle, setLocalStorage, serverTrip, seedSync, acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
 
@@ -29,20 +29,18 @@ describe('restoreSections failure', () => {
         // sync-sections.test.js, but every section write throws — apply fails
         // (so the wipe must roll back) AND restoreSections's raw setItem fails
         // too. That is the remaining data-loss path.
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            walk_history: JSON.stringify([{ id: 'local-h' }]),
-        });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({
-            '/wander/api/mossy-fern-7': {
-                visits: [{ id: 'server-v' }], favorites: [], savedLocations: [], history: [],
-            },
-        });
         globalThis.showError = vi.fn();
-        loadSync();
+        seedSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+                walk_history: JSON.stringify([{ id: 'local-h' }]),
+            },
+            routes: { '/wander/api/mossy-fern-7': accountBody({ visits: [{ id: 'server-v' }] }) },
+        });
 
         const restoreSpy = vi.spyOn(globalThis.SyncSections, 'restoreSections');
         failSetItem((k) => SECTION_KEYS.includes(k));
@@ -69,13 +67,15 @@ describe('consent record cannot be written after the sections landed', () => {
     };
 
     async function adoptWithFailingConsentWrite(stored) {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage(stored);
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        mockFetch({ '/wander/api/mossy-fern-7': LINKED });
         vi.stubGlobal('showError', vi.fn());
-        loadSync();
+        seedSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored,
+            routes: { '/wander/api/mossy-fern-7': LINKED },
+        });
 
         const setItem = failSetItem((k) => k === 'walk_cloud_backup');
         await window.WanderSync.init();
@@ -91,7 +91,7 @@ describe('consent record cannot be written after the sections landed', () => {
         const visits = JSON.stringify([{ id: 'local-v' }]);
         const history = JSON.stringify([{ id: 'local-h' }]);
         const showError = await adoptWithFailingConsentWrite({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
+            walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
             walk_visits: visits,
             walk_history: history,
         });

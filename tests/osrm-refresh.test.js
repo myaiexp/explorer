@@ -233,7 +233,7 @@ describe('osrm-refresh.sh', () => {
         const { code, out } = run([], {}, ['flock', lock]);
         expect(out).toMatch(/another refresh is running/);
         expect(code).not.toBe(0);
-        expect(calls()).not.toMatch(/docker run/);
+        expect(calls()).toBe('');
     });
 
     test('--check does not need the lock', () => {

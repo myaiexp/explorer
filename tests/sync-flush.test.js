@@ -10,8 +10,8 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage,
-    mockFetch, mockFetchOffline, drainFlushPump, flushMicrotasks, setupAccepted,
+    installSyncLifecycle, mockFetch, mockFetchOffline, drainFlushPump, flushMicrotasks,
+    setupAccepted, initSync, acceptedRecord,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -30,18 +30,15 @@ describe('outbox resume on startup (audit)', () => {
     test('init drains a persisted outbox for an accepted account with no further mutate', async () => {
         // Case 1: accepted flag, no URL segment (reopen at the base URL). The
         // stranded entry was written last session and must PUT on this load.
-        setLocation('/wander/');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_sync_outbox: JSON.stringify([
-                { section: 'visits', op: 'put', id: 'uuid-stranded', data: { id: 'uuid-stranded' } },
-            ]),
+        await initSync({
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_sync_outbox: JSON.stringify([
+                    { section: 'visits', op: 'put', id: 'uuid-stranded', data: { id: 'uuid-stranded' } },
+                ]),
+            },
+            routes: { 'PUT /wander/api/rugged-pine-42/visits/uuid-stranded': { status: 204 } },
         });
-        mockFetch({
-            'PUT /wander/api/rugged-pine-42/visits/uuid-stranded': { status: 204 },
-        });
-        loadSync();
-        await window.WanderSync.init();
         await drainFlushPump();
         const putCall = global.fetch.mock.calls.find(
             c => (c[1] && c[1].method) === 'PUT' && c[0] === '/wander/api/rugged-pine-42/visits/uuid-stranded'
@@ -51,16 +48,15 @@ describe('outbox resume on startup (audit)', () => {
     });
 
     test('init does NOT flush a stray outbox when not accepted (anonymous)', async () => {
-        setLocation('/wander/');
-        setLocalStorage({
-            walk_sync_outbox: JSON.stringify([
-                { section: 'visits', op: 'put', id: 'uuid-x', data: { id: 'uuid-x' } },
-            ]),
-        });
         const fetchSpy = vi.fn();
         global.fetch = fetchSpy;
-        loadSync();
-        await window.WanderSync.init();
+        await initSync({
+            stored: {
+                walk_sync_outbox: JSON.stringify([
+                    { section: 'visits', op: 'put', id: 'uuid-x', data: { id: 'uuid-x' } },
+                ]),
+            },
+        });
         await drainFlushPump();
         expect(fetchSpy).not.toHaveBeenCalled();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
@@ -72,9 +68,7 @@ describe('outbox resume on startup (audit)', () => {
 describe('outbox enqueue and per-status handling', () => {
     test('enqueues PUT when accepted and clears outbox on 204', async () => {
         await setupAccepted('rugged-pine-42');
-        mockFetch({
-            'PUT /wander/api/rugged-pine-42/visits/uuid-1': { status: 204 },
-        });
+        mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-1': { status: 204 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
@@ -163,9 +157,7 @@ describe('outbox enqueue and per-status handling', () => {
     test('drops entry on entry-level 4xx (400, not 429) and warns', async () => {
         await setupAccepted('rugged-pine-42');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        mockFetch({
-            'PUT /wander/api/rugged-pine-42/visits/uuid-bad': { status: 400 },
-        });
+        mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-bad': { status: 400 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-bad', { id: 'uuid-bad' });
         await drainFlushPump();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toHaveLength(0);
@@ -178,9 +170,7 @@ describe('outbox enqueue and per-status handling', () => {
 describe('#1567 outbox flush DELETE / backoff / drain', () => {
     test('delete op sends DELETE with no body and clears entry on 204', async () => {
         await setupAccepted('rugged-pine-42');
-        mockFetch({
-            'DELETE /wander/api/rugged-pine-42/visits/uuid-del': { status: 204 },
-        });
+        mockFetch({ 'DELETE /wander/api/rugged-pine-42/visits/uuid-del': { status: 204 } });
         window.WanderSync.mutate('visits', 'delete', 'uuid-del', undefined);
         await drainFlushPump();
 

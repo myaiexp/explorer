@@ -9,7 +9,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
+    installSyncLifecycle, mockFetch, serverTrip, initSync, acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 import { loadScripts } from './helpers/load.js';
 
@@ -18,22 +18,20 @@ installSyncLifecycle();
 const walk = (id, day) => serverTrip({ id, destName: id, date: `2026-05-${day}T10:00:00.000Z` });
 
 function serveHistory(history) {
-    mockFetch({
-        '/wander/api/rugged-pine-42': { visits: [], favorites: [], savedLocations: [], history },
-    });
+    mockFetch({ '/wander/api/rugged-pine-42': accountBody({ history }) });
 }
 
 const storedIds = () => JSON.parse(localStorage.getItem('walk_history')).map((h) => h.id);
 
 async function mergeInto(local, server) {
-    setLocation('/wander/rugged-pine-42');
-    setLocalStorage({
-        walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-        walk_history: JSON.stringify(local),
-    });
     serveHistory(server);
-    loadSync();
-    await window.WanderSync.init();
+    await initSync({
+        path: '/wander/rugged-pine-42',
+        stored: {
+            walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+            walk_history: JSON.stringify(local),
+        },
+    });
 }
 
 describe('synced history is stored newest-first', () => {
@@ -78,12 +76,9 @@ describe('synced history is stored newest-first', () => {
     });
 
     test('adopting an account on an empty device stores its history newest-first', async () => {
-        setLocation('/wander/rugged-pine-42', '#t=tok-rp42');
-        setLocalStorage({});
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         serveHistory([walk('server-01', '01'), walk('server-03', '03'), walk('server-02', '02')]);
-        loadSync();
-        await window.WanderSync.init();
+        await initSync({ path: '/wander/rugged-pine-42', hash: '#t=tok-rp42' });
         expect(storedIds()).toEqual(['server-03', 'server-02', 'server-01']);
     });
 });

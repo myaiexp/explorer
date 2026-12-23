@@ -11,7 +11,8 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
+    installSyncLifecycle, setLocalStorage, mockFetch, serverTrip, seedSync, initSync,
+    acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
 
@@ -26,20 +27,16 @@ describe('#1566 mergeSection last-write-wins', () => {
     // Drive a single visits row through init Case 2 with a colliding id, varying
     // only the server row's updatedAt relative to the local row's.
     async function initCase2WithServerVisit(serverVisit) {
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([
-                { id: '1', updatedAt: '2024-06-01T00:00:00Z', destName: 'local' },
-            ]),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [serverVisit], favorites: [], savedLocations: [], history: [],
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([
+                    { id: '1', updatedAt: '2024-06-01T00:00:00Z', destName: 'local' },
+                ]),
             },
+            routes: { '/wander/api/rugged-pine-42': accountBody({ visits: [serverVisit] }) },
         });
-        loadSync();
-        await window.WanderSync.init();
         return JSON.parse(localStorage.getItem('walk_visits'));
     }
 
@@ -73,25 +70,24 @@ describe('#1566 mergeSection last-write-wins', () => {
         // on the whole row would replace local coords with null on every load.
         const coords = [[60, 25], [60.1, 25.1]];
         const ret = [[60.1, 25.1], [60, 25]];
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{
-                id: '1',
-                updatedAt: '2024-06-01T00:00:00Z',
-                destName: 'local',
-                routeCoords: coords,
-                returnRouteCoords: ret,
-            }]),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' })],
-                favorites: [], savedLocations: [], history: [],
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{
+                    id: '1',
+                    updatedAt: '2024-06-01T00:00:00Z',
+                    destName: 'local',
+                    routeCoords: coords,
+                    returnRouteCoords: ret,
+                }]),
+            },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({
+                    visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' })],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         const merged = JSON.parse(localStorage.getItem('walk_visits'));
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
@@ -103,32 +99,29 @@ describe('#1566 mergeSection last-write-wins', () => {
         // (dest coords, no routeCoords). Last-write-wins on the whole row
         // would drop the route this device still has.
         const coords = [[60, 25], [60.1, 25.1]];
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_favorites: JSON.stringify([{
-                id: '1',
-                updatedAt: '2024-06-01T00:00:00Z',
-                destName: 'local',
-                destLat: 60,
-                destLng: 25,
-                routeCoords: coords,
-            }]),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [],
-                favorites: [{
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_favorites: JSON.stringify([{
                     id: '1',
                     updatedAt: '2024-06-01T00:00:00Z',
-                    payload: { destName: 'server', destLat: 60, destLng: 25 },
-                }],
-                savedLocations: [],
-                history: [],
+                    destName: 'local',
+                    destLat: 60,
+                    destLng: 25,
+                    routeCoords: coords,
+                }]),
+            },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({
+                    favorites: [{
+                        id: '1',
+                        updatedAt: '2024-06-01T00:00:00Z',
+                        payload: { destName: 'server', destLat: 60, destLng: 25 },
+                    }],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         const merged = JSON.parse(localStorage.getItem('walk_favorites'));
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
@@ -136,30 +129,29 @@ describe('#1566 mergeSection last-write-wins', () => {
 
     test('server polylines restore a locally-trimmed visit (cloud archive)', async () => {
         const coords = [[60, 25], [60.1, 25.1]];
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{
-                id: '1',
-                updatedAt: '2024-06-01T00:00:00Z',
-                destName: 'local',
-                routeCoords: null,
-                returnRouteCoords: null,
-            }]),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [serverTrip({
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{
+                    id: '1',
                     updatedAt: '2024-06-01T00:00:00Z',
-                    destName: 'server',
-                    routeCoords: coords,
-                    returnRouteCoords: coords,
-                })],
-                favorites: [], savedLocations: [], history: [],
+                    destName: 'local',
+                    routeCoords: null,
+                    returnRouteCoords: null,
+                }]),
+            },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({
+                    visits: [serverTrip({
+                        updatedAt: '2024-06-01T00:00:00Z',
+                        destName: 'server',
+                        routeCoords: coords,
+                        returnRouteCoords: coords,
+                    })],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         const merged = JSON.parse(localStorage.getItem('walk_visits'));
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
@@ -167,23 +159,24 @@ describe('#1566 mergeSection last-write-wins', () => {
     });
 
     test('account switch: different stored username wipes local sections before load', async () => {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            walk_history: JSON.stringify([{ id: 'local-h' }]),
-        });
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({
-            // Server response deliberately OMITS `history`. If wipeSections() runs
-            // before populate, walk_history disappears; if it were skipped, the stale
-            // local history row would survive — making this test the wipe discriminator.
-            '/wander/api/mossy-fern-7': {
-                visits: [serverTrip({ id: 'server-v' })], favorites: [], savedLocations: [],
+        await initSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+                walk_history: JSON.stringify([{ id: 'local-h' }]),
+            },
+            routes: {
+                // Server response deliberately OMITS `history`. If wipeSections() runs
+                // before populate, walk_history disappears; if it were skipped, the stale
+                // local history row would survive — making this test the wipe discriminator.
+                '/wander/api/mossy-fern-7': {
+                    visits: [serverTrip({ id: 'server-v' })], favorites: [], savedLocations: [],
+                },
             },
         });
-        loadSync();
-        await window.WanderSync.init();
 
         expect(confirmSpy).toHaveBeenCalled();
         expect(confirmSpy.mock.calls[0][0]).toContain('Switching to account mossy-fern-7 from rugged-pine-42');
@@ -216,15 +209,17 @@ describe('mergeSection with junk in local storage', () => {
 
 describe('account switch: a failed download after confirm preserves local data', () => {
     function setupSwitch(fetchConfig) {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            walk_history: JSON.stringify([{ id: 'local-h' }]),
-        });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({ '/wander/api/mossy-fern-7': fetchConfig });
-        loadSync();
+        seedSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+                walk_history: JSON.stringify([{ id: 'local-h' }]),
+            },
+            routes: { '/wander/api/mossy-fern-7': fetchConfig },
+        });
     }
 
     function expectLocalDataSurvived() {
@@ -274,17 +269,11 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
     };
 
     test('init Case 2 merge: favorites are stored flat, not payload-wrapped', async () => {
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
+            routes: { '/wander/api/rugged-pine-42': accountBody({ favorites: [serverFavRow] }) },
         });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [], favorites: [serverFavRow], savedLocations: [], history: [],
-            },
-        });
-        loadSync();
-        await window.WanderSync.init();
         const stored = JSON.parse(localStorage.getItem('walk_favorites'));
         expect(stored).toHaveLength(1);
         // Flat shape the renderer reads — NOT {payload:{…}}
@@ -297,19 +286,20 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
     });
 
     test('init Case 4/5 populate: favorites from a switched account are stored flat', async () => {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-        });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({
-            '/wander/api/mossy-fern-7': {
-                visits: [], favorites: [{ ...serverFavRow, username: 'mossy-fern-7' }], savedLocations: [], history: [],
+        await initSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+            },
+            routes: {
+                '/wander/api/mossy-fern-7': accountBody({
+                    favorites: [{ ...serverFavRow, username: 'mossy-fern-7' }],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         const stored = JSON.parse(localStorage.getItem('walk_favorites'));
         expect(stored).toHaveLength(1);
         expect(stored[0].destLat).toBe(60.1);
@@ -320,18 +310,15 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
         // Visits arrive flat (typed columns), so the payload unwrap must not
         // touch them. They do go through normalizeVisit (#2735), which is a
         // field-level gate and leaves a valid row's values as they are.
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [serverTrip({ id: 'v1', destLat: 61.0, updatedAt: '2024-06-01T00:00:00Z' })],
-                favorites: [], savedLocations: [], history: [],
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({
+                    visits: [serverTrip({ id: 'v1', destLat: 61.0, updatedAt: '2024-06-01T00:00:00Z' })],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         const stored = JSON.parse(localStorage.getItem('walk_visits'));
         expect(stored[0]).toMatchObject({ id: 'v1', destLat: 61.0 });
         expect(stored[0].payload).toBeUndefined();
@@ -364,18 +351,15 @@ describe('quota-full sync-down', () => {
     const fatVisit = serverTrip({ id: 'server-v', destName: 'x'.repeat(400) });
 
     test('Case 2 merge: a section that overflows quota is reported, not thrown', async () => {
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [fatVisit], favorites: [], savedLocations: [], history: [],
-            },
-        });
         globalThis.showError = vi.fn();
-        loadSync();
+        seedSync({
+            path: '/wander/rugged-pine-42',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+            },
+            routes: { '/wander/api/rugged-pine-42': accountBody({ visits: [fatVisit] }) },
+        });
         quotaCeiling(200);
 
         const rendered = vi.fn();
@@ -397,20 +381,18 @@ describe('quota-full sync-down', () => {
     });
 
     test('account switch: an apply that overflows quota rolls the wipe back', async () => {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            walk_history: JSON.stringify([{ id: 'local-h' }]),
-        });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({
-            '/wander/api/mossy-fern-7': {
-                visits: [fatVisit], favorites: [], savedLocations: [], history: [],
-            },
-        });
         globalThis.showError = vi.fn();
-        loadSync();
+        seedSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+                walk_history: JSON.stringify([{ id: 'local-h' }]),
+            },
+            routes: { '/wander/api/mossy-fern-7': accountBody({ visits: [fatVisit] }) },
+        });
         quotaCeiling(200);
 
         await window.WanderSync.init();
@@ -431,20 +413,20 @@ describe('quota-full sync-down', () => {
     });
 
     test('account switch: an apply that throws rolls the wipe back', async () => {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-            walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            walk_history: JSON.stringify([{ id: 'local-h' }]),
-        });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({
-            '/wander/api/mossy-fern-7': {
-                visits: [serverTrip({ id: 'server-v' })], favorites: [], savedLocations: [], history: [],
+        globalThis.showError = vi.fn();
+        seedSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: {
+                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
+                walk_visits: JSON.stringify([{ id: 'local-v' }]),
+                walk_history: JSON.stringify([{ id: 'local-h' }]),
+            },
+            routes: {
+                '/wander/api/mossy-fern-7': accountBody({ visits: [serverTrip({ id: 'server-v' })] }),
             },
         });
-        globalThis.showError = vi.fn();
-        loadSync();
         failSetItem(
             (k, v) => k === 'walk_visits' && String(v).includes('server-v'),
             () => new DOMException('denied', 'SecurityError'),
@@ -482,16 +464,15 @@ describe('isLocalStorageEmpty', () => {
     // isLocalStorageEmpty() returns true. A throwing parse would propagate out of
     // init and reject this await.
     test('treats a corrupt-JSON section as empty (catch branch) → Case 3 auto-loads', async () => {
-        setLocation('/wander/rugged-pine-42', '#t=tok-rp42');
-        setLocalStorage({ walk_visits: '{ not valid json' });
         vi.spyOn(window, 'confirm').mockReturnValue(true);   // Case 3 is consent-gated
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [serverTrip({ id: 'server-1' })], favorites: [], savedLocations: [], history: [],
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            hash: '#t=tok-rp42',
+            stored: { walk_visits: '{ not valid json' },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         expect(window.WanderSync.getState().state).toBe('accepted');
         expect(JSON.parse(localStorage.getItem('walk_visits')).map((v) => v.id)).toEqual(['server-1']);
     });
@@ -511,18 +492,11 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
     // mergeSection per section. Local storage is empty of trip rows, so what
     // lands in walk_visits / walk_history is exactly the normalized server rows.
     async function syncDown(sections) {
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
+            routes: { '/wander/api/rugged-pine-42': accountBody(sections) },
         });
-        mockFetch({
-            '/wander/api/rugged-pine-42': Object.assign(
-                { visits: [], favorites: [], savedLocations: [], history: [] },
-                sections,
-            ),
-        });
-        loadSync();
-        await window.WanderSync.init();
         return {
             visits: JSON.parse(localStorage.getItem('walk_visits') || '[]'),
             history: JSON.parse(localStorage.getItem('walk_history') || '[]'),
@@ -582,20 +556,16 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
         // Neither is a trip row: a favorite is a bookmark (dest only, no start,
         // no distance) and a saved location is {label, value}. Running either
         // through normalizeVisit would delete the whole section.
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({
-            walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' }),
-        });
-        mockFetch({
-            '/wander/api/rugged-pine-42': {
-                visits: [],
-                favorites: [{ id: 'f1', payload: { destLat: 62, destLng: 25, destName: 'Lake' } }],
-                savedLocations: [{ id: 's1', label: 'Home', value: '62,25' }],
-                history: [],
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
+            routes: {
+                '/wander/api/rugged-pine-42': accountBody({
+                    favorites: [{ id: 'f1', payload: { destLat: 62, destLng: 25, destName: 'Lake' } }],
+                    savedLocations: [{ id: 's1', label: 'Home', value: '62,25' }],
+                }),
             },
         });
-        loadSync();
-        await window.WanderSync.init();
         expect(JSON.parse(localStorage.getItem('walk_favorites'))).toHaveLength(1);
         expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toHaveLength(1);
     });

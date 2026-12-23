@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
-    drainFlushPump,
+    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, acceptedRecord,
+    accountBody,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -20,9 +20,7 @@ installSyncLifecycle();
 
 const USER = 'rugged-pine-42';
 const ACCOUNT_URL = '/wander/api/' + USER;
-const EMPTY_ACCOUNT = { visits: [], favorites: [], savedLocations: [], history: [] };
-
-const consent = () => JSON.stringify({ state: 'accepted', username: USER, token: 'tok' });
+const OWN_RECORD = acceptedRecord(USER, 'tok');
 
 // One server row per synced section, in the shape GET /:username emits.
 const SERVER_ROWS = {
@@ -51,20 +49,20 @@ const requests = method => global.fetch.mock.calls
 
 // Reload a synced account with `outbox` queued and `account` on the server.
 async function reload({ outbox, account, local = {} }) {
-    setLocation('/wander/' + USER);
-    setLocalStorage({
-        walk_cloud_backup: consent(),
-        walk_sync_outbox: JSON.stringify(outbox),
-        ...local,
-    });
-    const routes = { [ACCOUNT_URL]: { ...EMPTY_ACCOUNT, ...account } };
+    const routes = { [ACCOUNT_URL]: accountBody(account) };
     Object.values(ROUTES).forEach((route) => {
         routes['DELETE ' + ACCOUNT_URL + '/' + route + '/x'] = {};
         routes['PUT ' + ACCOUNT_URL + '/' + route + '/x'] = {};
     });
-    mockFetch(routes);
-    loadSync();
-    await window.WanderSync.init();
+    await initSync({
+        path: '/wander/' + USER,
+        stored: {
+            walk_cloud_backup: OWN_RECORD,
+            walk_sync_outbox: JSON.stringify(outbox),
+            ...local,
+        },
+        routes,
+    });
 }
 
 describe('Case 2 merge honours queued deletes', () => {
@@ -147,22 +145,20 @@ describe('Case 2 merge honours queued puts', () => {
 describe('the pump waits for the merge', () => {
     test('a delete made while the GET is in flight stays queued until the merge has seen it', async () => {
         let answerGet;
-        setLocation('/wander/' + USER);
-        setLocalStorage({ walk_cloud_backup: consent() });
         global.fetch = vi.fn((url, opts = {}) => {
             if ((opts.method || 'GET') === 'GET') {
                 return new Promise((res) => { answerGet = res; });
             }
             return Promise.resolve(jsonResponse({}));
         });
-        loadSync();
+        seedSync({ path: '/wander/' + USER, stored: { walk_cloud_backup: OWN_RECORD } });
         const init = window.WanderSync.init();
 
         window.WanderSync.mutate('visits', 'delete', 'x');
         await drainFlushPump();
         expect(requests('DELETE')).toEqual([]);
 
-        answerGet(jsonResponse({ ...EMPTY_ACCOUNT, visits: [SERVER_ROWS.visits] }));
+        answerGet(jsonResponse(accountBody({ visits: [SERVER_ROWS.visits] })));
         await init;
         await drainFlushPump();
 
@@ -172,23 +168,24 @@ describe('the pump waits for the merge', () => {
     });
 
     test('a failed GET still releases the queue', async () => {
-        setLocation('/wander/' + USER);
-        setLocalStorage({
-            walk_cloud_backup: consent(),
-            walk_sync_outbox: JSON.stringify([{ section: 'visits', op: 'delete', id: 'x' }]),
+        await initSync({
+            path: '/wander/' + USER,
+            stored: {
+                walk_cloud_backup: OWN_RECORD,
+                walk_sync_outbox: JSON.stringify([{ section: 'visits', op: 'delete', id: 'x' }]),
+            },
+            routes: { [ACCOUNT_URL]: { status: 500 }, ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} },
         });
-        mockFetch({ [ACCOUNT_URL]: { status: 500 }, ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} });
-        loadSync();
-        await window.WanderSync.init();
         await drainFlushPump();
         expect(window.WanderSync._outbox.peek()).toEqual([]);
     });
 
     test('a rejected state machine still releases the queue', async () => {
-        setLocation('/wander/' + USER);
-        setLocalStorage({ walk_cloud_backup: consent() });
-        mockFetch({ [ACCOUNT_URL]: EMPTY_ACCOUNT, ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} });
-        loadSync();
+        seedSync({
+            path: '/wander/' + USER,
+            stored: { walk_cloud_backup: OWN_RECORD },
+            routes: { [ACCOUNT_URL]: accountBody(), ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} },
+        });
         await window.WanderSync._runInit();
         window.WanderSync._runInit = () => Promise.reject(new Error('boom'));
 

@@ -8,7 +8,7 @@
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, drainFlushPump, setupAccepted,
+    installSyncLifecycle, loadSync, drainFlushPump, setupAccepted, accountBody,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -43,7 +43,7 @@ function installServer({ rows, cap, fullStatus = 409 }) {
     global.fetch = vi.fn((url, opts = {}) => {
         const method = opts.method || 'GET';
         if (method === 'GET') {
-            return Promise.resolve(jsonResponse({ visits: [], favorites: [], savedLocations: [], history: [] }));
+            return Promise.resolve(jsonResponse(accountBody()));
         }
         const id = url.split('/').pop();
         let status = 204;

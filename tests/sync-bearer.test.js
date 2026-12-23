@@ -7,44 +7,44 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, bearerOf,
-    setupAccepted, drainFlushPump, serverTrip,
+    installSyncLifecycle, mockFetch, bearerOf, setupAccepted, drainFlushPump, serverTrip,
+    initSync, acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 installSyncLifecycle();
 
-const EMPTY_ACCOUNT = { visits: [], favorites: [], savedLocations: [], history: [] };
-const ownRecord = () => JSON.stringify({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' });
+const OWN_RECORD = acceptedRecord('rugged-pine-42', 'tok-rp42');
 
 // Every request made, as [method, url, Authorization].
 const sent = () => global.fetch.mock.calls.map(([url, init]) => [init.method, url, bearerOf(init)]);
 
 describe('the Bearer token each request carries', () => {
     test('reloading a bound account downloads it with the stored token', async () => {
-        setLocation('/wander/rugged-pine-42');
-        setLocalStorage({ walk_cloud_backup: ownRecord() });
-        mockFetch({ '/wander/api/rugged-pine-42': EMPTY_ACCOUNT });
-        loadSync();
-        await window.WanderSync.init();
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            stored: { walk_cloud_backup: OWN_RECORD },
+            routes: { '/wander/api/rugged-pine-42': accountBody() },
+        });
         expect(sent()).toEqual([['GET', '/wander/api/rugged-pine-42', 'Bearer tok-rp42']]);
     });
 
     test('opening a private link on a fresh device downloads with the token from the link', async () => {
-        setLocation('/wander/rugged-pine-42', '#t=tok-link');
-        setLocalStorage({});
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({ '/wander/api/rugged-pine-42': EMPTY_ACCOUNT });
-        loadSync();
-        await window.WanderSync.init();
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            hash: '#t=tok-link',
+            routes: { '/wander/api/rugged-pine-42': accountBody() },
+        });
         expect(sent()).toEqual([['GET', '/wander/api/rugged-pine-42', 'Bearer tok-link']]);
     });
 
     test('switching to another account downloads with its token, not the stored one', async () => {
-        setLocation('/wander/mossy-fern-7', '#t=tok-mf7');
-        setLocalStorage({ walk_cloud_backup: ownRecord() });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mockFetch({ '/wander/api/mossy-fern-7': EMPTY_ACCOUNT });
-        loadSync();
-        await window.WanderSync.init();
+        await initSync({
+            path: '/wander/mossy-fern-7',
+            hash: '#t=tok-mf7',
+            stored: { walk_cloud_backup: OWN_RECORD },
+            routes: { '/wander/api/mossy-fern-7': accountBody() },
+        });
         expect(sent()).toEqual([['GET', '/wander/api/mossy-fern-7', 'Bearer tok-mf7']]);
     });
 

@@ -8,7 +8,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted,
+    installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted, accountBody,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -54,9 +54,7 @@ describe('auth hard-stop (audit #6223)', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const errors = [];
         globalThis.showError = (msg) => { errors.push(msg); };
-        mockFetch({
-            'PUT /wander/api/rugged-pine-42/visits/uuid-f': { status: 403 },
-        });
+        mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-f': { status: 403 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-f', { id: 'uuid-f' });
         await drainFlushPump();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
@@ -80,9 +78,7 @@ describe('auth hard-stop (audit #6223)', () => {
                 }
                 return Promise.resolve(jsonResponse({}, { status: 204 }));
             }
-            return Promise.resolve(jsonResponse({
-                visits: [], favorites: [], savedLocations: [], history: [],
-            }));
+            return Promise.resolve(jsonResponse(accountBody()));
         });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-resume', { id: 'uuid-resume' });
