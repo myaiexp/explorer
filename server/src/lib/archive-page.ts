@@ -2,39 +2,9 @@
 import { and, eq, inArray, sql, type SQLWrapper } from 'drizzle-orm';
 import type { Db } from '../db.js';
 import { schema } from '../db.js';
-import { FAVORITE_PAYLOAD_BYTES_SQL, ROUTE_PAIR_BYTES_SQL } from './jsonb-bytes-sql.js';
+import { SECTIONS, type ArchiveSection } from './cloud-sections.js';
 import { ARCHIVE_PAGE_MAX_BYTES } from './limits.js';
-
-export const ARCHIVE_SECTIONS = ['visits', 'history', 'favorites', 'savedLocations'] as const;
-export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number];
-
-export function isArchiveSection(v: string): v is ArchiveSection {
-  return (ARCHIVE_SECTIONS as readonly string[]).includes(v);
-}
-
-// Physical table/column names and the per-row stored-jsonb expression, one entry
-// per section. Every value here is a compile-time constant — none of it is ever
-// built from request input — which is what makes the sql.raw() interpolation
-// below safe (same rule as favorite-snapshot.ts's LIGHT_PAYLOAD_SQL).
-const SECTION_SQL: Record<ArchiveSection, { table: string; sortColumn: string; bytes: string }> = {
-  visits: {
-    table: 'visits',
-    sortColumn: 'date',
-    bytes: ROUTE_PAIR_BYTES_SQL,
-  },
-  history: {
-    table: 'history',
-    sortColumn: 'date',
-    bytes: ROUTE_PAIR_BYTES_SQL,
-  },
-  favorites: {
-    table: 'favorites',
-    sortColumn: 'updated_at',
-    bytes: FAVORITE_PAYLOAD_BYTES_SQL,
-  },
-  // No jsonb column — the row count is the only bound that applies here.
-  savedLocations: { table: 'saved_locations', sortColumn: 'updated_at', bytes: '0' },
-};
+import { resultRows } from './result-rows.js';
 
 // ── Cursor ───────────────────────────────────────────────────────────────────
 
@@ -78,15 +48,6 @@ interface KeyRow {
   running: number;
 }
 
-function resultRows(result: unknown): KeyRow[] {
-  if (Array.isArray(result)) return result as KeyRow[];
-  if (result && typeof result === 'object' && 'rows' in result) {
-    const rows = (result as { rows: unknown }).rows;
-    if (Array.isArray(rows)) return rows as KeyRow[];
-  }
-  return [];
-}
-
 // The keys of one page, newest-first, WITHOUT touching the fat columns: the
 // running byte total is computed in Postgres so the row that would blow the
 // budget is never serialized into Node at all. Fetches limit+1 so the caller can
@@ -98,8 +59,7 @@ async function selectPageKeys(
   limit: number,
   cursor: Cursor | null,
 ): Promise<KeyRow[]> {
-  const { table, sortColumn, bytes } = SECTION_SQL[section];
-  const col = sql.raw(sortColumn);
+  const { table, sortColumn: col, rowBytes } = SECTIONS[section];
   const after = cursor
     ? sql`AND (${col}, id) < (${cursor.k}::timestamptz, ${cursor.i})`
     : sql``;
@@ -108,16 +68,16 @@ async function selectPageKeys(
     SELECT
       id,
       to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_key,
-      SUM(${sql.raw(bytes)}) OVER (
+      SUM(${rowBytes}) OVER (
         ORDER BY ${col} DESC, id DESC ROWS UNBOUNDED PRECEDING
       ) AS running
-    FROM ${sql.raw(table)}
+    FROM ${table}
     WHERE username = ${username} ${after}
     ORDER BY ${col} DESC, id DESC
     LIMIT ${limit + 1}
   `);
 
-  return resultRows(result).map((r) => ({
+  return resultRows<KeyRow>(result).map((r) => ({
     id: String(r.id),
     sort_key: String(r.sort_key),
     running: Number(r.running) || 0,

@@ -7,6 +7,7 @@ import {
   MAX_STORED_BYTES,
 } from './limits.js';
 import {
+  estimateRowStoredBytes,
   estimateStoredSnapshotBytes,
   incomingJsonbBytes,
   storedJsonbBytes,
@@ -78,6 +79,22 @@ describe('incomingJsonbBytes', () => {
     expect(incomingJsonbBytes(schema.savedLocations, { label: 'Home', value: '60,25' })).toBe(0);
     expect(incomingJsonbBytes(schema.visits, { destName: 'no coords' })).toBe(0);
   });
+
+  it('throws on a table that is not a cloud section', () => {
+    expect(() => incomingJsonbBytes(schema.accounts, {})).toThrow(/accounts/);
+  });
+});
+
+describe('estimateRowStoredBytes', () => {
+  it('throws on a table that is not a cloud section instead of measuring visits', async () => {
+    const db = fakeDb([{ bytes: 4096 }]);
+    await expect(estimateRowStoredBytes(db, schema.accounts, 'u', 'id')).rejects.toThrow(/accounts/);
+  });
+
+  it('is 0 for saved-locations without querying', async () => {
+    const db = { execute: async () => { throw new Error('queried'); } };
+    expect(await estimateRowStoredBytes(db, schema.savedLocations, 'u', 'id')).toBe(0);
+  });
 });
 
 describe('wouldExceedStoredBudget', () => {
@@ -111,7 +128,7 @@ describe('wouldExceedStoredBudget', () => {
   });
 });
 
-// firstRow accepts drizzle array results and node-postgres `{ rows }`. If the
+// resultRows accepts drizzle array results and node-postgres `{ rows }`. If the
 // adapter shape is missed, bytesFrom returns 0 and GET ?geometry=full skips
 // the 413 (finding #7776). Fake-db is enough — the integration 413 case stays
 // in account-data-budget.test.ts.

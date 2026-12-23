@@ -13,18 +13,17 @@ import {
   VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
-import { incomingJsonbBytes } from '../src/lib/snapshot-size.js';
+import {
+  estimateRowStoredBytes,
+  estimateStoredSnapshotBytes,
+  incomingJsonbBytes,
+} from '../src/lib/snapshot-size.js';
+import { resultRows } from '../src/lib/result-rows.js';
 import { MAX_IMPORT_BODY_BYTES, MAX_STORED_BYTES } from '../src/lib/limits.js';
 import { importRoutes } from '../src/routes/import.js';
 
 function bytesOf(result: unknown): number {
-  const row = Array.isArray(result)
-    ? result[0]
-    : (result && typeof result === 'object' && 'rows' in result
-      ? (result as { rows: unknown[] }).rows[0]
-      : undefined);
-  const bytes = (row as { bytes?: unknown } | undefined)?.bytes;
-  return typeof bytes === 'number' ? bytes : Number(bytes);
+  return Number(resultRows<{ bytes: unknown }>(result)[0]?.bytes);
 }
 
 beforeEach(async () => {
@@ -59,6 +58,39 @@ describe('stored jsonb byte estimate matches postgres (finding #11797)', () => {
       FROM visits WHERE username = ${u} AND id = 'v-coords'
     `);
     expect(incomingJsonbBytes(schema.visits, { routeCoords, returnRouteCoords })).toBe(bytesOf(result));
+  });
+
+  test('each section row is measured from its own table, and the snapshot is their sum', async () => {
+    const { username: u } = await createTestAccount();
+    const other = await createTestAccount();
+    const trip = {
+      id: 'same-id',
+      username: u,
+      date: '2026-01-01T00:00:00Z',
+      startLat: 60, startLng: 25, destLat: 61, destLng: 26,
+      distance: 1,
+    };
+    // One id in all four sections, each a different size, so reading the wrong
+    // table returns the wrong number.
+    const rows = [
+      { table: schema.visits, row: { ...trip, routeCoords: [[60, 25]], returnRouteCoords: [[61, 26]] } },
+      { table: schema.history, row: { ...trip, routeCoords: [[60, 25], [61, 26], [62, 27]] } },
+      { table: schema.favorites, row: { id: 'same-id', username: u, payload: { b: 'ä'.repeat(50), aa: 1 } } },
+      { table: schema.savedLocations, row: { id: 'same-id', username: u, label: 'Home', value: '60,25' } },
+    ];
+    await db.insert(schema.favorites).values({ id: 'x', username: other.username, payload: { n: 'theirs' } });
+
+    const sizes: number[] = [];
+    for (const { table, row } of rows) {
+      await db.insert(table).values(row as never);
+      const stored = await estimateRowStoredBytes(db, table, u, 'same-id');
+      expect(stored).toBe(incomingJsonbBytes(table, row));
+      sizes.push(stored);
+    }
+    expect(new Set(sizes).size).toBe(4);
+    expect(sizes[3]).toBe(0);
+    expect(await estimateStoredSnapshotBytes(db, u)).toBe(sizes.reduce((a, b) => a + b, 0));
+    expect(await estimateRowStoredBytes(db, schema.visits, u, 'missing')).toBe(0);
   });
 });
 

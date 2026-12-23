@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARCHIVE_SECTIONS } from './archive-page.js';
+import { ARCHIVE_SECTIONS, SECTIONS } from './cloud-sections.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -38,5 +38,19 @@ describe('cloud-backup section names', () => {
     expect(m).toBeTruthy();
     const keys = m![1].split(',').map((s) => s.trim()).filter(Boolean);
     expect(new Set(keys)).toEqual(new Set(ARCHIVE_SECTIONS));
+  });
+});
+
+describe('SECTIONS', () => {
+  it('finds the jsonb columns of each section on its drizzle table', () => {
+    const fields = Object.fromEntries(
+      ARCHIVE_SECTIONS.map((name) => [name, SECTIONS[name].jsonbFields]),
+    );
+    expect(fields).toEqual({
+      visits: ['routeCoords', 'returnRouteCoords'],
+      history: ['routeCoords', 'returnRouteCoords'],
+      favorites: ['payload'],
+      savedLocations: [],
+    });
   });
 });

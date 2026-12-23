@@ -11,7 +11,7 @@ import {
   MAX_ROWS_PER_SECTION,
   MAX_STORED_BYTES,
 } from '../lib/limits.js';
-import { ARCHIVE_SECTIONS } from '../lib/archive-page.js';
+import { ARCHIVE_SECTIONS } from '../lib/cloud-sections.js';
 import { incomingJsonbBytes, wouldExceedStoredBudget } from '../lib/snapshot-size.js';
 import { accountAuth } from '../middleware/auth.js';
 import { ipWriteRateLimit, usernameWriteRateLimit } from '../middleware/rate-limit.js';
