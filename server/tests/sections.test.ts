@@ -614,6 +614,26 @@ describe('PUT per-section row cap (finding #7278)', () => {
     expect(row.distance).toBe(99);
   });
 
+  // Without the account lock every request counts the rows before any of the others
+  // has committed, and all of them insert.
+  test('simultaneous new visits cannot pass the cap together', async () => {
+    const { username: u, token } = await createTestAccount();
+    await fillVisits(u, MAX_ROWS_PER_SECTION - 1);
+
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => app.request(`/api/${u}/visits/race-${i}`, {
+        method: 'PUT',
+        body: JSON.stringify(visitPayload(`race-${i}`)),
+        headers: { 'content-type': 'application/json', ...authHeaders(token) },
+      })),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([204, 409, 409, 409, 409, 409]);
+
+    const rows = await db.select({ id: schema.visits.id }).from(schema.visits)
+      .where(eq(schema.visits.username, u));
+    expect(rows).toHaveLength(MAX_ROWS_PER_SECTION);
+  });
+
   test("one account at the cap does not block another account's insert", async () => {
     const a = await createTestAccount();
     const b = await createTestAccount();

@@ -11,7 +11,7 @@
  * SCRIPT_DEPS entry. The trip-mode read (route-options.js) is real.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 
 const DEST = { lat: 61, lng: 25, name: 'Park' };
@@ -667,6 +667,56 @@ describe('degraded routing (self-hosted OSRM unreachable)', () => {
     await generate();
 
     expect(warnings.filter((w) => /public/i.test(w))).toHaveLength(0);
+  });
+
+  // The page has one #notification element and each toast replaces its text, so
+  // these load the real toast.js and read what is left on screen.
+  describe('when the same build has a warning of its own', () => {
+    const shown = () => document.getElementById('notification').textContent;
+
+    const waterLocked = () => screenCandidatePool.mockResolvedValue({
+      candidatePool: [DEST], dest: DEST, destName: 'Park', waterLocked: true,
+    });
+    const noRoute = () => buildRouteForDestination.mockResolvedValue({
+      dest: DEST, destName: 'Park', outbound: undefined, return: undefined, overlap: null,
+    });
+    const badOverlap = () => buildRouteForDestination.mockResolvedValue({
+      dest: DEST, destName: 'Park', outbound: OUTBOUND, return: RETURN, overlap: 0.9,
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      loadScripts('toast');
+      degradedOptions();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test.each([
+      ['mostly water', waterLocked, /mostly water/],
+      ['no route', noRoute, /straight-line distance/],
+      ['bad overlap', badOverlap, /overlaps significantly/],
+    ])('%s: the user sees both messages', async (_name, arrange, ownWarning) => {
+      arrange();
+
+      await generate();
+
+      expect(shown()).toMatch(/public server/);
+      expect(shown()).toMatch(ownWarning);
+    });
+
+    test('the next build shows only its own warning', async () => {
+      noRoute();
+
+      await generate();
+      await generate();
+
+      expect(shown()).toBe(
+        'No walking route could be built — the dashed line is straight-line distance, not a route.',
+      );
+    });
   });
 });
 
