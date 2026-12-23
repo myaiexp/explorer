@@ -24,12 +24,15 @@ const VISIT_GEOMETRY_KEEP = 50;
 const QUOTA_TRIMMED_MSG = 'Storage was full — trimmed old route details to make room. Turn on cloud backup to keep full history.';
 const QUOTA_FULL_MSG = 'Storage is full. Export & delete old walks, or turn on cloud backup.';
 
-// Parse a JSON array from localStorage, returning [] on missing/corrupt data.
+// Parse a JSON array from localStorage, returning [] when the key is missing,
+// corrupt, or holds JSON that is not an array: callers use array methods on the
+// result unchecked, some of them at app.js's top level.
 // Shared by every array-backed accessor so the parse-or-default contract lives
 // in exactly one place.
 function readStoredArray(key) {
     try {
-        return JSON.parse(localStorage.getItem(key) || '[]');
+        const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
     } catch {
         return [];
     }

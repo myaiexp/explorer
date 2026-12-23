@@ -62,15 +62,28 @@ describe('runWithOverpassSlot', () => {
     });
 
     test('a failing fn still releases its slot and wakes the next waiter', async () => {
-        await expect(
-            mod.runWithOverpassSlot(() => Promise.reject(new Error('boom')))
-        ).rejects.toThrow('boom');
-        expect(mod.overpassInFlight()).toBe(0);
+        const d1 = deferred<string>();
+        const d2 = deferred<string>();
+        const d3 = deferred<string>();
+        const third = vi.fn(() => d3.promise);
 
-        // The slot is reusable — a subsequent call is not wedged shut.
-        await expect(
-            mod.runWithOverpassSlot(() => Promise.resolve('ok'))
-        ).resolves.toBe('ok');
+        const p1 = mod.runWithOverpassSlot(() => d1.promise);
+        const p2 = mod.runWithOverpassSlot(() => d2.promise);
+        const p3 = mod.runWithOverpassSlot(third);
+        expect(mod.overpassQueued()).toBe(1);
+        expect(third).not.toHaveBeenCalled();
+
+        d1.reject(new Error('boom'));
+        await expect(p1).rejects.toThrow('boom');
+        await flush();
+        expect(third).toHaveBeenCalledTimes(1);
+        expect(mod.overpassQueued()).toBe(0);
+        expect(mod.overpassInFlight()).toBe(2);
+
+        d2.resolve('b');
+        d3.resolve('c');
+        expect(await Promise.all([p2, p3])).toEqual(['b', 'c']);
+        expect(mod.overpassInFlight()).toBe(0);
     });
 
     test('overflow past the wait-queue cap fails fast instead of growing unbounded', async () => {

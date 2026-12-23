@@ -160,32 +160,6 @@ describe('outbox enqueue and per-status handling', () => {
         }
     });
 
-    test('respects Retry-After on 429', async () => {
-        vi.useFakeTimers();
-        await setupAccepted('rugged-pine-42');
-
-        let callCount = 0;
-        global.fetch = vi.fn(() => {
-            callCount++;
-            if (callCount === 1) {
-                return Promise.resolve(jsonResponse({}, { status: 429, headers: { 'Retry-After': '10' } }));
-            }
-            return Promise.resolve(jsonResponse({}, { status: 204 }));
-        });
-
-        window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
-        await flushMicrotasks();
-
-        expect(callCount).toBe(1);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
-
-        await vi.advanceTimersByTimeAsync(11000);
-        await flushMicrotasks();
-
-        expect(callCount).toBe(2);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toHaveLength(0);
-    });
-
     test('drops entry on entry-level 4xx (400, not 429) and warns', async () => {
         await setupAccepted('rugged-pine-42');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

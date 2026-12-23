@@ -1,8 +1,6 @@
 // Cloud-backup consent/URL state machine — the five cases that decide what
 // account this browser is bound to on load, plus the account download they
-// share. Split out of sync.js, which kept growing past the 300-line limit while
-// this half stayed a self-contained concept: it runs exactly once per page load
-// and nothing else in sync.js calls into it.
+// share. Runs exactly once per page load.
 //
 // Like sync-flush.js it holds no state of its own — the host injects an
 // authenticated apiFetch, the consent-record accessors, and two auth setters, so
@@ -113,9 +111,9 @@
         //                  deferred so a failed fetch can't destroy the user's walks
         //                  before the replacement has actually arrived.
         //   onSuccess()    after a successful download (bind + persist consent).
-        //   onFail()       on a non-ok response, a network error, or an apply that
-        //                  could not be completed after a destructive beforeApply —
-        //                  roll back the tentatively-set auth state.
+        //   onFail()       on a non-ok response, a network error, an apply that could
+        //                  not be completed after a destructive beforeApply, or an
+        //                  onSuccess that threw — roll back the tentative auth state.
         function loadAccount(username, hooks) {
             var applySection = hooks.applySection;
             var beforeApply = hooks.beforeApply;
@@ -125,12 +123,16 @@
             return apiFetch('GET', [username]).then(function (res) {
                 if (!res.ok) { if (onFail) { onFail(); } return; }
                 return res.json().then(function (data) {
-                    // beforeApply is destructive (it wipes local data), so capture what
-                    // it is about to erase. A write that fails partway through the apply
-                    // below would otherwise leave the device wiped holding only part of
-                    // the new account — the same data-loss class the deferred wipe was
-                    // written to close, reached through the write side instead.
-                    var snapshot = beforeApply ? Sections.snapshotSections() : null;
+                    // What this device held before the wipe and the writes below, so
+                    // a load that fails after this point can be undone.
+                    var snapshot = Sections.snapshotSections();
+                    function undoApply() {
+                        var restored = Sections.restoreSections(snapshot);
+                        notifyError(restored
+                            ? 'Could not load that account — your previous data was restored.'
+                            : 'Could not load that account, and some local data could not be restored.');
+                        if (onFail) { onFail(); }
+                    }
                     if (beforeApply) { beforeApply(); }
 
                     // Apply every section even when one fails. A section that overflows
@@ -148,28 +150,26 @@
                         }
                     });
 
-                    if (!applied && snapshot) {
-                        // The wipe already ran, so a partial apply here IS data loss.
-                        // Roll the whole switch back: restore what we erased, drop the
-                        // tentatively-set token, and do not bind the account.
-                        var restored = Sections.restoreSections(snapshot);
-                        notifyError(restored
-                            ? 'Could not load that account — your previous data was restored.'
-                            : 'Could not load that account, and some local data could not be restored.');
-                        if (onFail) { onFail(); }
-                        return;
-                    }
+                    // The wipe already ran, so a partial apply here IS data loss.
+                    if (!applied && beforeApply) { undoApply(); return; }
                     if (!applied) {
                         // Nothing was wiped, so a failed write leaves that section's
                         // previous value in place — degraded, not lost. storage.js has
                         // already toasted; carry on so the sections that did land render.
                         console.warn('[sync] account ' + username + ' applied only partially (storage full)');
                     }
-                    if (onSuccess) { onSuccess(); }
+                    // Binding writes the consent record, which can hit a full quota.
+                    // Unbound, the device must not keep the other account's rows.
+                    try {
+                        if (onSuccess) { onSuccess(); }
+                    } catch (e) {
+                        console.warn('[sync] could not bind account ' + username, e);
+                        undoApply();
+                    }
                 });
             }).catch(function (e) {
-                // Fetch/JSON failures only — apply errors are handled above, so this does
-                // not silently swallow a data-loss bug as if it were a network blip.
+                // Fetch/JSON failures only — apply and bind errors are handled above, so
+                // this does not swallow a data-loss bug as if it were a network blip.
                 console.warn('[sync] could not load account ' + username, e);
                 if (onFail) { onFail(); }
             });
@@ -279,11 +279,8 @@
             }
 
             // Confirmed — download first, wipe-and-populate only once the account
-            // data has actually landed. Wiping up front meant a failed GET (network
-            // error or non-ok) erased the user's walks/favourites/history with
-            // nothing loaded in exchange — one transient failure = permanent data
-            // loss. Passing wipeSections as beforeApply defers the wipe into
-            // loadAccount's success path, so a failure leaves the device untouched.
+            // data has actually landed: wipeSections as beforeApply runs in
+            // loadAccount's success path, so a failed GET leaves the device untouched.
             setToken(urlToken);
             return loadAccount(urlUser, {
                 applySection: Sections.populateSection,

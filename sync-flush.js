@@ -12,6 +12,9 @@
 
     var BACKOFF_STEPS = [1000, 2000, 4000, 8000, 16000, 60000];
 
+    var RETRY_AFTER_DEFAULT_S = 5;
+    var RETRY_AFTER_MAX_S = 3600;
+
     var Outbox = globalThis.SyncOutbox;
 
     // The URL segment for a section. Mapped at send time, not at enqueue, so an
@@ -25,6 +28,15 @@
             if (current < BACKOFF_STEPS[i]) { return BACKOFF_STEPS[i]; }
         }
         return BACKOFF_STEPS[BACKOFF_STEPS.length - 1];
+    }
+
+    // The wait after a 429. A header that is not a positive number of seconds (an
+    // HTTP-date, 0) gets the default, and a huge one is capped: scheduleFlush
+    // retries at once on NaN or 0, as setTimeout does past 2^31-1 ms.
+    function retryAfterMs(header) {
+        var seconds = parseInt(header, 10);
+        if (!(seconds > 0)) { seconds = RETRY_AFTER_DEFAULT_S; }
+        return Math.min(seconds, RETRY_AFTER_MAX_S) * 1000;
     }
 
     // deps:
@@ -94,11 +106,7 @@
             // retry would re-send the same entry forever (HTTP succeeds, removal
             // fails, re-arm) and OOM the page. PUT/DELETE are idempotent so a
             // later attempt is safe; waiters stay pending until the removal lands.
-            if (!Outbox.remove(entry, landed)) {
-                _backoffMs = nextBackoff(_backoffMs);
-                scheduleFlush(_backoffMs);
-                return;
-            }
+            if (!Outbox.remove(entry, landed)) { retryLater(); return; }
             if (Outbox.read().length > 0) {
                 scheduleFlush(0);
             } else {
@@ -166,8 +174,7 @@
 
                 if (res.status === 429) {
                     _backoffMs = 0;
-                    var retryAfter = parseInt(res.headers.get('Retry-After') || '5', 10);
-                    scheduleFlush(retryAfter * 1000);
+                    scheduleFlush(retryAfterMs(res.headers.get('Retry-After')));
                     return;
                 }
 
@@ -213,9 +220,7 @@
 
                 // 5xx or unexpected — escalate the exponential backoff ladder
                 // (1s→2s→…→60s) off the accumulated value.
-                _backoffMs = nextBackoff(_backoffMs);
-                scheduleFlush(_backoffMs);
-
+                retryLater();
             });
         }
 

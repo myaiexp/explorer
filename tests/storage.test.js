@@ -51,6 +51,11 @@ describe('writeStoredArray / readStoredArray', () => {
         localStorage.setItem('bad', '{not json');
         expect(globalThis.readStoredArray('bad')).toEqual([]);
     });
+
+    test.each(['null', '{}', '5', '"x"'])('readStoredArray returns [] for valid JSON that is not an array: %s', (raw) => {
+        localStorage.setItem('k', raw);
+        expect(globalThis.readStoredArray('k')).toEqual([]);
+    });
 });
 
 describe('writeStoredArray quota handling', () => {
