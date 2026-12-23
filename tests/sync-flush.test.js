@@ -368,6 +368,61 @@ describe('flush pump recovery and single-flight guard', () => {
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
     });
 
+    // Two failed attempts leave the pump waiting out the 2000 ms step. While that
+    // timer is set scheduleFlush() returns early, so 'online' has to cancel it.
+    async function failTwice(thenRespond) {
+        vi.useFakeTimers();
+        await setupAccepted('rugged-pine-42');
+        let calls = 0;
+        global.fetch = vi.fn(() => (++calls <= 2
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : thenRespond()));
+
+        window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
+        await flushMicrotasks();
+        await vi.advanceTimersByTimeAsync(1000);
+        await flushMicrotasks();
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    }
+
+    test('online event cuts a pending backoff short', async () => {
+        await failTwice(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+
+        window.dispatchEvent(new Event('online'));
+        await flushMicrotasks();          // the clock has not moved
+
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+        expect(global.fetch.mock.calls[2][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-1');
+        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        await flushMicrotasks();
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    test('a failure after reconnecting restarts the ladder and leaves no old timer', async () => {
+        await failTwice(() => Promise.reject(new TypeError('Failed to fetch')));
+
+        window.dispatchEvent(new Event('online'));
+        await flushMicrotasks();
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+
+        // Back to the 1000 ms step, not on to 4000.
+        await vi.advanceTimersByTimeAsync(999);
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(1);
+        await flushMicrotasks();
+        expect(global.fetch).toHaveBeenCalledTimes(4);
+
+        // The next wait is 2000 ms. The cancelled timer was due 1000 ms into it, and
+        // with the entry still queued it would send a request.
+        await vi.advanceTimersByTimeAsync(1999);
+        expect(global.fetch).toHaveBeenCalledTimes(4);
+        await vi.advanceTimersByTimeAsync(1);
+        await flushMicrotasks();
+        expect(global.fetch).toHaveBeenCalledTimes(5);
+    });
+
     // A retired instance must be fully inert: its 'online' listener is detached
     // and its worker refuses to schedule, so nothing can touch the shared outbox
     // after the next loadSync() replaces it.

@@ -124,9 +124,12 @@ async function generateDestination() {
             // build also pays the self-hosted timeout before falling back, so
             // it is both the slowest and, without this, the only unexplained one.
             const degradedNow = degraded || readRouteBuildOptions(tripMode).degraded;
+            // One toast for everything this build has to say: a second showWarning
+            // would replace the first before it was ever painted.
+            const buildWarnings = [];
             if (degradedNow && !degradedNoticeShown) {
                 degradedNoticeShown = true;
-                showWarning('Routing backend is down — using the public server. Routes are rougher and slower than usual.');
+                buildWarnings.push('Routing backend is down — using the public server. Routes are rougher and slower than usual.');
             }
 
             // Water-locked first: it is a diagnosed cause, so its advice ("try a
@@ -135,12 +138,13 @@ async function generateDestination() {
             // backend outage, telling someone to try another destination would
             // send them retrying something that cannot work.
             if (waterLocked) {
-                showWarning('This area is mostly water — try a different start or larger radius.');
+                buildWarnings.push('This area is mostly water — try a different start or larger radius.');
             } else if (!outboundRoute?.coords?.length) {
-                showWarning('No walking route could be built — the dashed line is straight-line distance, not a route.');
+                buildWarnings.push('No walking route could be built — the dashed line is straight-line distance, not a route.');
             } else if (overlap !== null && overlap >= OVERLAP_BAD_THRESHOLD) {
-                showWarning('This area has limited routing options — the loop overlaps significantly.');
+                buildWarnings.push('This area has limited routing options — the loop overlaps significantly.');
             }
+            if (buildWarnings.length > 0) showWarning(buildWarnings.join(' '));
         } catch (error) {
             showError(error.message || 'An error occurred. Please try again.');
         }

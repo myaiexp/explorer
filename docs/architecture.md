@@ -64,4 +64,4 @@ Walking routes go to self-hosted OSRM-foot at `https://mase.fi/api/osrm-fi` (`de
 
 ### Degraded mode
 
-When self-hosted OSRM is unreachable, `osrm.js` latches for 5 minutes (`isSelfHostedDown`) and retries against public FOSSGIS OSRM, paced ≥1.1 s apart. The latch also sets `degraded` in `readRouteBuildOptions`, which skips via-snapping, junctions and candidate retries: a round trip becomes the screening `/table` plus two unsnapped route calls, and bypasses `findBestLoop` entirely (its retry budget is unchanged). A toast says so once per page load.
+When self-hosted OSRM is unreachable, `osrm.js` latches for 5 minutes (`isSelfHostedDown`) and retries against public FOSSGIS OSRM, paced ≥1.1 s apart. The latch also sets `degraded` in `readRouteBuildOptions`, which skips via-snapping, junctions and candidate retries: a round trip becomes the screening `/table` plus two unsnapped route calls, and bypasses `findBestLoop` entirely (its retry budget is unchanged). A toast says so once per page load, merged with any warning the build has of its own (`#notification` shows one message at a time).
