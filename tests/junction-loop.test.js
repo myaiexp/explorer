@@ -17,7 +17,7 @@ installLoopBuilderSuite();
 describe('buildJunctionLoop', () => {
     const POOL = [{ lat: 60.05, lng: 24.05 }];
 
-    test('Overpass throw → buildLoop with overlap null and junctions null', async () => {
+    test('Overpass throw → buildLoop with overlap null', async () => {
         const fetch = installOsrmKindFetch({
             junctions: () => jsonResponse({}, { status: 503 }),
         });
@@ -25,25 +25,23 @@ describe('buildJunctionLoop', () => {
             START.lat, START.lng, DEST.lat, DEST.lng, LOOP_OPTS(),
         );
         expect(out.overlap).toBeNull();
-        expect(out.junctions).toBeNull();
         expect(out.outbound).toBeTruthy();
         expect(out.return).toBeTruthy();
-        // Fallback is envelope-snap: nearest was called, junctions was not reused.
+        // Fallback is envelope-snap: nearest was called after the junction fetch failed.
         expect(fetch.mock.calls.some(([url]) => String(url).includes('/nearest/'))).toBe(true);
         expect(fetch.mock.calls.some(([url]) => String(url).includes('/junctions'))).toBe(true);
     });
 
     // With the public fallback, a self-hosted /route failure no longer just
-    // returns null — tryOsrm also retries on public within the same call, and
+    // returns null — tryRoute also retries on public within the same call, and
     // the shared self-hosted-down latch then routes buildLoop's own snap +
     // route calls straight to public too. So "both chiralities fail" is now
     // pinned by taking BOTH backends down for /route (self-hosted and public
-    // both 500), which also fails buildLoop's fallback attempt — the pool of
-    // junctions is still preserved even though no route could be built at all.
+    // both 500), which also fails buildLoop's fallback attempt.
     // Uses fake timers because the many resulting public-fallback calls are
     // throttled PUBLIC_MIN_GAP_MS apart, which would otherwise make this test
     // take several real seconds.
-    test('both chiralities fail on self-hosted AND public → buildLoop also fails, junction pool still returned', async () => {
+    test('both chiralities fail on self-hosted AND public → buildLoop also fails, both legs null', async () => {
         vi.useFakeTimers();
         try {
             installOsrmKindFetch({
@@ -56,7 +54,6 @@ describe('buildJunctionLoop', () => {
             await vi.advanceTimersByTimeAsync(30000);
             const out = await promise;
             expect(out.overlap).toBeNull();
-            expect(out.junctions).toBe(POOL);
             expect(out.outbound).toBeNull();
             expect(out.return).toBeNull();
         } finally {
@@ -64,14 +61,15 @@ describe('buildJunctionLoop', () => {
         }
     });
 
-    test('cachedJunctions skips Overpass and returns a picked chirality', async () => {
-        const fetch = installOsrmKindFetch();
+    test('a junction pool returns a picked chirality without any nearest snap', async () => {
+        const fetch = installOsrmKindFetch({
+            junctions: () => jsonResponse({ junctions: POOL }),
+        });
         const out = await globalThis.buildJunctionLoop(
             START.lat, START.lng, DEST.lat, DEST.lng,
-            { ...LOOP_OPTS(), cachedJunctions: POOL },
+            LOOP_OPTS(),
         );
-        expect(fetch.mock.calls.some(([url]) => String(url).includes('/junctions'))).toBe(false);
-        expect(out.junctions).toBe(POOL);
+        expect(fetch.mock.calls.some(([url]) => String(url).includes('/nearest/'))).toBe(false);
         expect(out.outbound).toBeTruthy();
         expect(out.return).toBeTruthy();
         expect(typeof out.overlap).toBe('number');
@@ -89,7 +87,6 @@ describe('buildJunctionLoop', () => {
         // A TypeError from an unguarded onProgress used to land in the Overpass
         // catch and silently degrade to envelope-snap (nearest). Junction path
         // never calls nearest.
-        expect(out.junctions).toBe(POOL);
         expect(typeof out.overlap).toBe('number');
         expect(fetch.mock.calls.some(([url]) => String(url).includes('/nearest/'))).toBe(false);
     });
@@ -119,11 +116,11 @@ describe('buildJunctionLoop', () => {
         const routed = (fetch) => routeUrls(fetch).map(parseRouteWaypoints);
 
         test('the junction path starts from the widened vias', async () => {
-            // An empty pool snaps nothing, so each via reaches /route as loopVias made it.
+            // The stub's default empty pool snaps nothing, so each via reaches /route as loopVias made it.
             const { A, B, rightVias, leftVias } = WIDE();
             const fetch = installOsrmKindFetch();
             await globalThis.buildJunctionLoop(
-                START.lat, START.lng, DEST.lat, DEST.lng, { ...OPTS(), cachedJunctions: [] },
+                START.lat, START.lng, DEST.lat, DEST.lng, OPTS(),
             );
             expect(routed(fetch)).toContainEqual([A, ...rightVias, B]);
             expect(routed(fetch)).toContainEqual([B, ...leftVias.slice().reverse(), A]);
@@ -137,7 +134,7 @@ describe('buildJunctionLoop', () => {
             const out = await globalThis.buildJunctionLoop(
                 START.lat, START.lng, DEST.lat, DEST.lng, OPTS(),
             );
-            expect(out.junctions).toBeNull();
+            expect(out.overlap).toBeNull();
             // echoNearest snaps every via onto itself.
             expect(routed(fetch)).toEqual([
                 [A, ...rightVias, B],
@@ -158,7 +155,7 @@ describe('buildJunctionLoop', () => {
                     : echoRoute(url)),
             });
             const out = await globalThis.buildJunctionLoop(
-                START.lat, START.lng, DEST.lat, DEST.lng, { ...OPTS(), cachedJunctions: [] },
+                START.lat, START.lng, DEST.lat, DEST.lng, OPTS(),
             );
             expect(out.overlap).toBeNull();
             expect(out.outbound).toBeTruthy();

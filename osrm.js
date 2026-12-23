@@ -156,18 +156,18 @@ async function withOsrmFallback(selfBase, publicBase, suffix, parse, swallow, la
     return viaPublic();
 }
 
-// `suffix` is the path+query AFTER the /route/v1/foot/ base — this function
+// OSRM /route. `suffix` is the path+query after /route/v1/foot/ — this function
 // (not the caller) decides which base to compose it onto. Returns the parsed
 // route, or null.
-function tryOsrm(suffix) {
-    return withOsrmFallback(OSRM_FI_BASE, OSRM_PUBLIC_BASE, suffix, parseRouteResponse, true, 'osrm');
+function tryRoute(suffix) {
+    return withOsrmFallback(OSRM_FI_BASE, OSRM_PUBLIC_BASE, suffix, parseRouteResponse, true, 'osrm route');
 }
 
 // Route through an ordered list of {lat,lng} waypoints. Returns {coords, duration, distance, steps} or null.
 async function fetchRouteThrough(waypoints) {
     const coordStr = waypoints.map(p => `${p.lng},${p.lat}`).join(';');
     const query = `${coordStr}?overview=full&geometries=geojson&steps=true&continue_straight=true`;
-    return tryOsrm(query);
+    return tryRoute(query);
 }
 
 // Pure: turns a parsed OSRM /nearest response into {lat,lng}, or null.
@@ -201,7 +201,7 @@ async function snapToRoad(via, snapRadius = 0.5) {
 // `distances[0][i]` is the route distance from source[0] to coord i.
 // Both arrays include source[0] at index 0, so candidate i lives at i+1.
 //
-// Same self-hosted → public fallback as tryOsrm/tryNearest, but this one
+// Same self-hosted → public fallback as tryRoute/tryNearest, but this one
 // keeps throwing if the public attempt also fails: screenCandidates
 // (screening.js) has no try/catch around its tableFn call — the catch lives
 // one level up, in destination-resolve.js — so swallowing to null here would
@@ -243,7 +243,7 @@ globalThis.SELF_HOSTED_RETRY_MS = SELF_HOSTED_RETRY_MS;
 globalThis.PUBLIC_MIN_GAP_MS = PUBLIC_MIN_GAP_MS;
 globalThis.isSelfHostedDown = isSelfHostedDown;
 globalThis.resetOsrmFallbackState = resetOsrmFallbackState;
-globalThis.tryOsrm = tryOsrm;
+globalThis.tryRoute = tryRoute;
 globalThis.fetchRouteThrough = fetchRouteThrough;
 globalThis.tryNearest = tryNearest;
 globalThis.snapToRoad = snapToRoad;

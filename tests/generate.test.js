@@ -101,7 +101,6 @@ beforeEach(() => {
   buildRouteForDestination = vi.fn(async () => ({
     dest: DEST, destName: 'Park',
     outbound: OUTBOUND, return: RETURN,
-    junctions: [{ lat: 60.5, lng: 24.5 }],
     overlap: 0.1,
   }));
   globalThis.resolveStart = resolveStart;
@@ -303,7 +302,6 @@ describe('pipeline wiring', () => {
       poiCategory: 'park',
     }));
     expect(saveToHistoryCalls).toHaveLength(1);
-    expect(saveToHistoryCalls[0].junctions).toEqual([{ lat: 60.5, lng: 24.5 }]);
     expect(errors).toHaveLength(0);
     expect(warnings).toHaveLength(0);
     expect(document.getElementById('notification').classList.contains('active')).toBe(false);
@@ -451,7 +449,7 @@ describe('waterLocked / overlap warnings', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: RETURN,
-      junctions: null, overlap: 0.9,
+      overlap: 0.9,
     });
 
     await generate();
@@ -466,7 +464,7 @@ describe('waterLocked / overlap warnings', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: RETURN,
-      junctions: null, overlap: 0.4,
+      overlap: 0.4,
     });
 
     await generate();
@@ -480,7 +478,7 @@ describe('waterLocked / overlap warnings', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: RETURN,
-      junctions: null, overlap: 0.399,
+      overlap: 0.399,
     });
 
     await generate();
@@ -492,7 +490,7 @@ describe('waterLocked / overlap warnings', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: null,
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();
@@ -506,7 +504,7 @@ describe('undefined-legs path (smart routing built nothing)', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: undefined, return: undefined,
-      junctions: null, overlap: null,
+      overlap: null,
     });
   });
 
@@ -530,7 +528,7 @@ describe('undefined-legs path (smart routing built nothing)', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: { coords: [], duration: 1, distance: 1 }, return: null,
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();
@@ -547,7 +545,7 @@ describe('undefined-legs path (smart routing built nothing)', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: null,
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();
@@ -560,7 +558,7 @@ describe('undefined-legs path (smart routing built nothing)', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: { coords: [], distance: 1, duration: 1 },
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();
@@ -572,7 +570,7 @@ describe('undefined-legs path (smart routing built nothing)', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: null,
-      junctions: null, overlap: null,
+      overlap: null,
     });
     document.getElementById('oneWay').checked = true;
     document.getElementById('roundTrip').checked = false;
@@ -684,7 +682,7 @@ describe('straight-line placeholder is announced', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: undefined, return: undefined,
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();
@@ -696,7 +694,7 @@ describe('straight-line placeholder is announced', () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: { coords: [], distance: 0, duration: 0 }, return: null,
-      junctions: null, overlap: null,
+      overlap: null,
     });
 
     await generate();

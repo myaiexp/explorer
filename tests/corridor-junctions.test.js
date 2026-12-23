@@ -47,7 +47,7 @@ function bodyOf(fetchMock) {
 describe('fetchCorridorJunctions', () => {
     test('POSTs start/radius in the JSON body, never on the query string', async () => {
         const f = installJunctionsFetch();
-        const out = await fetchCorridorJunctions(60, 24, 60.5, 24.5, 1, 7, null, false);
+        const out = await fetchCorridorJunctions(60, 24, 60.02, 24.02, 1, 7, null, false);
 
         const { url } = requestOf(f);
         expect(url.pathname).toBe('/api/junctions/junctions');
@@ -80,7 +80,7 @@ describe('fetchCorridorJunctions', () => {
         const f = installJunctionsFetch();
 
         await expect(
-            fetchCorridorJunctions(60, 24, 60.5, 24.5, 1, 9, null, false)
+            fetchCorridorJunctions(60, 24, 60.02, 24.02, 1, 9, null, false)
         ).resolves.toEqual([{ lat: 60.2, lng: 24.9 }]);
 
         expect(spy).not.toHaveBeenCalled();
@@ -99,6 +99,27 @@ describe('fetchCorridorJunctions', () => {
         expect(body.startLat).toBeUndefined();
         expect(body.startLng).toBeUndefined();
         expect(body.bbox).toBeTruthy();
+    });
+
+    // The service holds only the roads within ceil(maxKm) of start, on both axes.
+    // The budget is whatever the form says now, so a pick-on-map destination or a
+    // reroute after lowering max distance can reach past it.
+    test.each([
+        ['north', 60.08, 24],
+        ['east', 60, 24.2],
+        ['south-west', 59.95, 23.8],
+    ])('a corridor past the budget (%s) widens the anchor radius to cover it', async (_dir, destLat, destLng) => {
+        const f = installJunctionsFetch();
+        await fetchCorridorJunctions(60, 24, destLat, destLng, 1, 3, null, false);
+
+        const body = bodyOf(f);
+        const [minLat, minLng, maxLat, maxLng] = body.bbox.split(',').map(Number);
+        const latPad = Math.ceil(body.maxKm) / 111;
+        const lngPad = Math.ceil(body.maxKm) / (111 * Math.cos(60 * Math.PI / 180));
+        expect(minLat).toBeGreaterThanOrEqual(60 - latPad);
+        expect(maxLat).toBeLessThanOrEqual(60 + latPad);
+        expect(minLng).toBeGreaterThanOrEqual(24 - lngPad);
+        expect(maxLng).toBeLessThanOrEqual(24 + lngPad);
     });
 
     test('uses the junctions-cache pool timeout, not the 20s fetch default', async () => {

@@ -84,7 +84,6 @@ function pickBetterLoop(outOnRight, backOnLeft, outOnLeft, backOnRight) {
 //   maxKm            the caller's max-distance budget — forwarded to
 //                    fetchCorridorJunctions for the start-anchored cache key
 //   onProgress       msg => void progress callback
-//   cachedJunctions  a previously returned `junctions` pool to skip Overpass
 //   winterMode       excludes winter-unmaintained ways from the junction fetch
 //   spread           precomputed { offsetMult, viaTs } from computeSpreadParams
 //   avoidBacktracking  widens the envelope and keeps the junction snap inside
@@ -93,7 +92,7 @@ function pickBetterLoop(outOnRight, backOnLeft, outOnLeft, backOnRight) {
 //                    or a failed junction fetch would silently hand the user the
 //                    legacy geometry the toggle exists to replace.
 async function buildJunctionLoop(startLat, startLng, destLat, destLng, {
-    maxKm, onProgress = () => {}, cachedJunctions = null, winterMode = false, spread = undefined,
+    maxKm, onProgress = () => {}, winterMode = false, spread = undefined,
     avoidBacktracking = false,
 } = {}) {
     // Forward-order vias on each side (loopVias owns the envelope geometry).
@@ -101,15 +100,17 @@ async function buildJunctionLoop(startLat, startLng, destLat, destLng, {
     const { rightVias: viasRight, leftVias: viasLeft, offsetKm, A, B, snapRadius } =
         loopVias(startLat, startLng, destLat, destLng, spread, { avoidBacktracking });
 
-    let junctions = cachedJunctions;
-    if (!junctions) {
-        try {
-            // Only the Overpass fetch — a missing onProgress must not look like a network miss.
-            junctions = await fetchCorridorJunctions(startLat, startLng, destLat, destLng, offsetKm, maxKm, onProgress, winterMode);
-        } catch {
-            const loop = await buildLoop(startLat, startLng, destLat, destLng, spread, { avoidBacktracking });
-            return { outbound: loop.outbound, return: loop.return, overlap: null, junctions: null };
-        }
+    // Fetched on every build, never carried over from an earlier one: the pool is
+    // filtered to this corridor and this road preset, and a pool from a narrower
+    // spread or another dest leaves vias unsnapped without any error. A repeat
+    // fetch is normally a cache hit — the service keys on start, maxKm and exclude.
+    let junctions;
+    try {
+        // Only the Overpass fetch — a missing onProgress must not look like a network miss.
+        junctions = await fetchCorridorJunctions(startLat, startLng, destLat, destLng, offsetKm, maxKm, onProgress, winterMode);
+    } catch {
+        const loop = await buildLoop(startLat, startLng, destLat, destLng, spread, { avoidBacktracking });
+        return { outbound: loop.outbound, return: loop.return, overlap: null };
     }
 
     const snappedRight = viasRight.map(v => snapToJunction(v, junctions, snapRadius));
@@ -128,9 +129,9 @@ async function buildJunctionLoop(startLat, startLng, destLat, destLng, {
     const picked = pickBetterLoop(outOnRight, backOnLeft, outOnLeft, backOnRight);
     if (!picked.outbound || !picked.return) {
         const loop = await buildLoop(startLat, startLng, destLat, destLng, spread, { avoidBacktracking });
-        return { outbound: loop.outbound, return: loop.return, overlap: null, junctions };
+        return { outbound: loop.outbound, return: loop.return, overlap: null };
     }
-    return { ...picked, junctions };
+    return picked;
 }
 
 // Build a single routed leg A → B. Returns {coords, duration, distance} or null.

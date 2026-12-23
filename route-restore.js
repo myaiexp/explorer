@@ -5,11 +5,11 @@
 // map-view.js (clearMap) and history.js (saveToHistory); resolved as globals at
 // call time. Neither picks a destination — that's generate.js.
 
-// Shared 'clear → build → display → stash junctions' body for pick-on-map and
-// shared-link restore. Both clear the map, build a route for the chosen trip
-// mode (options from readRouteBuildOptions), render it, and stash the junction
-// pool on the new session. Callers differ only in where start/label/destName/
-// tripMode come from and which progress message precedes the build:
+// Shared 'build → clear → display → save' body for pick-on-map and shared-link
+// restore. Both build a route for the chosen trip mode (options from
+// readRouteBuildOptions), replace the map with it, and save it to history.
+// Callers differ only in where start/label/destName/tripMode come from and which
+// progress message precedes the build:
 //   loadingMessage   emitted via onProgress before the build (unconditional)
 //   buildingMessage  forwarded to buildRouteForMode (shown for non-smart builds)
 async function buildAndDisplay(startLat, startLng, destLat, destLng, {
@@ -20,7 +20,6 @@ async function buildAndDisplay(startLat, startLng, destLat, destLng, {
     const r = await buildRouteForMode(startLat, startLng, destLat, destLng, {
         ...readRouteBuildOptions(tripMode),
         onProgress,
-        cachedJunctions: null,
         buildingMessage,
     });
     // Clear only now that the replacement is in hand. Clearing before the
@@ -38,7 +37,6 @@ async function buildAndDisplay(startLat, startLng, destLat, destLng, {
         locationInput, destName, tripMode,
         poiCategory: poiCategory ?? null,
     });
-    session.junctions = r.junctions;
     // Same gate as generateDestination, same owner: a trip missing a leg the
     // mode expects has a crow-flies stand-in inside its total, and persisting
     // that stores a guess as measured km (measured-walk.js isMeasuredWalk).

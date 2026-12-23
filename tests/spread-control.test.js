@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
  * Tests for spread-control.js — slider/stepper debounce, re-arm while a build
- * owns the app, cachedJunctions reuse, and the session rewrite that must keep
- * visitId so the mark-visited button stays honest (finding #7067). Finding #7303:
- * tryOsrm's {outbound:null,return:null} resolve (HTTP/parse failure, not a throw)
- * must not wipe the previous session or clear the drawn polylines first.
+ * owns the app, and the session rewrite that must keep visitId so the
+ * mark-visited button stays honest. buildRouteForMode's null legs (routing
+ * failed, not a throw) must not wipe the previous session or clear the drawn
+ * polylines first. What a reroute asks junctions-cache for is
+ * spread-reroute-corridor.test.js.
  *
  * spread-control.js binds the slider listener at load time, so the DOM has to
  * exist before loadScripts. Collaborators other than loading.js / session-state.js
@@ -15,8 +16,6 @@ import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 
 const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
-const JUNCTIONS = [{ lat: 62.15, lng: 25.75 }];
-const NEW_JUNCTIONS = [{ lat: 62.16, lng: 25.76 }];
 const OUTBOUND = { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 1200, duration: 700, steps: [] };
 const RETURN = { coords: [[62.2, 25.8], [62.1, 25.7]], distance: 1100, duration: 650, steps: [] };
 
@@ -44,7 +43,6 @@ function baseSession(extra = {}) {
         destLng: 25.8,
         destName: 'Park',
         tripMode: 'round',
-        junctions: JUNCTIONS,
         distance: 2.0,
         ...extra,
     };
@@ -77,7 +75,6 @@ beforeEach(() => {
     buildRouteForMode = vi.fn(async () => ({
         outbound: OUTBOUND,
         return: RETURN,
-        junctions: NEW_JUNCTIONS,
     }));
     globalThis.buildRouteForMode = buildRouteForMode;
 
@@ -151,10 +148,10 @@ describe('rerouteWithCurrentSpread', () => {
         await expect(rerouteWithCurrentSpread()).resolves.toBeUndefined();
 
         expect(buildRouteForMode).toHaveBeenCalledTimes(1);
-        expect(getCurrentSession().junctions).toBe(NEW_JUNCTIONS);
+        expect(getCurrentSession().distance).toBe(2.4);
     });
 
-    test('preserves visitId, reuses cachedJunctions, and writes the new junctions', async () => {
+    test('preserves visitId, forwards the form options, and writes the new legs', async () => {
         const session = baseSession();
         setCurrentSession(session);
         readRouteBuildOptions.mockReturnValue({
@@ -168,7 +165,6 @@ describe('rerouteWithCurrentSpread', () => {
         expect(readRouteBuildOptions).toHaveBeenCalledWith('round');
         const [lat, lng, dLat, dLng, opts] = buildRouteForMode.mock.calls[0];
         expect([lat, lng, dLat, dLng]).toEqual([62.1, 25.7, 62.2, 25.8]);
-        expect(opts.cachedJunctions).toBe(JUNCTIONS);
         expect(opts.tripMode).toBe('round');
         expect(opts).not.toHaveProperty('smartRouting');
         expect(opts.winterMode).toBe(true);
@@ -181,16 +177,14 @@ describe('rerouteWithCurrentSpread', () => {
         expect(next).not.toBe(session);
         expect(next.visitId).toBe('visit-1');
         expect(next.destName).toBe('Park');
-        expect(next.junctions).toBe(NEW_JUNCTIONS);
         expect(next.distance).toBe(2.4);
         expect(next.routeCoords).toBe(OUTBOUND.coords);
         expect(next.returnRouteCoords).toBe(RETURN.coords);
     });
 
-    test('one-way keeps the previous junctions (OSRM does not return a loop set)', async () => {
+    test('one-way reroutes in the trip mode of the session and keeps visitId', async () => {
         setCurrentSession(baseSession({ tripMode: 'one-way' }));
         await rerouteWithCurrentSpread();
-        expect(getCurrentSession().junctions).toBe(JUNCTIONS);
         expect(getCurrentSession().visitId).toBe('visit-1');
         expect(readRouteBuildOptions).toHaveBeenCalledWith('one-way');
         expect(buildRouteForMode.mock.calls[0][4]).not.toHaveProperty('smartRouting');
@@ -198,7 +192,7 @@ describe('rerouteWithCurrentSpread', () => {
 
     test('one-way with outbound and no return is a usable replacement', async () => {
         setCurrentSession(baseSession({ tripMode: 'one-way', routeCoords: OUTBOUND.coords }));
-        buildRouteForMode.mockResolvedValue({ outbound: OUTBOUND, return: null, junctions: null });
+        buildRouteForMode.mockResolvedValue({ outbound: OUTBOUND, return: null });
         await rerouteWithCurrentSpread();
         expect(errors).toEqual([]);
         expect(clearRouteLines).toHaveBeenCalledTimes(1);
@@ -222,15 +216,15 @@ describe('rerouteWithCurrentSpread', () => {
         expect(getCurrentSession().routeCoords).toBe(OUTBOUND.coords);
         expect(getCurrentSession().distance).toBe(2.0);
         expect(renderRouteTail).not.toHaveBeenCalled();
-        // tryOsrm-style failure must not blank the map before the replacement
+        // A failed build must not blank the map before the replacement
         // exists — clearRouteLines used to run above the await, so a throw left
         // markers with no polylines and no way to redraw the previous route.
         expect(clearRouteLines).not.toHaveBeenCalled();
     });
 
     test('null legs keep the previous session and do not clear the drawn route', async () => {
-        // tryOsrm returns {outbound:null,return:null} on HTTP/parse failure —
-        // it does not throw. That used to fall through to setCurrentSession
+        // buildRouteForMode returns null legs when routing fails — it does
+        // not throw. That used to fall through to setCurrentSession
         // with nulled coords after the map had already been wiped.
         const session = baseSession({
             routeCoords: OUTBOUND.coords,
@@ -238,7 +232,7 @@ describe('rerouteWithCurrentSpread', () => {
             distance: 2.0,
         });
         setCurrentSession(session);
-        buildRouteForMode.mockResolvedValue({ outbound: null, return: null, junctions: null });
+        buildRouteForMode.mockResolvedValue({ outbound: null, return: null });
 
         await rerouteWithCurrentSpread();
 
@@ -261,7 +255,7 @@ describe('rerouteWithCurrentSpread', () => {
             distance: 2.0,
         });
         setCurrentSession(session);
-        buildRouteForMode.mockResolvedValue({ outbound: OUTBOUND, return: null, junctions: null });
+        buildRouteForMode.mockResolvedValue({ outbound: OUTBOUND, return: null });
 
         await rerouteWithCurrentSpread();
 
@@ -279,7 +273,7 @@ describe('rerouteWithCurrentSpread', () => {
         });
         setCurrentSession(session);
         buildRouteForMode.mockResolvedValue({
-            outbound: OUTBOUND, return: { ...RETURN, coords: [] }, junctions: null,
+            outbound: OUTBOUND, return: { ...RETURN, coords: [] },
         });
 
         await rerouteWithCurrentSpread();
@@ -296,7 +290,7 @@ describe('rerouteWithCurrentSpread', () => {
             distance: 2.0,
         });
         setCurrentSession(session);
-        buildRouteForMode.mockResolvedValue({ outbound: null, return: RETURN, junctions: null });
+        buildRouteForMode.mockResolvedValue({ outbound: null, return: RETURN });
 
         await rerouteWithCurrentSpread();
 

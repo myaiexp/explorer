@@ -169,13 +169,8 @@ function isBetterLoop(candidate, best, rankKey = 'overlap') {
 
 // Smart-routing retry loop: rank the pool by novelty and build a junction loop
 // for each candidate, keeping the lowest-overlap result. Stops early once a
-// loop beats the overlap threshold. Each attempt fetches its own corridor —
-// the pool is bbox-filtered to that dest, so reusing attempt 1's junctions
-// would silently disable snapping on dests in a different direction. The
-// junctions-cache service keys on start+maxKm+exclude, so the refetch is a
-// cache hit, not a new Overpass query. Returns the best { dest, destName,
-// outbound, return, overlap, score, junctions } seen, or null if nothing was
-// built.
+// loop beats the overlap threshold. Returns the best { dest, destName,
+// outbound, return, overlap, score } seen, or null if nothing was built.
 //
 // `avoidBacktracking` changes BOTH the geometry (forwarded to
 // buildJunctionLoop) and what "best" means here: ranking switches from overlap
@@ -198,9 +193,8 @@ async function findBestLoop(startLat, startLng, {
         onProgress(retryBudget > 1
             ? `Building route… (attempt ${i + 1}/${retryBudget})`
             : 'Building route…');
-        // cachedJunctions: null on every dest — corridor pools do not transfer.
         const result = await buildJunctionLoop(startLat, startLng, tryDest.lat, tryDest.lng,
-            { maxKm, onProgress, cachedJunctions: null, winterMode, spread, avoidBacktracking });
+            { maxKm, onProgress, winterMode, spread, avoidBacktracking });
 
         // Legs carry METRES (see osrm.js); loopScore wants km against the km
         // budget. A missing leg leaves totalKm NaN, which loopBudgetOvershoot
@@ -216,7 +210,6 @@ async function findBestLoop(startLat, startLng, {
             return: result.return,
             overlap: result.overlap,
             score: loopScore(result.overlap, totalKm, maxKm),
-            junctions: result.junctions,
         };
         if (isBetterLoop(candidate, bestSeen, rankKey)) bestSeen = candidate;
 
@@ -240,7 +233,7 @@ async function findBestLoop(startLat, startLng, {
 // a second retry-limiting mechanism there). The fallback call below does not
 // pass a loop-shape flag: tripMode and degraded are enough for
 // buildRouteForMode to pick one-way or the plain loop. Returns the (possibly updated)
-// dest/destName plus the built legs, junctions, and loop overlap (null when
+// dest/destName plus the built legs and loop overlap (null when
 // not a measured smart loop, and outbound/return are undefined when a smart
 // build produced nothing).
 async function buildRouteForDestination(startLat, startLng, {
@@ -252,9 +245,9 @@ async function buildRouteForDestination(startLat, startLng, {
             { candidatePool, dest, existingDests, maxKm, winterMode, spread, onProgress, avoidBacktracking });
         if (best) {
             return { dest: best.dest, destName: best.destName, outbound: best.outbound,
-                return: best.return, junctions: best.junctions, overlap: best.overlap };
+                return: best.return, overlap: best.overlap };
         }
-        return { dest, destName, outbound: undefined, return: undefined, junctions: null, overlap: null };
+        return { dest, destName, outbound: undefined, return: undefined, overlap: null };
     }
     // The degraded round trip still gets the wider envelope — it costs no extra
     // request, and a rough public-OSRM loop is exactly where retracing hurts most.
@@ -262,7 +255,7 @@ async function buildRouteForDestination(startLat, startLng, {
         tripMode, winterMode: false, onProgress,
         buildingMessage: 'Building route…', spread, degraded, avoidBacktracking,
     });
-    return { dest, destName, outbound: r.outbound, return: r.return, junctions: null, overlap: null };
+    return { dest, destName, outbound: r.outbound, return: r.return, overlap: null };
 }
 
 // ─── globalThis exports ───────────────────────────────────────────────────────

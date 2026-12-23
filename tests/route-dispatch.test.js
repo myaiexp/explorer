@@ -26,7 +26,6 @@ beforeEach(() => {
         outbound: { coords: ['jl-out'] },
         return: { coords: ['jl-ret'] },
         overlap: 0.1,
-        junctions: [{ lat: 60, lng: 24 }],
     }));
     buildLoop = vi.fn(async () => ({
         outbound: { coords: ['loop-out'] },
@@ -43,7 +42,7 @@ describe('buildRouteForMode dispatch', () => {
         const onProgress = vi.fn();
         const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'one-way', smartRouting: false, winterMode: false, onProgress,
-            cachedJunctions: null, buildingMessage: 'Building route…',
+            buildingMessage: 'Building route…',
         });
         expect(buildOneWay).toHaveBeenCalledTimes(1);
         expect(buildOneWay).toHaveBeenCalledWith(60, 24, 61, 25);
@@ -52,7 +51,6 @@ describe('buildRouteForMode dispatch', () => {
         expect(r).toEqual({
             outbound: { coords: ['oneway'], duration: 1, distance: 10 },
             return: null,
-            junctions: null,
         });
         expect(onProgress).toHaveBeenCalledWith('Building route…');
     });
@@ -65,40 +63,36 @@ describe('buildRouteForMode dispatch', () => {
         expect(buildJunctionLoop).not.toHaveBeenCalled();
         expect(buildLoop).not.toHaveBeenCalled();
         expect(r.return).toBeNull();
-        expect(r.junctions).toBeNull();
     });
 
     // ── Branch: smart round-trip ─────────────────────────────────────────────
     test('round-trip + smartRouting → buildJunctionLoop with exact arg order', async () => {
         const onProgress = vi.fn();
-        const cached = [{ lat: 60, lng: 24 }];
         const spread = { offsetMult: 0.2, viaTs: [0.25, 0.5, 0.75] };
         const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'round', smartRouting: true, winterMode: true, maxKm: 12, onProgress,
-            cachedJunctions: cached, buildingMessage: 'Building route…', spread,
+            buildingMessage: 'Building route…', spread,
         });
         expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
-        // signature: (startLat, startLng, destLat, destLng, { maxKm, onProgress, cachedJunctions, winterMode, spread })
+        // signature: (startLat, startLng, destLat, destLng, { maxKm, onProgress, winterMode, spread })
         expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
-            { maxKm: 12, onProgress, cachedJunctions: cached, winterMode: true, spread, avoidBacktracking: false });
+            { maxKm: 12, onProgress, winterMode: true, spread, avoidBacktracking: false });
         expect(buildOneWay).not.toHaveBeenCalled();
         expect(buildLoop).not.toHaveBeenCalled();
         expect(r).toEqual({
             outbound: { coords: ['jl-out'] },
             return: { coords: ['jl-ret'] },
-            junctions: [{ lat: 60, lng: 24 }],
         });
         // smart branch reports its own progress — must NOT emit the building message
         expect(onProgress).not.toHaveBeenCalledWith('Building route…');
     });
 
-    test('round-trip + smartRouting → cachedJunctions defaults to null when omitted', async () => {
+    test('round-trip + smartRouting → omitted maxKm and spread are forwarded as undefined', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'round', smartRouting: true, winterMode: false, onProgress: vi.fn(),
         });
-        // maxKm + spread omitted from opts → forwarded as undefined
         expect(buildJunctionLoop).toHaveBeenCalledWith(60, 24, 61, 25,
-            { maxKm: undefined, onProgress: expect.any(Function), cachedJunctions: null, winterMode: false, spread: undefined, avoidBacktracking: false });
+            { maxKm: undefined, onProgress: expect.any(Function), winterMode: false, spread: undefined, avoidBacktracking: false });
     });
 
     // There is no healthy "plain loop" switch. smartRouting used to look like
@@ -113,7 +107,7 @@ describe('buildRouteForMode dispatch', () => {
         expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
         expect(buildLoop).not.toHaveBeenCalled();
         expect(buildOneWay).not.toHaveBeenCalled();
-        expect(r.junctions).toEqual([{ lat: 60, lng: 24 }]);
+        expect(r.outbound).toEqual({ coords: ['jl-out'] });
         // The junction branch reports its own progress and skips buildingMessage.
         expect(onProgress).not.toHaveBeenCalledWith('Building route…');
     });
@@ -162,7 +156,7 @@ describe('degraded round trips never reach the junctions path', () => {
     // loop here too, or a spread reroute during a shelly outage still fires a
     // junctions-cache fetch at the same dead machine.
     test('degraded takes the plain loop and forwards the flag', async () => {
-        const r = await globalThis.buildRouteForMode(60, 24, 61, 25, {
+        await globalThis.buildRouteForMode(60, 24, 61, 25, {
             tripMode: 'round', smartRouting: true, winterMode: false,
             maxKm: 5, spread: { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] }, degraded: true,
         });
@@ -173,7 +167,6 @@ describe('degraded round trips never reach the junctions path', () => {
             { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] },
             { degraded: true, avoidBacktracking: false },
         );
-        expect(r.junctions).toBeNull();
     });
 
     test('a healthy round trip still uses the junctions path', async () => {

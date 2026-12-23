@@ -36,17 +36,15 @@ async function rerouteWithCurrentSpread() {
             onProgress('Adjusting route…');
 
             const { tripMode } = session;
-            let junctions = session.junctions || null;
             const r = await buildRouteForMode(startLat, startLng, destLat, destLng, {
                 ...readRouteBuildOptions(tripMode),
                 onProgress,
-                cachedJunctions: junctions,
                 buildingMessage: null,
             });
             const outbound = r.outbound;
             const ret = r.return;
-            // tryOsrm returns {outbound:null,return:null} on HTTP/parse failure
-            // rather than throwing. A usable replacement is a walk that routed
+            // buildRouteForMode returns null legs when routing fails rather than
+            // throwing. A usable replacement is a walk that routed
             // end to end. Clearing the polylines before the await
             // would blank the map, and a one-sided null would overwrite the
             // session coords. Keep the previous view until the
@@ -54,7 +52,6 @@ async function rerouteWithCurrentSpread() {
             if (!isMeasuredWalk(outbound, ret, tripMode)) {
                 throw new Error('Failed to adjust route.');
             }
-            if (tripMode !== 'one-way') junctions = r.junctions;
 
             // Keep markers and circles; only swap the route lines now that the
             // new legs are in hand. No straight-line fallback — a spread change
@@ -70,7 +67,6 @@ async function rerouteWithCurrentSpread() {
                 ...session,
                 distance: totalWalkKm,
                 ...routeSessionFields(outbound, ret),
-                junctions,
             });
         });
     } catch (error) {

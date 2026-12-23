@@ -6,8 +6,8 @@
 // ownership is one-directional.
 //
 // The session object itself stays mutable by design — recordVisit stamps
-// visitId onto the live object, generateDestination stamps junctions — so
-// getCurrentSession() hands out the real reference, not a copy.
+// visitId onto the live object — so getCurrentSession() hands out the real
+// reference, not a copy.
 
 let currentSession = null;
 

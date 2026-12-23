@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Behavioral tests for osrm.js's transport — tryOsrm, snapToRoad and
+ * Behavioral tests for osrm.js's transport — tryRoute, snapToRoad and
  * screeningTableFn, fetch-stubbed. The loop builders that call them are in
  * loop-builders.test.js; the public fallback is in osrm-fallback.test.js.
  *
@@ -34,10 +34,10 @@ afterEach(() => {
 
 const START = { lat: 60, lng: 24 };
 
-// ── tryOsrm ──────────────────────────────────────────────────────────────────
+// ── tryRoute ──────────────────────────────────────────────────────────────────
 
-describe('tryOsrm', () => {
-    // tryOsrm's contract is now a path+query SUFFIX (composed onto whichever
+describe('tryRoute', () => {
+    // tryRoute's contract is now a path+query SUFFIX (composed onto whichever
     // base — self-hosted or public fallback — it decides to use), not a
     // fully-composed URL. See tests/osrm-fallback.test.js for the fallback
     // behavior itself (latch, throttle, public retry); this block just pins
@@ -51,7 +51,7 @@ describe('tryOsrm', () => {
                 { duration: 42, distance: 900, legs: [{ steps: [{ name: 'a' }] }, { steps: [{ name: 'b' }] }] },
             )),
         });
-        await expect(globalThis.tryOsrm(suffix)).resolves.toEqual({
+        await expect(globalThis.tryRoute(suffix)).resolves.toEqual({
             coords: [[60, 24], [60.1, 24.1]],
             duration: 42,
             distance: 900,
@@ -61,20 +61,20 @@ describe('tryOsrm', () => {
 
     test('composes the suffix onto OSRM_FI_BASE while self-hosted is healthy', async () => {
         const fetch = installOsrmKindFetch();
-        await globalThis.tryOsrm(suffix);
+        await globalThis.tryRoute(suffix);
         expect(String(fetch.mock.calls[0][0])).toBe(`${globalThis.OSRM_FI_BASE}/${suffix}`);
     });
 
     test('a fetch throw latches self-hosted and falls back to public (still null if both fail)', async () => {
         const fetch = installCannedFetch({ throw: new Error('net') });
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(2); // self-hosted attempt, then public retry
         expect(globalThis.isSelfHostedDown()).toBe(true);
     });
 
     test('a non-ok response latches self-hosted and falls back to public (still null if both fail)', async () => {
         const fetch = installCannedFetch(jsonResponse({}, { status: 500 }));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(globalThis.isSelfHostedDown()).toBe(true);
     });
@@ -85,19 +85,19 @@ describe('tryOsrm', () => {
             status: 200,
             json: async () => { throw new Error('bad json'); },
         });
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(globalThis.isSelfHostedDown()).toBe(true);
     });
 
     test('returns null when routes is missing or empty, and does NOT latch or ask public', async () => {
         const fetch = installCannedFetch(jsonResponse({}));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
 
         const fetch2 = installCannedFetch(jsonResponse({ routes: [] }));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch2).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -106,7 +106,7 @@ describe('tryOsrm', () => {
         const fetch = installCannedFetch(jsonResponse({
             routes: [{ duration: 1, distance: 1 }],
         }));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -115,7 +115,7 @@ describe('tryOsrm', () => {
         const fetch = installCannedFetch(jsonResponse({
             routes: [{ duration: 1, distance: 1, geometry: { coordinates: null } }],
         }));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -124,7 +124,7 @@ describe('tryOsrm', () => {
         const fetch = installCannedFetch(jsonResponse({
             routes: [{ duration: 1, distance: 1, geometry: { coordinates: [] } }],
         }));
-        await expect(globalThis.tryOsrm(suffix)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(suffix)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });

@@ -95,7 +95,7 @@ async function generateDestination() {
             const built = await buildRouteForDestination(startLat, startLng, {
                 candidatePool, dest: screened.dest, destName: screened.destName,
                 existingDests, maxKm, tripMode, spread, winterMode, degraded, avoidBacktracking, onProgress });
-            const { dest, destName, outbound: outboundRoute, return: returnRoute, junctions, overlap } = built;
+            const { dest, destName, outbound: outboundRoute, return: returnRoute, overlap } = built;
 
             // Clear only now that the replacement is in hand. Same rule
             // as buildAndDisplay: a throw before this leaves the previous
@@ -108,7 +108,6 @@ async function generateDestination() {
                 locationInput, destName, tripMode, straightMax, straightMin,
                 poiCategory: rawLocationType,
             });
-            session.junctions = junctions;
             // Only a walk that routed end to end gets persisted. displayRoute
             // still draws whatever it has, but history and the cloud backup
             // store a plain km number with nothing marking it as part guess —

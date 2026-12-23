@@ -82,6 +82,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js` (visited-button derivation still in `mark-visited.test.js`) |
 | `route-options.js` | `route-options.test.js` |
+| `spread-control.js` | `spread-control.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
 | `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (restoreSections data-loss path), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |

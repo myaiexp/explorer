@@ -266,9 +266,9 @@ describe('isBetterLoop null-overlap ordering', () => {
 // ── findBestLoop ──────────────────────────────────────────────────────────────
 
 describe('findBestLoop', () => {
-    // Return a loop with the given overlap; junctions default to a fresh pool.
-    function loop(overlap, junctions = [{ j: 1 }]) {
-        return { outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap, junctions };
+    // Return a loop with the given overlap.
+    function loop(overlap) {
+        return { outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap };
     }
     const opts = (candidatePool) => ({
         candidatePool, dest: candidatePool[0], existingDests: [],
@@ -297,22 +297,6 @@ describe('findBestLoop', () => {
         expect(best.destName).toBe('b');
     });
 
-    test('each retry fetches its own corridor — cachedJunctions stays null', async () => {
-        // The pool from attempt 1 is corridor-filtered to dest1. dest2 sits in
-        // a different direction; reusing dest1's junctions would silently skip
-        // snapping on retries. The start-anchored service cache still hits.
-        const pool = [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }];
-        globalThis.buildJunctionLoop
-            .mockResolvedValueOnce(loop(0.5, [{ j: 'dest1' }]))
-            .mockResolvedValueOnce(loop(0.5, [{ j: 'dest2' }]));
-        await globalThis.findBestLoop(60, 24, opts(pool));
-        expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
-        expect(globalThis.buildJunctionLoop.mock.calls[0][2]).toBe(1);
-        expect(globalThis.buildJunctionLoop.mock.calls[1][2]).toBe(2);
-        expect(globalThis.buildJunctionLoop.mock.calls[0][4].cachedJunctions).toBeNull();
-        expect(globalThis.buildJunctionLoop.mock.calls[1][4].cachedJunctions).toBeNull();
-    });
-
     test('a measured overlap is preferred over an earlier null (unknown) overlap', async () => {
         const pool = [{ lat: 1, lng: 1, name: 'null-loop' }, { lat: 2, lng: 2, name: 'real-loop' }];
         globalThis.buildJunctionLoop
@@ -327,7 +311,7 @@ describe('findBestLoop', () => {
     test('all attempts return null legs → null (nothing usable built)', async () => {
         const pool = [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }];
         globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: null, return: null, overlap: null, junctions: [],
+            outbound: null, return: null, overlap: null,
         });
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
@@ -339,7 +323,7 @@ describe('findBestLoop', () => {
         // null-overlap loop (buildJunctionLoop's buildLoop fallback).
         const pool = [{ lat: 1, lng: 1, name: 'fail' }, { lat: 2, lng: 2, name: 'ok' }];
         globalThis.buildJunctionLoop
-            .mockResolvedValueOnce({ outbound: null, return: null, overlap: null, junctions: [] })
+            .mockResolvedValueOnce({ outbound: null, return: null, overlap: null })
             .mockResolvedValueOnce(loop(null));
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
@@ -375,7 +359,6 @@ describe('findBestLoop budget-aware ranking', () => {
             outbound: { coords: ['o'], distance: totalKm * 500 },
             return:   { coords: ['r'], distance: totalKm * 500 },
             overlap,
-            junctions: [{ j: 1 }],
         };
     }
     // Two candidates: a sprawling loop with tidy legs, then a compact loop with
@@ -446,7 +429,7 @@ describe('buildRouteForDestination', () => {
     test('round-trip → findBestLoop path, returns the substituted best loop', async () => {
         const better = { lat: 62, lng: 26, name: 'Better' };
         globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1, junctions: [{ j: 1 }],
+            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
         });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [better], dest, destName: 'Dest', existingDests: [],
@@ -468,7 +451,7 @@ describe('buildRouteForDestination', () => {
     // would silently downgrade to buildRouteForMode's single-shot buildLoop).
     test('round-trip still takes the multi-candidate findBestLoop path with no smartRouting key at all', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1, junctions: [{ j: 1 }],
+            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
         });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
@@ -485,14 +468,13 @@ describe('buildRouteForDestination', () => {
         expect(built.dest).toBe(dest);
         expect(built.outbound).toBeUndefined();
         expect(built.return).toBeUndefined();
-        expect(built.junctions).toBeNull();
         expect(built.overlap).toBeNull();
     });
 
     // one-way builds never take the junction-retry loop. They dispatch through
     // buildRouteForMode with no smartRouting key — tripMode is the whole signal.
-    test('one-way builds are unchanged → buildRouteForMode path, junctions/overlap null', async () => {
-        globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null, junctions: null });
+    test('one-way builds are unchanged → buildRouteForMode path, overlap null', async () => {
+        globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
             maxKm: 5, tripMode: 'one-way', spread: {}, winterMode: true, onProgress: vi.fn() });
@@ -502,7 +484,6 @@ describe('buildRouteForDestination', () => {
         expect(opts).not.toHaveProperty('smartRouting');
         expect(built.dest).toBe(dest);
         expect(built.outbound).toEqual({ coords: ['ow'] });
-        expect(built.junctions).toBeNull();
         expect(built.overlap).toBeNull();
     });
 
@@ -510,7 +491,7 @@ describe('buildRouteForDestination', () => {
 
     test('a degraded round trip still skips junctions and candidate retries', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
-            outbound: { coords: ['lo'] }, return: { coords: ['lr'] }, junctions: null });
+            outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
             maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
@@ -528,7 +509,7 @@ describe('buildRouteForDestination', () => {
     // hurts most. Every other degraded test leaves the flag at its default.
     test('a degraded round trip still forwards avoidBacktracking', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
-            outbound: { coords: ['lo'] }, return: { coords: ['lr'] }, junctions: null });
+            outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
             maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
@@ -540,7 +521,7 @@ describe('buildRouteForDestination', () => {
     test('a healthy round trip forwards avoidBacktracking through findBestLoop', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
             outbound: { coords: ['o'], distance: 2500 }, return: { coords: ['r'], distance: 2500 },
-            overlap: 0.1, junctions: [{ j: 1 }],
+            overlap: 0.1,
         });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
@@ -556,7 +537,7 @@ describe('buildRouteForDestination', () => {
             { lat: 3, lng: 3, name: 'c' },
         ];
         globalThis.buildRouteForMode.mockResolvedValue({
-            outbound: { coords: ['lo'] }, return: { coords: ['lr'] }, junctions: null });
+            outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: pool, dest: pool[0], destName: 'a', existingDests: [],
             maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
@@ -569,7 +550,7 @@ describe('buildRouteForDestination', () => {
 
     test('a non-degraded round trip still uses findBestLoop', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1, junctions: [{ j: 1 }],
+            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
         });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
@@ -581,7 +562,7 @@ describe('buildRouteForDestination', () => {
     });
 
     test('one-way builds are unaffected by degraded', async () => {
-        globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null, junctions: null });
+        globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
             maxKm: 5, tripMode: 'one-way', spread: {}, winterMode: true,

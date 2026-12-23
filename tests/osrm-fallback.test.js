@@ -10,7 +10,7 @@
  * req/sec fair-use cap, so every public request is paced through a shared
  * throttle queue.
  *
- * tests/osrm.test.js pins tryOsrm/tryNearest/screeningTableFn's parsing, and
+ * tests/osrm.test.js pins tryRoute/tryNearest/screeningTableFn's parsing, and
  * the loop-builder suites the builders, against a single (self-hosted-only)
  * backend, and only
  * incidentally exercises the "does it latch" split. This file is the one
@@ -70,14 +70,14 @@ const ROUTE_SUFFIX = '24,60;24.1,60.1?overview=full&geometries=geojson&steps=tru
 const VIA = { lat: 60, lng: 24 };
 const NEAREST_SUFFIX = `${VIA.lng},${VIA.lat}?number=1`;
 
-// ── tryOsrm: self-hosted healthy / down / recovering ────────────────────────
+// ── tryRoute: self-hosted healthy / down / recovering ────────────────────────
 
 describe('OSRM public fallback — route', () => {
     test('uses the self-hosted base while healthy', async () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: (u) => echoRoute(u),
         });
-        const out = await globalThis.tryOsrm(ROUTE_SUFFIX);
+        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(out).toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(String(fetch.mock.calls[0][0])).toBe(`${globalThis.OSRM_FI_BASE}/${ROUTE_SUFFIX}`);
@@ -89,7 +89,7 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => { throw new Error('net down'); },
             public: (u) => echoRoute(u),
         });
-        const out = await globalThis.tryOsrm(ROUTE_SUFFIX);
+        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(out).toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(String(fetch.mock.calls[0][0])).toBe(`${globalThis.OSRM_FI_BASE}/${ROUTE_SUFFIX}`);
@@ -102,7 +102,7 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => jsonResponse({}, { status: 502 }),
             public: (u) => echoRoute(u),
         });
-        const out = await globalThis.tryOsrm(ROUTE_SUFFIX);
+        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(out).toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(globalThis.isSelfHostedDown()).toBe(true);
@@ -112,7 +112,7 @@ describe('OSRM public fallback — route', () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse({ routes: [] }),
         });
-        await expect(globalThis.tryOsrm(ROUTE_SUFFIX)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -121,7 +121,7 @@ describe('OSRM public fallback — route', () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse({ routes: [{ geometry: { coordinates: [] }, duration: 1, distance: 1 }] }),
         });
-        await expect(globalThis.tryOsrm(ROUTE_SUFFIX)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -135,13 +135,13 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => { throw new Error('net down'); },
             public: (u) => echoRoute(u),
         });
-        await globalThis.tryOsrm(ROUTE_SUFFIX);
+        await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(globalThis.isSelfHostedDown()).toBe(true);
 
         const fetch = installOsrmBackendFetch({
             public: (u) => echoRoute(u),
         });
-        const p2 = globalThis.tryOsrm(ROUTE_SUFFIX);
+        const p2 = globalThis.tryRoute(ROUTE_SUFFIX);
         await vi.advanceTimersByTimeAsync(globalThis.PUBLIC_MIN_GAP_MS);
         const out = await p2;
         expect(out).toBeTruthy();
@@ -156,7 +156,7 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => { throw new Error('net down'); },
             public: (u) => echoRoute(u),
         });
-        await globalThis.tryOsrm(ROUTE_SUFFIX);
+        await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(globalThis.isSelfHostedDown()).toBe(true);
 
         await vi.advanceTimersByTimeAsync(globalThis.SELF_HOSTED_RETRY_MS - 1000);
@@ -168,7 +168,7 @@ describe('OSRM public fallback — route', () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: (u) => echoRoute(u),
         });
-        const out = await globalThis.tryOsrm(ROUTE_SUFFIX);
+        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(out).toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(String(fetch.mock.calls[0][0])).toBe(`${globalThis.OSRM_FI_BASE}/${ROUTE_SUFFIX}`);
@@ -184,12 +184,12 @@ describe('OSRM public fallback — route', () => {
 
         // First call: trips the latch, then makes the first-ever public
         // request — nothing queued ahead of it, so no wait.
-        await globalThis.tryOsrm(ROUTE_SUFFIX);
+        await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(globalThis.isSelfHostedDown()).toBe(true);
 
         // Second call: latched already, so it's public-only — but it must
         // wait out the gap since the first public request.
-        const p2 = globalThis.tryOsrm(ROUTE_SUFFIX);
+        const p2 = globalThis.tryRoute(ROUTE_SUFFIX);
         await vi.advanceTimersByTimeAsync(globalThis.PUBLIC_MIN_GAP_MS);
         await p2;
 
@@ -203,7 +203,7 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => { throw new Error('down'); },
             public: (u) => echoRoute(u),
         });
-        await globalThis.tryOsrm(ROUTE_SUFFIX); // sets lastPublicRequestAt
+        await globalThis.tryRoute(ROUTE_SUFFIX); // sets lastPublicRequestAt
 
         globalThis.resetOsrmFallbackState();
         expect(globalThis.isSelfHostedDown()).toBe(false);
@@ -215,7 +215,7 @@ describe('OSRM public fallback — route', () => {
             selfHosted: () => { throw new Error('down'); },
             public: (u) => echoRoute(u),
         });
-        await expect(globalThis.tryOsrm(ROUTE_SUFFIX)).resolves.toBeTruthy();
+        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(2); // self-hosted + public, no extra wait needed
     });
 });
@@ -273,7 +273,7 @@ describe('the self-hosted-down latch is shared across route/nearest/table', () =
             selfHosted: () => { throw new Error('down'); },
             public: (u) => echoRoute(u),
         });
-        await globalThis.tryOsrm(ROUTE_SUFFIX);
+        await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(globalThis.isSelfHostedDown()).toBe(true);
 
         const fetch = installOsrmBackendFetch({ public: (u) => echoNearest(u) });
@@ -363,7 +363,7 @@ describe('OSRM business codes are not an outage', () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse({ code: 'NoRoute', routes: [] }, { status: 400 }),
         });
-        await expect(globalThis.tryOsrm(ROUTE_SUFFIX)).resolves.toBeNull();
+        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
@@ -382,7 +382,7 @@ describe('OSRM business codes are not an outage', () => {
             selfHosted: () => jsonResponse('bad gateway', { status: 400 }),
             public: (u) => echoRoute(u),
         });
-        const out = await globalThis.tryOsrm(ROUTE_SUFFIX);
+        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
         expect(out).toBeTruthy();
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(globalThis.isSelfHostedDown()).toBe(true);

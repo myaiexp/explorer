@@ -17,7 +17,6 @@
 //                    buildJunctionLoop for the corridor cache key (junction loops only)
 //   onProgress       msg => void — forwarded to buildJunctionLoop; also used
 //                    to emit buildingMessage (see below)
-//   cachedJunctions  prior junction pool to reuse (junction loops only); default null
 //   buildingMessage  if set, emitted via onProgress before the one-way / plain
 //                    loop builds; junction loops report their own progress from
 //                    buildJunctionLoop, so the message is skipped there. default null
@@ -42,27 +41,26 @@
 //                    it is pure geometry, so it applies equally to a junction
 //                    loop and a plain one, and one-way has no envelope to widen.
 //
-// Returns { outbound, return, junctions }. junctions is null except for the
-// junction-loop branch, which returns the pool buildJunctionLoop used or fetched.
+// Returns { outbound, return }. A leg that failed to route is null.
 async function buildRouteForMode(startLat, startLng, destLat, destLng, {
     tripMode, winterMode, maxKm, onProgress,
-    cachedJunctions = null, buildingMessage = null, spread = undefined, degraded = false,
+    buildingMessage = null, spread = undefined, degraded = false,
     avoidBacktracking = false,
 } = {}) {
     if (tripMode === 'one-way') {
         if (buildingMessage && onProgress) onProgress(buildingMessage);
         const outbound = await buildOneWay(startLat, startLng, destLat, destLng);
-        return { outbound, return: null, junctions: null };
+        return { outbound, return: null };
     }
     if (!degraded) {
         const result = await buildJunctionLoop(
             startLat, startLng, destLat, destLng,
-            { maxKm, onProgress, cachedJunctions, winterMode, spread, avoidBacktracking });
-        return { outbound: result.outbound, return: result.return, junctions: result.junctions };
+            { maxKm, onProgress, winterMode, spread, avoidBacktracking });
+        return { outbound: result.outbound, return: result.return };
     }
     if (buildingMessage && onProgress) onProgress(buildingMessage);
     const loop = await buildLoop(startLat, startLng, destLat, destLng, spread, { degraded, avoidBacktracking });
-    return { outbound: loop.outbound, return: loop.return, junctions: null };
+    return { outbound: loop.outbound, return: loop.return };
 }
 
 globalThis.buildRouteForMode = buildRouteForMode;

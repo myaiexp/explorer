@@ -37,8 +37,7 @@ beforeEach(() => {
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.displayRoute = (args) => {
     displayRouteCalls.push(args);
-    // Shape enough for buildAndDisplay to stash junctions on the session.
-    return { ...args, junctions: null };
+    return { ...args };
   };
   globalThis.saveToHistory = (session) => { saveToHistoryCalls.push(session); };
   globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
@@ -52,7 +51,6 @@ beforeEach(() => {
     return {
       outbound: { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 3000, duration: 2000 },
       return: { coords: [[62.2, 25.8], [62.1, 25.7]], distance: 3000, duration: 2000 },
-      junctions: [{ lat: 62.15, lng: 25.75 }],
     };
   };
 
@@ -215,8 +213,6 @@ describe('buildAndDisplay — successful build persists', () => {
     expect(buildRouteCalls).toHaveLength(1);
     expect(displayRouteCalls).toHaveLength(1);
     expect(saveToHistoryCalls).toHaveLength(1);
-    // Junction pool from the build is stashed on the session that was persisted.
-    expect(saveToHistoryCalls[0].junctions).toEqual([{ lat: 62.15, lng: 25.75 }]);
     // Pick-on-map / share-link have no category of their own; passing null
     // (not omitting the field) is what stops displayRoute inheriting the form.
     expect(displayRouteCalls[0].poiCategory).toBeNull();
@@ -231,7 +227,6 @@ describe('buildAndDisplay — successful build persists', () => {
       return {
         outbound: { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 3000, duration: 2000 },
         return: null,
-        junctions: null,
       };
     };
 
@@ -347,7 +342,7 @@ describe('buildAndDisplay — successful build persists', () => {
 
   test('does not persist a fake walk when the build returns no outbound leg', async () => {
     globalThis.buildRouteForMode = async () => ({
-      outbound: undefined, return: undefined, junctions: null,
+      outbound: undefined, return: undefined,
     });
 
     await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
@@ -363,7 +358,7 @@ describe('buildAndDisplay — successful build persists', () => {
 
   test('does not persist a truthy outbound with empty coords (finding #7926)', async () => {
     globalThis.buildRouteForMode = async () => ({
-      outbound: { coords: [], duration: 1, distance: 1 }, return: null, junctions: null,
+      outbound: { coords: [], duration: 1, distance: 1 }, return: null,
     });
 
     await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
