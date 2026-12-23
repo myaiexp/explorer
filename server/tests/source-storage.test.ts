@@ -98,11 +98,27 @@ describe('what counts as one source', () => {
   });
 });
 
+// Random text in which no three characters in a row occur twice. Upper case, so that
+// it cannot repeat a lower-case key stored in front of it either.
+function unrepeating(chars: number): string {
+  const seen = new Set<string>();
+  let text = '';
+  while (text.length < chars) {
+    const next = text + noise(1).toUpperCase();
+    const run = next.slice(-3);
+    if (seen.has(run)) continue;
+    seen.add(run);
+    text = next;
+  }
+  return text;
+}
+
 // Text length says little about disk size: repeats compress away, and Postgres stores
-// a jsonb number in 12 bytes that JSON writes in 2. Random text in front stops the
-// compressor from trying.
+// a jsonb number in 12 bytes that JSON writes in 2. The compressor gives up when the
+// first 1,024 bytes hold no repeat, so the text in front must not have one: plain
+// noise() has one often enough to compress the numbers away in about a fifth of runs.
 const repeats = (chars: number) => ({ blob: 'a'.repeat(chars) });
-const bulkyNumbers = (count: number) => ({ a: noise(2_000), bb: Array(count).fill(1) });
+const bulkyNumbers = (count: number) => ({ a: unrepeating(2_000), bb: Array(count).fill(1) });
 
 describe('growth on disk that the text length does not show', () => {
   test('replacing compressible text with random text of the same length is growth', async () => {
