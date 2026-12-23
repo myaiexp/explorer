@@ -1,7 +1,7 @@
 // Integration tests for POST /api/:username/import — atomic replace, validation and size limits.
 import { describe, test, expect, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { app, db, truncateAll, createTestAccount, authHeaders, insertTestVisit, insertTestFavorite, resetRateLimiter, VISIT_BODY } from './helpers.js';
+import { app, db, truncateAll, createTestAccount, authHeaders, insertTestVisit, makeVisit, resetRateLimiter, seedAllSections, VISIT_BODY } from './helpers.js';
 import { schema } from '../src/db.js';
 import {
   MAX_IMPORT_BODY_BYTES,
@@ -11,16 +11,6 @@ import {
 beforeEach(async () => {
   await truncateAll();
   resetRateLimiter();
-});
-
-const makeVisit = (id: string) => ({
-  id,
-  date: VISIT_BODY.date,
-  startLat: VISIT_BODY.startLat,
-  startLng: VISIT_BODY.startLng,
-  destLat: VISIT_BODY.destLat,
-  destLng: VISIT_BODY.destLng,
-  distance: VISIT_BODY.distance,
 });
 
 describe('POST /api/:username/import', () => {
@@ -94,7 +84,7 @@ describe('POST /api/:username/import', () => {
     expect(res.status).toBe(400);
   });
 
-  test('rolls back on partial failure — invalid visit row leaves DB unchanged', async () => {
+  test('one invalid row rejects the whole import before any write', async () => {
     const { username: u, token } = await createTestAccount();
     await insertTestVisit(u, 'existing');
 
@@ -115,7 +105,8 @@ describe('POST /api/:username/import', () => {
     });
     expect(res.status).toBe(400);
 
-    // Original visit still present
+    // Rejected by validation, so the replace transaction never started. Its rollback
+    // is covered in import-transaction.test.ts.
     const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, u));
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe('existing');
@@ -234,23 +225,6 @@ describe('POST /api/:username/import', () => {
   // So omitting a section is equivalent to passing it empty — its existing rows are wiped.
   // These tests pin that destructive contract; they are not asserting a merge.
   describe('partial payload (subset of section keys)', () => {
-    // Seed one row in every section so we can prove exactly which survive a partial import.
-    async function seedAllSections(u: string): Promise<void> {
-      await insertTestVisit(u, 'seed-visit');
-      await insertTestFavorite(u, 'seed-fav');
-      await db.insert(schema.savedLocations).values({ id: 'seed-sl', username: u, label: 'Seed', value: '60,25' });
-      await db.insert(schema.history).values({
-        id: 'seed-hist',
-        username: u,
-        date: VISIT_BODY.date,
-        startLat: VISIT_BODY.startLat,
-        startLng: VISIT_BODY.startLng,
-        destLat: VISIT_BODY.destLat,
-        destLng: VISIT_BODY.destLng,
-        distance: VISIT_BODY.distance,
-      });
-    }
-
     test('only visits present — replaces visits, wipes the three omitted sections', async () => {
       const { username: u, token } = await createTestAccount();
       await seedAllSections(u);

@@ -65,11 +65,17 @@ function applyImportedVisits(parsed) {
     }
 
     const existing = getVisits();
-    const existingIds = new Set(existing.map(v => v.id));
+    const seenIds = new Set(existing.map(v => v.id));
     // Dedupe on the file's own ids, before back-filling: an id minted first would
     // never match anything, so re-importing a file whose rows carry no ids would
-    // duplicate every walk on every import.
-    const newEntries = normalized.filter(v => v.id === null || !existingIds.has(v.id));
+    // duplicate every walk on every import. An id repeated within the file is the
+    // same walk again, exactly as if the rows had come from two files.
+    const newEntries = normalized.filter(v => {
+        if (v.id === null) return true;
+        if (seenIds.has(v.id)) return false;
+        seenIds.add(v.id);
+        return true;
+    });
     for (const v of newEntries) {
         if (!v.id) v.id = crypto.randomUUID();
     }

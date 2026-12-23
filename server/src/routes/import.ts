@@ -27,6 +27,11 @@ import {
 // owner (delete key) — enough to drive the generic replace transaction below.
 type UserTable = PgTable & { username: PgColumn };
 
+// Rows per INSERT. Postgres takes at most 65,535 bind parameters per statement and a
+// visit uses 16, so a section at MAX_ROWS_PER_SECTION does not fit in one; drizzle
+// also overflows the call stack building a statement that large.
+const INSERT_CHUNK_ROWS = 1_000;
+
 // Collapse a { error } row-validator into the bulk-import shape: non-object or
 // invalid → null. Every section adapter is the same three steps over a shared
 // validator (lib/validate-rows.ts): guard the row is an object, delegate with
@@ -178,7 +183,10 @@ export function importRoutes(db: Db, opts: { maxStoredBytes?: number } = {}): Ho
         await tx.delete(table).where(eq(table.username, username));
       }
       for (const { table, rows } of collected) {
-        if (rows.length > 0) await tx.insert(table).values(rows as PgInsertValue<UserTable>[]);
+        for (let i = 0; i < rows.length; i += INSERT_CHUNK_ROWS) {
+          const chunk = rows.slice(i, i + INSERT_CHUNK_ROWS);
+          await tx.insert(table).values(chunk as PgInsertValue<UserTable>[]);
+        }
       }
     });
 

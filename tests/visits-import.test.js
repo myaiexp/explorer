@@ -134,6 +134,20 @@ describe('applyImportedVisits — merge contract', () => {
     expect(new Set(stored().map((v) => v.id)).size).toBe(2);
   });
 
+  test('a repeated id within one file keeps the first row only', () => {
+    // Two stored rows sharing an id would be one cloud row, the second put
+    // overwriting the first. Same result as importing the rows as two files.
+    const result = applyImportedVisits([
+      validRow({ id: 'x' }),
+      validRow({ id: 'x', destName: 'Other' }),
+      validRow({ id: 'y' }),
+    ]);
+
+    expect(result).toEqual({ added: 2, skipped: 0 });
+    expect(stored().map((v) => [v.id, v.destName])).toEqual([['x', 'Harju'], ['y', 'Harju']]);
+    expect(puts().map((m) => m.id)).toEqual(['x', 'y']);
+  });
+
   test('re-importing the same exported file adds nothing', () => {
     const file = [validRow(), validRow({ id: 'v2' })];
     applyImportedVisits(file);

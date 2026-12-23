@@ -75,3 +75,14 @@ export async function insertTestFavorite(username: string, id = 'test-fav-1'): P
     payload: { name: 'Test Place', lat: 60.0, lng: 25.0 },
   });
 }
+
+// Minimal valid visit/history row for an import body — required fields only.
+export const makeVisit = (id: string) => ({ id, ...VISIT_BODY });
+
+// One row in every section, so a test can prove exactly which ones survive.
+export async function seedAllSections(username: string): Promise<void> {
+  await insertTestVisit(username, 'seed-visit');
+  await insertTestFavorite(username, 'seed-fav');
+  await db.insert(schema.savedLocations).values({ id: 'seed-sl', username, label: 'Seed', value: '60,25' });
+  await db.insert(schema.history).values({ username, ...makeVisit('seed-hist') });
+}
