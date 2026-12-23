@@ -24,6 +24,8 @@ const ISOLATED_ENV = [
     'CACHE_MAX_ENTRIES',
     'CACHE_MAX_POINTS',
     'CACHE_SAVE_DEBOUNCE_MS',
+    'HOST',
+    'PORT',
 ] as const;
 
 export function tmpDir(prefix = 'jcache-'): string {

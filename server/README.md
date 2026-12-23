@@ -22,8 +22,10 @@ guarded (`scripts/db-migrate.ts`): from a worktree it **refuses** a pending
 migration containing destructive DDL (drop, rename, truncate, `SET NOT NULL`,
 a type change) and points at `deploy`, which runs drizzle-kit from
 `~/Projects/wander` right after the push. Additive DDL still applies
-straight from a worktree. `--force` overrides. The policy is two pure modules,
-`src/lib/migrate-guard.ts` and `src/lib/destructive-ddl.ts`. Their inputs come from
+straight from a worktree. `--force` overrides. `src/lib/guarded-migrate.ts` runs the
+sequence and `src/lib/pending-migrations.ts` reads the journal and `.sql` files. The
+policy is two pure modules, `src/lib/migrate-guard.ts` and
+`src/lib/destructive-ddl.ts`. Their other inputs come from
 `src/lib/main-checkout.ts` (worktree or main checkout, tested against real git) and
 `src/lib/last-applied-migration.ts` (what is applied, tested against `wander_test`).
 
