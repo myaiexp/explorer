@@ -5,15 +5,17 @@ import type { Db } from '../db.js';
 import { schema } from '../db.js';
 import { createAccount } from '../username.js';
 import { clientIpForStorage } from '../lib/client-ip.js';
+import { SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
 import { accountCreationRateLimit, readRateLimit } from '../middleware/rate-limit.js';
 import { accountAuth } from '../middleware/auth.js';
 
-export function accountsRoutes(db: Db): Hono {
+export function accountsRoutes(db: Db, storage: ServiceStorage): Hono {
   const app = new Hono();
 
   // POST /accounts — create a new account. Returns the secret token (the only
   // time it is ever sent back); the client must persist it to retain access.
   app.post('/accounts', accountCreationRateLimit(), async (c) => {
+    if (await storage.isFull()) return c.json({ error: SERVICE_FULL_ERROR }, 507);
     // Only records the client hop when the peer is a trusted proxy (nginx).
     // Raw client XFF from untrusted peers is ignored — see lib/client-ip.ts.
     const ip = clientIpForStorage(c);

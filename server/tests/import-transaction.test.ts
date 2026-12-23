@@ -1,5 +1,5 @@
 // Integration tests for the replace transaction behind POST /api/:username/import —
-// rollback when Postgres refuses a write, and a full account at the row cap.
+// rollback when Postgres refuses a write, simultaneous imports, and a full account at the row cap.
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { app, db, truncateAll, createTestAccount, authHeaders, makeVisit, resetRateLimiter, seedAllSections } from './helpers.js';
@@ -60,6 +60,17 @@ describe('POST /api/:username/import — replace transaction', () => {
       visits: ['seed-visit'], favorites: ['seed-fav'], savedLocations: ['seed-sl'], history: ['seed-hist'],
     });
     expect(await storedIds(u)).toEqual(before);
+  });
+
+  // Without the account lock each DELETE misses the rows the others have not yet
+  // committed, and the account keeps all of them, past every per-account cap.
+  test('simultaneous imports replace each other instead of adding up', async () => {
+    const { username: u, token } = await createTestAccount();
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => postImport(u, token, { visits: [makeVisit(`from-${i}`)] })),
+    );
+    expect(responses.map((r) => r.status)).toEqual(Array(6).fill(204));
+    expect((await storedIds(u)).visits).toHaveLength(1);
   });
 
   // One INSERT for a full section would need more bind parameters than Postgres's

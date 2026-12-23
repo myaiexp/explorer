@@ -1,5 +1,5 @@
 // The cloud-backup section registry — names, tables, and which columns count as
-// stored jsonb. The archive pager and the storage budget both read it, so the
+// stored bytes. The archive pager and the storage budget both read it, so the
 // two cannot disagree on a section or a column.
 import { getTableColumns, getTableName, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
@@ -16,29 +16,32 @@ export interface SectionDescriptor {
   table: PgTable & { id: PgColumn; username: PgColumn };
   // Newest-first archive order.
   sortColumn: PgColumn;
-  // Row properties holding jsonb. Empty for saved_locations, whose rows are
-  // length-capped text and only bounded by the row count.
-  jsonbFields: string[];
-  // Stored jsonb bytes of one row, as SQL. octet_length(::text) is the
+  // Row properties whose size the client chooses: every text and jsonb column. The
+  // others are fixed-width, so the row count alone bounds them.
+  countedFields: Array<{ field: string; jsonb: boolean }>;
+  // Bytes of those columns in one row, as SQL. octet_length(::text) is the
   // uncompressed text; pg_column_size is TOAST-compressed and would under-count.
   rowBytes: SQL;
 }
 
-// jsonb columns are read off the drizzle table, not listed: a column added in
+// Counted columns are read off the drizzle table, not listed: a column added in
 // schema.ts is charged to the quota without a second edit.
 function describeSection(
   table: SectionDescriptor['table'],
   sortColumn: PgColumn,
 ): SectionDescriptor {
-  const jsonb = Object.entries(getTableColumns(table)).filter(
-    ([, column]) => column.getSQLType() === 'jsonb',
+  const counted = Object.entries(getTableColumns(table)).filter(([, column]) =>
+    ['text', 'jsonb'].includes(column.getSQLType()),
   );
-  const terms = jsonb.map(([, column]) => sql`COALESCE(octet_length(${column}::text), 0)`);
+  const terms = counted.map(([, column]) => sql`COALESCE(octet_length(${column}::text), 0)`);
   return {
     table,
     sortColumn,
-    jsonbFields: jsonb.map(([field]) => field),
-    rowBytes: terms.length > 0 ? sql.join(terms, sql` + `) : sql`0`,
+    countedFields: counted.map(([field, column]) => ({
+      field,
+      jsonb: column.getSQLType() === 'jsonb',
+    })),
+    rowBytes: sql.join(terms, sql` + `),
   };
 }
 

@@ -43,15 +43,15 @@ describe('saved-locations PUT', () => {
     expect(await res.json()).toEqual({ error: 'Missing required field: value' });
   });
 
-  it('still inserts at the stored-bytes budget (saved-locations add no jsonb)', async () => {
+  it('returns 409 at the stored-bytes budget', async () => {
     const { db, ops } = makeFakeDb({ userExists: true, storedBytes: MAX_STORED_BYTES });
     const app = sectionsRoutes(db);
     const res = await app.request(
       '/alice/saved-locations/s-at-cap',
       jsonReq('PUT', { label: 'Home', value: '60.1,24.9' }),
     );
-    expect(res.status).toBe(204);
-    expect(ops).toHaveLength(1);
+    expect(res.status).toBe(409);
+    expect(ops).toHaveLength(0);
   });
 });
 

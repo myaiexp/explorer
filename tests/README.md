@@ -87,7 +87,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
 | `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (undoing an adopt that could not be completed), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
 | `sync-flush.js` | `sync-flush.test.js`, `sync-flush-retry-after.test.js` (how long a 429 waits) |
-| `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 hold and retry) |
+| `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
 | `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 

@@ -1,4 +1,4 @@
-// Unit tests for stored-jsonb budget helpers and snapshot-size fallbacks.
+// Unit tests for stored-bytes budget helpers and snapshot-size fallbacks.
 import { describe, it, expect } from 'vitest';
 import { schema } from '../db.js';
 import {
@@ -9,7 +9,7 @@ import {
 import {
   estimateRowStoredBytes,
   estimateStoredSnapshotBytes,
-  incomingJsonbBytes,
+  incomingStoredBytes,
   storedJsonbBytes,
   wouldExceedStoredBudget,
 } from './snapshot-size.js';
@@ -81,31 +81,38 @@ describe('storedJsonbBytes', () => {
   });
 });
 
-describe('incomingJsonbBytes', () => {
-  it('counts favorite payload only', () => {
+describe('incomingStoredBytes', () => {
+  it('counts a favorite payload plus its id and username', () => {
     const payload = { destName: 'park', blob: 'x'.repeat(100) };
-    expect(incomingJsonbBytes(schema.favorites, { payload })).toBe(storedJsonbBytes(payload));
+    expect(incomingStoredBytes(schema.favorites, { id: 'f1', username: 'alice', payload })).toBe(
+      storedJsonbBytes(payload) + 'f1alice'.length,
+    );
   });
 
-  it('sums visit/history polylines and ignores other columns', () => {
+  it('counts visit and history text beside the polylines', () => {
     const routeCoords = [[60.1, 24.9], [60.2, 25.0]];
     const returnRouteCoords = [[60.2, 25.0], [60.1, 24.9]];
-    const row = { routeCoords, returnRouteCoords, destName: 'x'.repeat(500) };
-    expect(incomingJsonbBytes(schema.visits, row)).toBe(
-      storedJsonbBytes(routeCoords) + storedJsonbBytes(returnRouteCoords),
-    );
-    expect(incomingJsonbBytes(schema.history, row)).toBe(
-      storedJsonbBytes(routeCoords) + storedJsonbBytes(returnRouteCoords),
+    const row = {
+      routeCoords, returnRouteCoords,
+      destName: 'x'.repeat(2000), startLabel: 'y'.repeat(500), tripMode: 'z'.repeat(500),
+    };
+    const coords = storedJsonbBytes(routeCoords) + storedJsonbBytes(returnRouteCoords);
+    expect(incomingStoredBytes(schema.history, row)).toBe(coords + 3000);
+    expect(incomingStoredBytes(schema.visits, { ...row, poiCategory: 'p'.repeat(500) })).toBe(
+      coords + 3500,
     );
   });
 
-  it('is 0 for saved-locations and for trips without coords', () => {
-    expect(incomingJsonbBytes(schema.savedLocations, { label: 'Home', value: '60,25' })).toBe(0);
-    expect(incomingJsonbBytes(schema.visits, { destName: 'no coords' })).toBe(0);
+  it('counts saved-location text as UTF-8 bytes', () => {
+    expect(incomingStoredBytes(schema.savedLocations, { label: 'Töölö', value: '60,25' })).toBe(13);
+  });
+
+  it('counts a null or absent column, and a fixed-width one, as 0', () => {
+    expect(incomingStoredBytes(schema.visits, { destName: null, distance: 5, date: 'x' })).toBe(0);
   });
 
   it('throws on a table that is not a cloud section', () => {
-    expect(() => incomingJsonbBytes(schema.accounts, {})).toThrow(/accounts/);
+    expect(() => incomingStoredBytes(schema.accounts, {})).toThrow(/accounts/);
   });
 });
 
@@ -113,11 +120,6 @@ describe('estimateRowStoredBytes', () => {
   it('throws on a table that is not a cloud section instead of measuring visits', async () => {
     const db = fakeDb([{ bytes: 4096 }]);
     await expect(estimateRowStoredBytes(db, schema.accounts, 'u', 'id')).rejects.toThrow(/accounts/);
-  });
-
-  it('is 0 for saved-locations without querying', async () => {
-    const db = { execute: async () => { throw new Error('queried'); } };
-    expect(await estimateRowStoredBytes(db, schema.savedLocations, 'u', 'id')).toBe(0);
   });
 });
 
@@ -137,7 +139,7 @@ describe('wouldExceedStoredBudget', () => {
     expect(wouldExceedStoredBudget(50, MAX_STORED_BYTES + 500, 100)).toBe(false); // shrink
   });
 
-  it('allows a 0-byte insert (saved-locations) at or over the budget', () => {
+  it('allows a 0-byte write at or over the budget', () => {
     expect(wouldExceedStoredBudget(0, MAX_STORED_BYTES, 0)).toBe(false);
     expect(wouldExceedStoredBudget(0, MAX_STORED_BYTES + 1, 0)).toBe(false);
   });

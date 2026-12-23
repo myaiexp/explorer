@@ -85,16 +85,37 @@ client's flush worker honours.
   (`MAX_FAVORITE_PAYLOAD_DEPTH`); the client's `sync-repair.js` applies the same two.
 - Per-section PUT inserts and bulk import are capped at 10,000 rows
   (`MAX_ROWS_PER_SECTION`). Updates of an existing id are always allowed.
-- Per-account stored jsonb is capped at 32 MiB (`MAX_STORED_BYTES`, same
-  `octet_length` estimator as GET). Growing PUTs 409, growing imports 400;
-  shrinks and saved-location writes still go through. Row count × per-row
-  caps alone would allow ~5 GiB of favorites JSONB.
+- Each account may store 32 MiB (`MAX_STORED_BYTES`), counted as the
+  `octet_length` of every text and jsonb column, the same estimator GET uses.
+  Growing PUTs 409, imports over it 400; shrinks still go through. Row count ×
+  per-row caps alone would allow ~5 GiB of favorites JSONB.
+- The whole database may reach 1 GiB (`MAX_SERVICE_BYTES`, measured with
+  `pg_database_size` at most every 5 s). Past that, new accounts and writes that
+  grow a row or an account get 507; reads, deletes and non-growing writes still
+  work. See **When storage is full**.
 - Default `GET /api/:username` omits visit/history polylines and favorite route
   geometry older than the newest 50 (`GET_GEOMETRY_KEEP`). The DB still stores
   full rows up to `MAX_STORED_BYTES` — cloud is the archive.
-- `?geometry=full` returns the archive only when stored jsonb is under 8 MiB
+- `?geometry=full` returns the archive only when the account stores under 8 MiB
   (`GET_SNAPSHOT_MAX_BYTES`); otherwise 413, so Node never JSON-encodes a
   fill above the dump cap.
+
+## When storage is full
+
+Accounts are anonymous and free, so the ceiling is what keeps them from filling
+the disk Postgres shares with the rest of the VPS. The service logs
+`Storage ceiling passed` once, and each 507 is a 5xx in the nginx access log, which
+helm's `error-tracker.timer` pages on.
+
+Deleting rows does not lower `pg_database_size`: Postgres keeps the freed pages
+for reuse. To reopen the service, find the accounts responsible (group the four
+section tables by `username`), delete them from `accounts` (the sections cascade),
+then run `VACUUM FULL` on the section tables. It locks each table and needs free
+disk for the copy it writes. If the growth is real use, raise `MAX_SERVICE_BYTES`.
+
+Accounts that never stored a row are not expired. Such a row is a few hundred
+bytes and counts toward the ceiling, and deleting one would break the backup link
+of someone who enabled backup before saving a walk.
 
 ## Database timeouts
 
@@ -123,8 +144,8 @@ returned (a hand-built one 400s rather than reaching the `::timestamptz` cast).
 
 A page is cut by whichever of two bounds binds first, and both are needed:
 rows alone do not bound memory (import's 5 MiB body cap lets one visit carry
-megabytes of `routeCoords`), and bytes alone do not either (`saved_locations`
-holds no jsonb, so only the row count stops a 10k-row dump). The byte total is
+megabytes of `routeCoords`), and bytes alone do not either (saved locations
+are tiny, so a whole 10k-row section can fit in the byte budget). The byte total is
 summed in Postgres — the row that would blow `ARCHIVE_PAGE_MAX_BYTES` (2 MiB)
 is never serialized into Node. A page always returns at least one row, so a
 single row above the budget is still retrievable instead of stalling the walk.

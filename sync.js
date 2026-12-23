@@ -2,8 +2,8 @@
 // account/consent state and the authenticated transport; the data-heavy
 // sub-concerns live in sibling modules this file composes:
 //   • sync-flush.js    — the single-flight backoff flush worker, over the durable
-//                        outbox (sync-outbox.js) and the account-full hold
-//                        (sync-quota-hold.js)
+//                        outbox (sync-outbox.js) and the hold for puts refused
+//                        while storage is full (sync-quota-hold.js)
 //   • sync-sections.js — read/merge/normalize/write of the four synced sections
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
 //   • sync-accept.js   — account creation + the first upload of this device, with

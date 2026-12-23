@@ -37,7 +37,7 @@ export const MAX_ROWS_PER_SECTION = 10_000;
 // newest N keep the stored JSONB, older ones are rebuilt from FAVORITE_LIGHT_KEYS
 // so a 10k × 512 KB fill cannot be serialized on the default GET. Writes are
 // also bounded by MAX_STORED_BYTES (cloud is still the archive, not a multi-GB
-// one). `?geometry=full` returns stored rows only when the jsonb is under
+// one). `?geometry=full` returns stored rows only when they total under
 // GET_SNAPSHOT_MAX_BYTES; otherwise 413.
 export const GET_GEOMETRY_KEEP = 50;
 
@@ -54,8 +54,8 @@ export const GET_SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
 // Both bounds are load-bearing and neither subsumes the other. Rows alone do
 // not bound memory: bulk import's 5 MiB body cap lets one visit carry megabytes
 // of routeCoords, so 100 rows could be hundreds of MB. Bytes alone do not bound
-// it either: saved_locations holds no jsonb at all, so its running byte total is
-// zero and only the row count stops a 10k-row dump. A page is cut by whichever
+// it either: a saved location is a few dozen counted bytes, so a whole 10k-row
+// section can fit in one page's byte budget and only the row count stops it. A page is cut by whichever
 // binds first, except that a page always returns at least one row — a single row
 // larger than the budget must still be retrievable or the cursor stalls forever.
 export const ARCHIVE_PAGE_DEFAULT_ROWS = 100;
@@ -65,14 +65,24 @@ export const ARCHIVE_PAGE_MAX_ROWS = 1_000;
 // still sit far under the service's MemoryMax=512M.
 export const ARCHIVE_PAGE_MAX_BYTES = 2 * 1024 * 1024;
 
-// Per-account stored-jsonb budget. Same estimator GET uses
-// (sum of octet_length(::text) on visits/history polylines + favorite payloads).
+// Per-account stored-bytes budget. Same estimator GET uses
+// (sum of octet_length(::text) over every text and jsonb column).
 // Row × per-row caps still allow ~5 GiB of favorites JSONB; this is the disk
 // bound. 32 MiB is larger than GET_SNAPSHOT_MAX_BYTES (cloud is the archive;
 // default GET strips old geometry) and MAX_IMPORT_BODY_BYTES (a legitimate
 // backup always fits). Growing PUTs/imports that would exceed it 409/400;
-// shrinks and saved-location writes (no jsonb) still go through.
+// shrinks still go through.
 export const MAX_STORED_BYTES = 32 * 1024 * 1024;
+
+// Ceiling for the whole database, as pg_database_size reports it. Accounts are
+// free and anonymous, so the per-account budget alone does not bound the disk,
+// which this database shares with everything else on the box. Past it, new accounts
+// and growing writes get 507. 1 GiB is over 100 times the size it had in 2026-12.
+export const MAX_SERVICE_BYTES = 1024 * 1024 * 1024;
+
+// How long one measurement of the database size is reused. It is also how long
+// writes can overshoot the ceiling, so it stays short.
+export const SERVICE_SIZE_TTL_MS = 5_000;
 
 // Scalar bookmark fields copied into an older favorite's GET payload. Route
 // geometry and any attacker-supplied blob keys stay in the DB and out of the

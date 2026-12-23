@@ -8,9 +8,13 @@ import { accountArchiveRoutes } from './routes/account-archive.js';
 import { accountDataRoutes } from './routes/account-data.js';
 import { importRoutes } from './routes/import.js';
 import { sectionsRoutes } from './routes/sections.js';
+import { createServiceStorage } from './lib/service-storage.js';
 
-export function createApp(db: Db): Hono {
+// maxServiceBytes is for tests; production uses MAX_SERVICE_BYTES.
+export function createApp(db: Db, opts: { maxServiceBytes?: number } = {}): Hono {
   const app = new Hono();
+  // One instance for every route, so they share one cached measurement.
+  const storage = createServiceStorage(db, { maxBytes: opts.maxServiceBytes });
 
   // Defense-in-depth security headers. Responses are JSON-only, so a
   // locked-down CSP (default-src 'none') and DENY framing are appropriate —
@@ -47,9 +51,9 @@ export function createApp(db: Db): Hono {
 
   app.get('/api/health', (c) => c.json({ status: 'ok' }));
 
-  app.route('/api', accountsRoutes(db));
-  app.route('/api', sectionsRoutes(db));
-  app.route('/api', importRoutes(db));
+  app.route('/api', accountsRoutes(db, storage));
+  app.route('/api', sectionsRoutes(db, storage));
+  app.route('/api', importRoutes(db, { storage }));
   // Before accountDataRoutes: its GET /:username would not match the three-segment
   // archive path anyway, but keeping the more specific route first states the
   // intent rather than relying on Hono's matcher.
