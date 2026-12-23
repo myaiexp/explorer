@@ -1,6 +1,7 @@
 // Pick-on-map mode — click the map to route to a destination of your choosing.
-// Loaded after map-view.js (map), loading.js, location-input.js (resolveStart)
-// and route-restore.js (buildAndDisplay); resolved as globals at call time.
+// Loaded after map-view.js (map), loading.js, location-input.js (resolveStart),
+// route-options.js (readTripMode) and route-restore.js (buildAndDisplay);
+// resolved as globals at call time.
 // buildAndDisplay clears the map only once the replacement is in hand. Blanking
 // the session here first would leave a throw with the panel describing a route
 // the map still showed and the session no longer held.
@@ -23,7 +24,7 @@ async function handlePickClick(e) {
     await withLoading(async (onProgress) => {
         try {
             const { startLat, startLng, locationInput } = await resolveStart();
-            const tripMode = document.querySelector('input[name="tripMode"]:checked').value;
+            const tripMode = readTripMode();
             await buildAndDisplay(startLat, startLng, destLat, destLng, {
                 tripMode, locationInput, destName: null, onProgress,
                 buildingMessage: 'Building route…',

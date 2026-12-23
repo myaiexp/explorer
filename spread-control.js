@@ -1,6 +1,6 @@
 // Spread slider control — the loop-width slider and its debounced auto-reroute.
-// Loaded after route-view.js (renderRouteTail/readRouteBuildOptions), loading.js and
-// session-state.js; resolved as globals at call time.
+// Loaded after route-options.js (readRouteBuildOptions), route-view.js
+// (renderRouteTail), loading.js and session-state.js; resolved as globals at call time.
 
 const SPREAD_DEBOUNCE_MS = 400;   // slider drag
 const SPREAD_STEP_DEBOUNCE_MS = 200; // +/- stepper click

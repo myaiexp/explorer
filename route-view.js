@@ -1,67 +1,19 @@
 // The route view — render a resolved route onto the map + result panel and make
 // it the current session.
 //
+// It renders what it is given and never reads the walk form (route-options.js):
+// the form can change during a build, and a restored entry was built under
+// settings nobody stored.
+//
 // Loaded after geometry.js, session-state.js and result-panel.js (the
 // collaborators tests load for real).
 //
 // map-view.js (markers/polylines/route color), session.js
-// (computeRouteTotals/routeSessionFields), elevation.js, favorites.js, and
-// osrm.js (isSelfHostedDown) resolve as globals at call time — tests fake
-// them. Every path that puts a route on screen ends up in displayRoute:
-// generate.js directly, pick-mode.js / share-link.js / the history + favorites
-// lists via route-restore.js, and spread-control.js via renderRouteTail.
-
-// ─── Spread slider (UI) ───────────────────────────────────────────────────────
-
-// UI-layer wrapper: read the spread slider and compute its params (the pure
-// computeSpreadParams lives in geometry.js). Lives here because every route
-// build reads it and buildDirectionsUrl below needs it; spread-control.js layers
-// the auto-reroute behaviour on top of this module rather than the other way
-// round, so the dependency stays one-directional.
-function getSpreadParams() {
-    return computeSpreadParams(parseInt(document.getElementById('spreadSlider').value, 10));
-}
-
-// UI-layer read of the loop-shape checkbox, in the same spirit as
-// getSpreadParams: shaped as an options object because it is spread straight
-// into loopVias/buildLoopSetup. Two readers need it — readRouteBuildOptions
-// (every route build) and buildDirectionsUrl (the Google Maps link) — and the
-// link has to use the SAME envelope as the route, or it traces an oval the
-// walk never took.
-function getLoopShapeOptions() {
-    return { avoidBacktracking: document.getElementById('avoidBacktracking').checked };
-}
-
-// Routing-mode form state — the one DOM read for winter / maxKm / spread.
-// Shared by buildAndDisplay, rerouteWithCurrentSpread, and generateDestination.
-// A round trip is a junction loop unless degraded; one-way
-// never is. That choice lives in route-dispatch.js (tripMode, then !degraded),
-// not in a flag computed here. generate.js's round-trip path does not dispatch
-// through buildRouteForMode — destination-resolve.js runs the junction-snap
-// retry loop for any non-degraded round trip. winterMode is the checkbox as-is:
-// dest-pool road filtering is independent of loop shape, and buildRouteForMode
-// only consults it on the junction branch. degraded mirrors osrm.js's
-// isSelfHostedDown() latch (resolved as a global at call time) — the only place in the degraded pipeline that touches the DOM/latch;
-// every downstream module takes degraded as a passed-in argument.
-function readRouteBuildOptions(tripMode) {
-    return {
-        tripMode,
-        winterMode: document.getElementById('winterMode').checked,
-        maxKm: parseFloat(document.getElementById('maxDistance').value),
-        spread: getSpreadParams(),
-        degraded: isSelfHostedDown(),
-        ...getLoopShapeOptions(),
-    };
-}
-
-// Trip-mode distance label — the number the user types is one-way km or
-// round-trip km depending on the radio. form-controls.js (change) and
-// settings.js (restore) both call this so the two strings live in one place.
-function syncDistanceLabel() {
-    const isOneWay = document.getElementById('oneWay').checked;
-    document.getElementById('distanceLabel').textContent =
-        isOneWay ? 'One-way distance (km)' : 'Round-trip distance (km)';
-}
+// (computeRouteTotals/routeSessionFields), elevation.js and favorites.js
+// resolve as globals at call time — tests fake them. Every path that puts a
+// route on screen ends up in displayRoute: generate.js directly, pick-mode.js /
+// share-link.js / the history + favorites lists via route-restore.js, and
+// spread-control.js via renderRouteTail.
 
 // ─── Duration badges ──────────────────────────────────────────────────────────
 
@@ -108,24 +60,26 @@ function updateDurationBadges(totalWalkKm, walkDurationSec, tripMode, { noRoute 
 
 // ─── Google Maps directions URL ──────────────────────────────────────────────
 
-function buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode) {
+// Where along each leg the round-trip link pins a waypoint. Three per leg plus
+// the destination is 7, inside the Maps URL limit of 9.
+const LINK_LEG_FRACTIONS = [0.25, 0.5, 0.75];
+
+// Google Maps walking link for the route on screen. A round trip's waypoints are
+// sampled from the drawn legs, not recomputed from the loop settings: a junction
+// loop may have been built in either direction, and a restored entry stores no
+// settings. A leg that did not route adds no waypoints, so with neither leg the
+// link is a plain out-and-back to the destination.
+function buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode, outbound, ret) {
     const base = 'https://www.google.com/maps/dir/?api=1&travelmode=walking';
     if (tripMode === 'one-way') {
         return `${base}&origin=${startLat},${startLng}&destination=${destLat},${destLng}`;
     }
 
-    // Round-trip: reuse geometry.js's loopVias so the Google Maps link traces the
-    // same oval the in-app route does — one source for the envelope geometry.
-    // The return leg walks the left side back toward the start, so reverse it.
-    const { rightVias: outVias, leftVias } =
-        loopVias(startLat, startLng, destLat, destLng, getSpreadParams(), getLoopShapeOptions());
-    const retVias = leftVias.slice().reverse();
-
     const waypoints = [
-        ...outVias.map(p => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`),
-        `${destLat.toFixed(6)},${destLng.toFixed(6)}`,
-        ...retVias.map(p => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`)
-    ].join('|');
+        ...pointsAlongPath(outbound?.coords, LINK_LEG_FRACTIONS),
+        { lat: destLat, lng: destLng },
+        ...pointsAlongPath(ret?.coords, LINK_LEG_FRACTIONS),
+    ].map(p => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join('|');
 
     return `${base}&origin=${startLat},${startLng}&destination=${startLat},${startLng}&waypoints=${waypoints}`;
 }
@@ -161,7 +115,7 @@ function renderRouteTail(startLat, startLng, destLat, destLng, outbound, ret, tr
     updateDurationBadges(totalWalkKm, totalDuration, tripMode, { noRoute, estimated });
 
     document.getElementById('directionsLink').href =
-        buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode);
+        buildDirectionsUrl(startLat, startLng, destLat, destLng, tripMode, outbound, ret);
 
     // Fetch elevation profile (non-blocking); hide any stale chart while it loads.
     const routeCoords = [
@@ -242,10 +196,6 @@ function displayRoute({ startLat, startLng, destLat, destLng, outbound, ret,
     return session;
 }
 
-globalThis.getSpreadParams = getSpreadParams;
-globalThis.getLoopShapeOptions = getLoopShapeOptions;
-globalThis.readRouteBuildOptions = readRouteBuildOptions;
-globalThis.syncDistanceLabel = syncDistanceLabel;
 globalThis.updateDurationBadges = updateDurationBadges;
 globalThis.buildDirectionsUrl = buildDirectionsUrl;
 globalThis.renderRouteTail = renderRouteTail;

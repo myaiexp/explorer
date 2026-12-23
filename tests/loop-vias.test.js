@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Tests for loopVias (geometry.js) — the single source for the loop envelope
- * vias, shared by buildLoop, buildJunctionLoop, and buildDirectionsUrl.
+ * vias, shared by buildLoop and buildJunctionLoop.
  *
  * Pure geometry, so loading 'geometry' is enough: helpers/load.js's SCRIPT_DEPS
  * pulls geo-utils (haversineKm, kmToDegLat) in front of it.
@@ -56,8 +56,8 @@ describe('loopVias', () => {
     });
 
     // Behaviour-preservation: loopVias must reproduce, byte for byte, the inline
-    // formulas the three consumers used before the extraction.
-    test('reproduces the old buildLoop / buildDirectionsUrl inline vias exactly', () => {
+    // formulas its consumers used before the extraction.
+    test('reproduces the old buildLoop inline vias exactly', () => {
         const { spread, offsetKm } = setup();
         const { viaTs } = spread;
         const { rightVias, leftVias } = globalThis.loopVias(A.lat, A.lng, B.lat, B.lng, spread);
@@ -67,10 +67,6 @@ describe('loopVias', () => {
             globalThis.envelopeOffsetPoint(A.lat, A.lng, B.lat, B.lng, t, offsetKm, -1));
         const oldViasLeftReturn = viaTs.slice().reverse().map(t =>
             globalThis.envelopeOffsetPoint(A.lat, A.lng, B.lat, B.lng, t, offsetKm, +1));
-        expect(rightVias).toEqual(oldViasRight);
-        expect(leftVias.slice().reverse()).toEqual(oldViasLeftReturn);
-
-        // old buildDirectionsUrl: outVias = rightVias, retVias = leftVias reversed
         expect(rightVias).toEqual(oldViasRight);
         expect(leftVias.slice().reverse()).toEqual(oldViasLeftReturn);
     });

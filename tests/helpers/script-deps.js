@@ -36,10 +36,11 @@ export const SCRIPT_DEPS = {
     // The visited counter counts rows visitRenderParts accepts. Other visited.js
     // collaborators are faked by its tests; this one is the real predicate.
     'visited':      ['visit-shape'],
-    // geometry (loopVias, computeSpreadParams) + result-panel are pure/real
-    // collaborators named in the header — a suite that fakes loopVias installs the
-    // stub AFTER loading route-view, or geometry's real one overwrites it;
-    // map-view / session / elevation / favorites are faked by route-view tests.
+    // computeSpreadParams; isSelfHostedDown is faked by its tests.
+    'route-options': ['geometry'],
+    // geometry (pointsAlongPath) + result-panel are pure/real collaborators named
+    // in the header; map-view / session / elevation / favorites are faked by
+    // route-view tests.
     // map-view.test.js loads map-view.js for real against a Leaflet stub, but
     // map-view is not a SCRIPT_DEPS key: adding it would force route-view to
     // list it via the reverse-completeness check and clobber those stubs.

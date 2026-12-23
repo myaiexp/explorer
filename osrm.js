@@ -231,7 +231,7 @@ async function screeningTableFn(start, candidates) {
 }
 
 // Explicit globalThis exports, resolved from the global scope at call time by
-// loop-builders.js, destination-resolve.js (screeningTableFn) and route-view.js
+// loop-builders.js, destination-resolve.js (screeningTableFn) and route-options.js
 // (isSelfHostedDown).
 globalThis.OSRM_FI_BASE = OSRM_FI_BASE;
 globalThis.OSRM_FI_NEAREST = OSRM_FI_NEAREST;

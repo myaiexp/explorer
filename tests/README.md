@@ -80,12 +80,13 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup trio `syn
 | `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js` (visited-button derivation still in `mark-visited.test.js`) |
+| `route-options.js` | `route-options.test.js` |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
 | `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (restoreSections data-loss path), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 hold and retry) |
 | `sync-init.js`, `sync-accept.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases and `accept()` are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, the Case 4/5 restore failure in `sync-restore.test.js` |
-| `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` / `generate.test.js` |
+| `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness
 

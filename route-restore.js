@@ -1,7 +1,7 @@
 // Route to a destination the user already has — the two "we know where we're
 // going" flows: build a route to a chosen point (pick-on-map, shared link) and
-// re-display a stored history/favorite entry. Loaded after route-view.js
-// (displayRoute/readRouteBuildOptions), route-dispatch.js (buildRouteForMode),
+// re-display a stored history/favorite entry. Loaded after route-options.js
+// (readRouteBuildOptions), route-view.js (displayRoute), route-dispatch.js (buildRouteForMode),
 // map-view.js (clearMap) and history.js (saveToHistory); resolved as globals at
 // call time. Neither picks a destination — that's generate.js.
 

@@ -27,7 +27,7 @@
 //                    getSpreadParams(); omitting it makes the loop builders throw.
 //   degraded         bool — Layer 2 of the shelly-down pipeline reduction
 //                    (osrm.js's isSelfHostedDown() latch, read once by
-//                    route-view.js's readRouteBuildOptions and passed down from
+//                    route-options.js's readRouteBuildOptions and passed down from
 //                    there). A degraded round trip takes the plain loop, which
 //                    skips its /nearest snap, and skips the junction fetch:
 //                    junctions-cache lives on the same machine as the OSRM the
@@ -36,7 +36,7 @@
 //                    spread-control.js and route-restore.js call this function
 //                    directly, so the gate has to exist here too. Default false.
 //   avoidBacktracking  bool — the #avoidBacktracking checkbox, read by
-//                    route-view.js's readRouteBuildOptions. Widens the loop
+//                    route-options.js's readRouteBuildOptions. Widens the loop
 //                    envelope and keeps the via snap inside it (see geometry.js's
 //                    loop envelope constants). Forwarded to BOTH loop branches:
 //                    it is pure geometry, so it applies equally to a junction

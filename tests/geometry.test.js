@@ -114,3 +114,27 @@ describe('globalThis exports', () => {
         expect(globalThis.haversineKm(60, 25, 60, 25)).toBe(0);
     });
 });
+
+describe('pointsAlongPath', () => {
+    test('measures by distance, not by vertex count', () => {
+        // Three vertices bunched at the start: the halfway point is still 25.05.
+        const path = [[62, 25], [62, 25.001], [62, 25.002], [62, 25.1]];
+        const [mid] = pointsAlongPath(path, [0.5]);
+        expect(mid.lat).toBeCloseTo(62, 9);
+        expect(mid.lng).toBeCloseTo(25.05, 6);
+    });
+
+    test('0 and 1 are the endpoints', () => {
+        const [a, b] = pointsAlongPath([[62, 25], [62.1, 25.1], [62.2, 25]], [0, 1]);
+        expect(a).toEqual({ lat: 62, lng: 25 });
+        expect(b.lat).toBeCloseTo(62.2, 9);
+        expect(b.lng).toBeCloseTo(25, 9);
+    });
+
+    test('a path with no length yields no points', () => {
+        expect(pointsAlongPath([], [0.5])).toEqual([]);
+        expect(pointsAlongPath([[62, 25]], [0.5])).toEqual([]);
+        expect(pointsAlongPath([[62, 25], [62, 25]], [0.5])).toEqual([]);
+        expect(pointsAlongPath(undefined, [0.5])).toEqual([]);
+    });
+});

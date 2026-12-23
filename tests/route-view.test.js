@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 /**
  * Tests for route-view.js — displayRoute / renderRouteTail / buildDirectionsUrl
- * / getSpreadParams / readRouteBuildOptions / syncDistanceLabel /
- * updateDurationBadges. Finding #7071: the only prior load of this module was
- * mark-visited.test.js, which stubbed the drawing layer to assert the visited
- * button. These pin the render tail itself. Findings #7321 / #7316: the
- * routing-mode form reads that used to be copy-pasted at three UI call sites.
+ * / updateDurationBadges. The walk-form reads are route-options.test.js.
  *
  * SCRIPT_DEPS pulls session-state, geometry, result-panel. session.js is loaded
  * extra so computeRouteTotals / routeSessionFields are real. map-view /
- * elevation / favorites / osrm are faked on globalThis; loopVias is real geometry
- * loaded through SCRIPT_DEPS, replaced by a stub after the load.
+ * elevation / favorites are faked on globalThis.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'fs';
-import { resolve } from 'path';
 import { loadScripts } from './helpers/load.js';
 
 const PANEL_HTML = `
@@ -32,27 +25,11 @@ const PANEL_HTML = `
   <span id="carBadge"></span>
   <select id="locationTypeSelect"><option value="park">park</option></select>
   <input id="spreadSlider" type="range" value="50">
-  <input type="checkbox" id="winterMode">
-  <input type="checkbox" id="avoidBacktracking">
-  <input id="maxDistance" value="5">
-  <input type="radio" name="tripMode" id="roundTrip" value="round" checked>
-  <input type="radio" name="tripMode" id="oneWay" value="one-way">
-  <label id="distanceLabel">Round-trip distance (km)</label>`;
+  <input type="checkbox" id="avoidBacktracking">`;
 
 const START = { lat: 62.1, lng: 25.7 };
 const DEST  = { lat: 62.2, lng: 25.8 };
 const COLOR = '#ff0000';
-
-const RIGHT = [
-    { lat: 62.12, lng: 25.72 },
-    { lat: 62.15, lng: 25.75 },
-    { lat: 62.18, lng: 25.78 },
-];
-const LEFT = [
-    { lat: 62.11, lng: 25.71 },
-    { lat: 62.14, lng: 25.74 },
-    { lat: 62.17, lng: 25.77 },
-];
 
 beforeEach(() => {
     document.body.innerHTML = PANEL_HTML;
@@ -63,7 +40,6 @@ beforeEach(() => {
     globalThis.addRadiusCircles = vi.fn();
     globalThis.fetchElevations = vi.fn(() => Promise.resolve([]));
     globalThis.renderElevationChart = vi.fn();
-    globalThis.isSelfHostedDown = vi.fn(() => false);
     globalThis.drawRouteGlow = vi.fn();
     globalThis.drawRoutePair = vi.fn((outbound, ret) => {
         const all = [];
@@ -74,135 +50,11 @@ beforeEach(() => {
     globalThis.map = { fitBounds: vi.fn() };
     globalThis.L = { latLngBounds: (coords) => ({ pad: (n) => ({ coords, n }) }) };
     loadScripts('route-view', 'session');
-    // After the load: geometry.js, a SCRIPT_DEPS edge, assigns the real loopVias.
-    globalThis.loopVias = vi.fn(() => ({ rightVias: RIGHT, leftVias: LEFT }));
 });
 
 function waypoint(p) {
     return `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 }
-
-describe('getSpreadParams', () => {
-    test('reads the slider and forwards the integer to computeSpreadParams', () => {
-        document.getElementById('spreadSlider').value = '0';
-        expect(getSpreadParams()).toEqual(computeSpreadParams(0));
-        document.getElementById('spreadSlider').value = '100';
-        expect(getSpreadParams()).toEqual(computeSpreadParams(100));
-        document.getElementById('spreadSlider').value = '50';
-        expect(getSpreadParams()).toEqual(computeSpreadParams(50));
-    });
-});
-
-describe('readRouteBuildOptions', () => {
-    function setModes({ winter = false, maxKm = '5', spread = '50' } = {}) {
-        document.getElementById('winterMode').checked = winter;
-        document.getElementById('maxDistance').value = maxKm;
-        document.getElementById('spreadSlider').value = spread;
-    }
-
-    // Smart routing is no longer a checkbox — #smartRouting does not exist in
-    // PANEL_HTML at all (removed along with the toggle). This is the landmine-1
-    // regression test: readRouteBuildOptions must not throw `null.checked`.
-    test('round-trip + winter on, spread from the slider — no #smartRouting element in the DOM', () => {
-        expect(document.getElementById('smartRouting')).toBeNull();
-        setModes({ winter: true, maxKm: '12.5', spread: '100' });
-        expect(readRouteBuildOptions('round')).toEqual({
-            tripMode: 'round',
-            winterMode: true,
-            maxKm: 12.5,
-            spread: computeSpreadParams(100),
-            degraded: false,
-            avoidBacktracking: false,
-        });
-        expect(readRouteBuildOptions('round')).not.toHaveProperty('smartRouting');
-    });
-
-    test('readRouteBuildOptions reports degraded when the latch is live', () => {
-        globalThis.isSelfHostedDown = vi.fn(() => true);
-        expect(readRouteBuildOptions('round').degraded).toBe(true);
-    });
-
-    test('readRouteBuildOptions reports degraded false when self-hosted is healthy', () => {
-        globalThis.isSelfHostedDown = vi.fn(() => false);
-        expect(readRouteBuildOptions('round').degraded).toBe(false);
-    });
-
-    // The dispatch flag is gone. A round trip is a junction loop unless
-    // degraded, and one-way never is — neither mode exposes a switch that
-    // could turn the junction loop off.
-    test('neither trip mode exposes a smartRouting flag', () => {
-        expect(readRouteBuildOptions('round')).not.toHaveProperty('smartRouting');
-        const opts = readRouteBuildOptions('one-way');
-        expect(opts.tripMode).toBe('one-way');
-        expect(opts).not.toHaveProperty('smartRouting');
-        // Dest-pool winter filtering is independent of loop shape, so the
-        // helper does not re-gate winterMode on one-way.
-        setModes({ winter: true });
-        expect(readRouteBuildOptions('one-way').winterMode).toBe(true);
-    });
-
-    test('winterMode is read independently of tripMode', () => {
-        setModes({ winter: true });
-        expect(readRouteBuildOptions('round').winterMode).toBe(true);
-        setModes({ winter: false });
-        expect(readRouteBuildOptions('round').winterMode).toBe(false);
-    });
-
-    // Every other case here leaves the box unchecked, so a readRouteBuildOptions
-    // that hardcoded avoidBacktracking: false would pass all of them.
-    test('avoidBacktracking follows the #avoidBacktracking checkbox', () => {
-        document.getElementById('avoidBacktracking').checked = true;
-        expect(readRouteBuildOptions('round').avoidBacktracking).toBe(true);
-        document.getElementById('avoidBacktracking').checked = false;
-        expect(readRouteBuildOptions('round').avoidBacktracking).toBe(false);
-    });
-});
-
-describe('syncDistanceLabel', () => {
-    test('one-way vs round-trip copy', () => {
-        document.getElementById('oneWay').checked = true;
-        document.getElementById('roundTrip').checked = false;
-        syncDistanceLabel();
-        expect(document.getElementById('distanceLabel').textContent).toBe('One-way distance (km)');
-
-        document.getElementById('oneWay').checked = false;
-        document.getElementById('roundTrip').checked = true;
-        syncDistanceLabel();
-        expect(document.getElementById('distanceLabel').textContent).toBe('Round-trip distance (km)');
-    });
-});
-
-describe('routing-mode form policy has a single owner (findings #7321 / #7316)', () => {
-    const root = resolve(__dirname, '..');
-    const src = (name) => readFileSync(resolve(root, name), 'utf8');
-
-    test('callers do not re-read smartRouting / winterMode from the DOM', () => {
-        for (const file of ['route-restore.js', 'spread-control.js', 'generate.js']) {
-            expect(src(file), file).not.toMatch(/getElementById\('smartRouting'\)/);
-            expect(src(file), file).not.toMatch(/getElementById\('winterMode'\)/);
-        }
-    });
-
-    // Smart routing's toggle is gone entirely — route-view.js itself must not
-    // read a #smartRouting element either (there is none left in index.html).
-    test('no repo-root .js or index.html references the deleted #smartRouting element', () => {
-        const rootScripts = readdirSync(root).filter((f) => f.endsWith('.js'));
-        for (const file of rootScripts) {
-            const text = src(file);
-            expect(text, file).not.toMatch(/getElementById\(['"]smartRouting['"]\)/);
-        }
-        expect(src('index.html')).not.toMatch(/id=["']smartRouting["']/);
-    });
-
-    test('distance-label strings live only in syncDistanceLabel', () => {
-        for (const file of ['form-controls.js', 'settings.js']) {
-            expect(src(file), file).not.toMatch(/One-way distance \(km\)/);
-            expect(src(file), file).not.toMatch(/Round-trip distance \(km\)/);
-        }
-        expect(src('route-view.js')).toMatch(/One-way distance \(km\)/);
-        expect(src('route-view.js')).toMatch(/Round-trip distance \(km\)/);
-    });
-});
 
 describe('updateDurationBadges', () => {
     test('one-way vs round-trip copy', () => {
@@ -222,39 +74,56 @@ describe('updateDurationBadges', () => {
 });
 
 describe('buildDirectionsUrl', () => {
+    // Four equal steps, so the 25/50/75% points are the three inner vertices.
+    const leg = (coords) => ({ coords, distance: 1000, duration: 600 });
+    const OUT = leg([[62.1, 25.7], [62.1, 25.71], [62.1, 25.72], [62.1, 25.73], [62.1, 25.74]]);
+    const BACK = leg([[62.1, 25.74], [62.1, 25.73], [62.1, 25.72], [62.1, 25.71], [62.1, 25.7]]);
+    const waypointsOf = (url) => (new URL(url).searchParams.get('waypoints') ?? '').split('|');
+    const link = (tripMode, outbound, ret) =>
+        buildDirectionsUrl(START.lat, START.lng, DEST.lat, DEST.lng, tripMode, outbound, ret);
+
     test('one-way has origin→dest and no waypoints', () => {
-        const url = buildDirectionsUrl(START.lat, START.lng, DEST.lat, DEST.lng, 'one-way');
+        const url = link('one-way', OUT, null);
         expect(url).toContain('origin=62.1,25.7');
         expect(url).toContain('destination=62.2,25.8');
         expect(url).not.toContain('waypoints=');
-        expect(loopVias).not.toHaveBeenCalled();
     });
 
-    test('round-trip waypoints equal loopVias right + dest + reversed left', () => {
-        const url = buildDirectionsUrl(START.lat, START.lng, DEST.lat, DEST.lng, 'round');
-        const expected = [
-            ...RIGHT.map(waypoint),
-            waypoint(DEST),
-            ...LEFT.slice().reverse().map(waypoint),
-        ].join('|');
+    test('round trip passes through the drawn legs in walking order, around the dest', () => {
+        const url = link('round', OUT, BACK);
         expect(url).toContain(`origin=${START.lat},${START.lng}`);
         expect(url).toContain(`destination=${START.lat},${START.lng}`);
-        expect(url).toContain(`waypoints=${expected}`);
-        // The Google Maps link must trace the SAME envelope as the route, so the
-        // loop-shape options travel with the spread params into loopVias.
-        expect(loopVias).toHaveBeenCalledWith(
-            START.lat, START.lng, DEST.lat, DEST.lng, getSpreadParams(),
-            { avoidBacktracking: false },
-        );
+        expect(waypointsOf(url)).toEqual([
+            '62.100000,25.710000', '62.100000,25.720000', '62.100000,25.730000',
+            waypoint(DEST),
+            '62.100000,25.730000', '62.100000,25.720000', '62.100000,25.710000',
+        ]);
     });
 
-    test('round-trip link follows the #avoidBacktracking checkbox', () => {
-        document.getElementById('avoidBacktracking').checked = true;
-        buildDirectionsUrl(START.lat, START.lng, DEST.lat, DEST.lng, 'round');
-        expect(loopVias).toHaveBeenCalledWith(
-            START.lat, START.lng, DEST.lat, DEST.lng, getSpreadParams(),
-            { avoidBacktracking: true },
-        );
+    test('a missing or coord-less leg contributes no waypoints', () => {
+        expect(waypointsOf(link('round', null, null))).toEqual([waypoint(DEST)]);
+        expect(waypointsOf(link('round', undefined, undefined))).toEqual([waypoint(DEST)]);
+        // restoreResult's stub for an entry stored without return geometry.
+        expect(waypointsOf(link('round', OUT, leg([])))).toHaveLength(4);
+    });
+});
+
+// The form can change while a build runs, and a stored entry is reopened under
+// whatever the form shows now. Neither may alter the link to the route on screen.
+describe('the directions link follows the drawn route, not the live form', () => {
+    const outbound = { coords: [[62.1, 25.7], [62.15, 25.7], [62.2, 25.8]], distance: 3000, duration: 2000 };
+    const ret = { coords: [[62.2, 25.8], [62.15, 25.85], [62.1, 25.7]], distance: 3000, duration: 2000 };
+
+    test('spread and avoid-backtracking changes leave the link unchanged', () => {
+        const hrefWith = (spread, avoid) => {
+            document.getElementById('spreadSlider').value = spread;
+            document.getElementById('avoidBacktracking').checked = avoid;
+            renderRouteTail(START.lat, START.lng, DEST.lat, DEST.lng, outbound, ret, 'round', COLOR);
+            return document.getElementById('directionsLink').href;
+        };
+        const first = hrefWith('0', false);
+        expect(first).toContain('waypoints=');
+        expect(hrefWith('100', true)).toBe(first);
     });
 });
 

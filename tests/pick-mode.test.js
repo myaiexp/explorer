@@ -5,7 +5,8 @@
  * exitPickMode: a click during a build stays armed instead of being swallowed
  * with the mode. Collaborators (map, resolveStart, buildAndDisplay, loading
  * mutex, result panel) are resolved as globals at call time; this suite stubs
- * them and loads only pick-mode — no SCRIPT_DEPS entry.
+ * them — pick-mode has no SCRIPT_DEPS entry. The trip-mode read
+ * (route-options.js) is real.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -72,7 +73,7 @@ beforeEach(() => {
 
     // Real loading.js so rejectIfBuilding / withLoading are the production mutex,
     // not a stub that could drift from the "check BEFORE exitPickMode" contract.
-    loadScripts('loading', 'pick-mode');
+    loadScripts('loading', 'route-options', 'pick-mode');
 });
 
 function pickBtn() {

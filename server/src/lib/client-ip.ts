@@ -74,13 +74,8 @@ function fromTrustedProxy(c: Context, peer: string | undefined): boolean {
   return peer !== undefined && isTrustedProxy(peer);
 }
 
-// Rate-limit key for an IPv6 address: the /64, so a client rotating the
-// interface identifier does not get a fresh bucket per address. IPv4, dotted
-// IPv4-mapped (`::ffff:a.b.c.d`), and hex-form IPv4-mapped stay the full
-// address — collapsing those would merge distinct v4 clients. Unparseable
-// values stay whole too, so garbage is not folded into one shared key.
-// TWIN: junctions-cache/src/rate-limit.ts ipv6BucketKey. Not applied to
-// clientIpForStorage — ipFirstSeen keeps the address we actually saw.
+// The eight hextets of an IPv6 literal, `::` expanded and leading zeros dropped,
+// or null when it does not parse.
 function expandIpv6(ip: string): string[] | null {
   const parts = ip.split('::');
   if (parts.length > 2) return null;
@@ -98,6 +93,13 @@ function expandIpv6(ip: string): string[] | null {
   return out;
 }
 
+// Rate-limit key for an IPv6 address: the /64, so a client rotating the
+// interface identifier does not get a fresh bucket per address. IPv4, dotted
+// IPv4-mapped (`::ffff:a.b.c.d`), and hex-form IPv4-mapped stay the full
+// address — collapsing those would merge distinct v4 clients. Unparseable
+// values stay whole too, so garbage is not folded into one shared key.
+// TWIN: junctions-cache/src/rate-limit.ts ipv6BucketKey. Not applied to
+// clientIpForStorage — ipFirstSeen keeps the address we actually saw.
 export function ipv6BucketKey(ip: string): string {
   if (!ip.includes(':')) return ip;
   if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(ip)) return ip;
@@ -118,6 +120,8 @@ function lastXffHop(c: Context): string | undefined {
   return last;
 }
 
+// The client address the forwarding headers claim. Does no trust check: callers
+// must already have verified fromTrustedProxy.
 // nginx sets X-Real-IP to $remote_addr (the connecting client). Fall back to
 // the last XFF hop when a proxy only forwards X-Forwarded-For. Never walk
 // left into a spoofed first hop if the last hop is garbage.

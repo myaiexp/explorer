@@ -458,7 +458,7 @@ describe('buildRouteForDestination', () => {
         expect(built.outbound).toEqual({ coords: ['o'] });
     });
 
-    // The silent-downgrade guard (see route-view.js / generate.js / this
+    // The silent-downgrade guard (see route-options.js / generate.js / this
     // file's headers): smart routing is no longer a caller-supplied flag on
     // this function at all — `smartRouting` is not even a key in the options
     // object below. A round trip that is not degraded must still take the

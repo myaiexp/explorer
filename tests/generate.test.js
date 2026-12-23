@@ -7,8 +7,8 @@
  * generate.js is a non-module script. Collaborators (resolveStart,
  * resolveCandidatePool, screenCandidatePool, buildRouteForDestination,
  * displayRoute, saveToHistory, withLoading, rejectIfBuilding, …) are
- * resolved as globals at call time, so this suite stubs them and loads
- * only generate — no SCRIPT_DEPS entry.
+ * resolved as globals at call time, so this suite stubs them — generate has no
+ * SCRIPT_DEPS entry. The trip-mode read (route-options.js) is real.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -67,6 +67,8 @@ beforeEach(() => {
   inflight = undefined;
   rejectBuilding = false;
 
+  // readTripMode for real; readRouteBuildOptions is faked over it below.
+  loadScripts('route-options');
   globalThis.showError = (msg) => { errors.push(msg); };
   globalThis.showWarning = (msg) => { warnings.push(msg); };
   globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
@@ -373,34 +375,23 @@ describe('pipeline wiring', () => {
   });
 });
 
-// The silent-downgrade guard, at the real route-view.js ↔ generate.js seam:
+// The silent-downgrade guard, at the real route-options.js ↔ generate.js seam:
 // unlike every other test in this file, these load the REAL readRouteBuildOptions
-// (route-view.js) instead of faking it, so a mistake in how route-view.js
+// (route-options.js) instead of faking it, so a mistake in how route-options.js
 // derives smartRouting — or in how generate.js threads tripMode/degraded down
 // — shows up here even though buildRouteForDestination itself stays faked.
 // FORM_HTML above has no #smartRouting element (the toggle is gone); loading
-// route-view.js here proves readRouteBuildOptions works without it.
-describe('real route-view.js wiring (no #smartRouting element anywhere)', () => {
+// route-options.js here proves readRouteBuildOptions works without it.
+describe('real route-options.js wiring (no #smartRouting element anywhere)', () => {
   beforeEach(() => {
     expect(document.getElementById('smartRouting')).toBeNull();
     globalThis.isSelfHostedDown = vi.fn(() => false);
     // Overwrites the faked readRouteBuildOptions installed by the outer
-    // beforeEach with the real implementation from route-view.js. route-view's
-    // SCRIPT_DEPS (session-state.js, result-panel.js) and route-view.js itself
-    // also overwrite this file's setCurrentSession / resetResultPanel /
-    // displayRoute fakes with real implementations that need DOM this suite's
-    // minimal FORM_HTML doesn't carry (markVisitedBtn, resultPanel, …) — restore
-    // them so only readRouteBuildOptions is actually real for this describe.
-    loadScripts('route-view');
-    globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
-    globalThis.resetResultPanel = () => { panelResets++; };
-    globalThis.displayRoute = (args) => {
-      displayRouteCalls.push(args);
-      return { id: 'sess-1', ...args };
-    };
+    // beforeEach with the real one.
+    loadScripts('route-options');
   });
 
-  test('a round-trip generate still takes the multi-candidate findBestLoop path (smartRouting is not lost between route-view.js and generate.js)', async () => {
+  test('a round-trip generate still takes the multi-candidate findBestLoop path (smartRouting is not lost between route-options.js and generate.js)', async () => {
     document.getElementById('roundTrip').checked = true;
     document.getElementById('oneWay').checked = false;
 
@@ -414,7 +405,7 @@ describe('real route-view.js wiring (no #smartRouting element anywhere)', () => 
     }));
   });
 
-  // The checkbox end to end: route-view.js reads #avoidBacktracking, and
+  // The checkbox end to end: route-options.js reads #avoidBacktracking, and
   // generate.js has to both widen the divisor and forward the flag.
   test('a checked #avoidBacktracking widens the divisor and reaches the route build', async () => {
     document.getElementById('roundTrip').checked = true;

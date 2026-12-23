@@ -1,7 +1,7 @@
 // Pure geometry helpers — bearings, envelope vias, random points, spread-slider
 // mapping. No DOM, no network. Loaded after geo-utils.js (for haversineKm +
-// kmToDegLat) and before the osrm/route-view scripts that consume these. Distance is
-// haversineKm from geo-utils.js — this file does not re-alias it.
+// kmToDegLat) and before the osrm/route-options/route-view scripts that consume
+// these. Distance is haversineKm from geo-utils.js — this file does not re-alias it.
 
 function bearingRad(lat1, lng1, lat2, lng2) {
     const toRad = Math.PI / 180;
@@ -34,6 +34,28 @@ function generateRandomPointAnnulus(centerLat, centerLng, minKm, maxKm) {
     const latOffset = r * Math.cos(theta);
     const lngOffset = r * Math.sin(theta) / Math.cos(centerLat * Math.PI / 180);
     return { lat: centerLat + latOffset, lng: centerLng + lngOffset };
+}
+
+// Points at the given fractions (0–1) of a [lat, lng] polyline's length, as
+// {lat, lng}. Measured by distance, since routed vertices bunch up on curves.
+// Empty for a missing path or one with no length.
+function pointsAlongPath(coords, fractions) {
+    if (!coords || coords.length < 2) return [];
+    const cumKm = [0];
+    for (let i = 1; i < coords.length; i++) {
+        cumKm.push(cumKm[i - 1] + haversineKm(...coords[i - 1], ...coords[i]));
+    }
+    const totalKm = cumKm[cumKm.length - 1];
+    if (!(totalKm > 0)) return [];
+    return fractions.map(f => {
+        const targetKm = f * totalKm;
+        // First segment that ends at or past the target and has length.
+        const i = cumKm.findIndex((km, k) => k > 0 && km >= targetKm && km > cumKm[k - 1]);
+        const t = (targetKm - cumKm[i - 1]) / (cumKm[i] - cumKm[i - 1]);
+        const [aLat, aLng] = coords[i - 1];
+        const [bLat, bLng] = coords[i];
+        return { lat: aLat + t * (bLat - aLat), lng: aLng + t * (bLng - aLng) };
+    });
 }
 
 // Map a spread-slider value (0-100) to a continuous offset multiplier. Pure —
@@ -106,15 +128,13 @@ function buildLoopSetup(startLat, startLng, destLat, destLng, spread, { avoidBac
 }
 
 // Pure loop envelope geometry — the single source for the sin-envelope via
-// points, shared by loop-builders.js's two builders and buildDirectionsUrl
-// (which draws the Google Maps link along the same oval). Built on
-// buildLoopSetup so the offset formula lives in exactly one place.
+// points, shared by loop-builders.js's two builders. Built on buildLoopSetup so
+// the offset formula lives in exactly one place.
 // rightVias/leftVias are in forward (A→B) t-order; a leg that walks a side back
 // toward A reverses that side at the call site (self-documenting). Spreads the
 // setup fields (A, B, snapRadius, offsetKm, viaTs) so callers don't re-derive
-// them. `opts` carries avoidBacktracking straight through to buildLoopSetup —
-// route-view.js's buildDirectionsUrl passes it too, so the Google Maps link
-// traces the same oval the in-app route does. Pure — no DOM, no network.
+// them. `opts` carries avoidBacktracking straight through to buildLoopSetup.
+// Pure — no DOM, no network.
 function loopVias(startLat, startLng, destLat, destLng, spread, opts = {}) {
     const setup = buildLoopSetup(startLat, startLng, destLat, destLng, spread, opts);
     const { offsetKm, viaTs } = setup;
@@ -131,6 +151,7 @@ function loopVias(startLat, startLng, destLat, destLng, spread, opts = {}) {
 globalThis.bearingRad = bearingRad;
 globalThis.envelopeOffsetPoint = envelopeOffsetPoint;
 globalThis.generateRandomPointAnnulus = generateRandomPointAnnulus;
+globalThis.pointsAlongPath = pointsAlongPath;
 globalThis.computeSpreadParams = computeSpreadParams;
 globalThis.MIN_LOOP_OFFSET_KM = MIN_LOOP_OFFSET_KM;
 globalThis.SNAP_FRACTION_OF_OFFSET = SNAP_FRACTION_OF_OFFSET;

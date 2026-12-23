@@ -1,6 +1,6 @@
 // Settings persistence — save/restore the walk preference form to localStorage.
-// restoreSettings calls syncDistanceLabel (route-view.js) at call time — this
-// file loads first, but app.js restores after every script has evaluated.
+// readTripMode and syncDistanceLabel (route-options.js) are resolved as globals
+// at call time.
 
 const SETTINGS_KEY = 'walk_settings';
 
@@ -11,7 +11,7 @@ const SETTINGS_KEY = 'walk_settings';
 // a default. The tripMode radio pair and the distance-label sync stay explicit
 // in restoreSettings — they don't fit the one-element/one-prop shape.
 // smartRouting is not a setting — it is unconditional for round trips (see
-// route-view.js) and there is no #smartRouting element. This array drives
+// route-options.js) and there is no #smartRouting element. This array drives
 // initSettingsListeners' unconditional getElementById(f.id) below, so an entry
 // for a missing element throws at bootstrap. A smartRouting value left in
 // localStorage is never read: restoreSettings only reads keys in this list.
@@ -28,7 +28,7 @@ const SETTINGS_FIELDS = [
 
 function saveSettings() {
     const settings = {
-        tripMode: document.querySelector('input[name="tripMode"]:checked').value,
+        tripMode: readTripMode(),
     };
     for (const f of SETTINGS_FIELDS) {
         settings[f.key] = document.getElementById(f.id)[f.prop];
@@ -95,7 +95,7 @@ function restoreSettings() {
     if (settings.tripMode === 'round' || settings.tripMode === 'one-way') {
         document.getElementById(settings.tripMode === 'one-way' ? 'oneWay' : 'roundTrip').checked = true;
     }
-    // Sync distance label with restored trip mode (strings live in route-view.js).
+    // Sync distance label with restored trip mode (strings live in route-options.js).
     syncDistanceLabel();
 }
 

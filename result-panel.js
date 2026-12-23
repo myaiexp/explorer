@@ -2,6 +2,15 @@
 // session-state.js and favorites.js (updateFavoriteBtn); resolved as globals at
 // call time.
 
+// Same end-to-end rule as isMeasuredWalk (session.js), inlined. result-panel is
+// not a session.js dependency: route-view tests stub those helpers, and a
+// SCRIPT_DEP would overwrite the stubs when the script loads.
+function sessionRoutedEndToEnd(session) {
+    if (!session?.routeCoords?.length) return false;
+    if (session.tripMode !== 'one-way' && !session.returnRouteCoords?.length) return false;
+    return true;
+}
+
 // The mark-visited button is DERIVED state, never independent DOM state: it
 // always reflects whether the session currently displayed has a recorded visit.
 // Called from every path that swaps the session (displayRoute) or the visit
@@ -13,15 +22,6 @@
 // branch and silently recorded the restored route as an extra walk; and a spread
 // reroute cleared the label while keeping visitId, so the next click deleted a
 // visit the button said had never been made.
-// Same end-to-end rule as isMeasuredWalk (session.js), inlined. result-panel is
-// not a session.js dependency: route-view tests stub those helpers, and a
-// SCRIPT_DEP would overwrite the stubs when the script loads.
-function sessionRoutedEndToEnd(session) {
-    if (!session?.routeCoords?.length) return false;
-    if (session.tripMode !== 'one-way' && !session.returnRouteCoords?.length) return false;
-    return true;
-}
-
 function syncMarkVisitedBtn() {
     const session = getCurrentSession();
     const visited = Boolean(session && session.visitId);

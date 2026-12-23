@@ -51,9 +51,8 @@ function isPlausibleIp(value: string): boolean {
     return value.length > 0 && value.length <= MAX_IP_LEN && IP_CHARS.test(value);
 }
 
-// Rate-limit key for an IPv6 address: the /64. IPv4, dotted IPv4-mapped, and
-// hex-form IPv4-mapped stay the full address. Unparseable values stay whole.
-// TWIN: server/src/lib/client-ip.ts ipv6BucketKey. There is no shared package.
+// The eight hextets of an IPv6 literal, `::` expanded and leading zeros dropped,
+// or null when it does not parse.
 function expandIpv6(ip: string): string[] | null {
     const parts = ip.split('::');
     if (parts.length > 2) return null;
@@ -71,6 +70,9 @@ function expandIpv6(ip: string): string[] | null {
     return out;
 }
 
+// Rate-limit key for an IPv6 address: the /64. IPv4, dotted IPv4-mapped, and
+// hex-form IPv4-mapped stay the full address. Unparseable values stay whole.
+// TWIN: server/src/lib/client-ip.ts ipv6BucketKey. There is no shared package.
 function ipv6BucketKey(ip: string): string {
     if (!ip.includes(':')) return ip;
     if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(ip)) return ip;
@@ -82,15 +84,8 @@ function ipv6BucketKey(ip: string): string {
     return `${hextets.slice(0, 4).join(':')}::/64`;
 }
 
-/**
- * Client IP for the rate-limit key. Trust forwarding headers only when the TCP
- * peer is a known reverse proxy — otherwise a caller who reaches this service
- * directly (tailnet, misconfigured firewall) can cycle XFF / X-Real-IP values
- * to bypass the per-IP bucket (mirrored from wander-api
- * lib/client-ip.ts). Behind a trusted proxy prefer X-Real-IP (nginx overwrites
- * it with $remote_addr), then the last X-Forwarded-For hop — never the
- * client-supplied first hop.
- */
+// The client address the forwarding headers claim. Does no trust check: callers
+// must already have verified that the TCP peer is a trusted proxy.
 function forwardedClientIp(c: Context): string | undefined {
     const real = c.req.header('x-real-ip')?.trim();
     if (real && isPlausibleIp(real)) return real;
@@ -103,6 +98,15 @@ function forwardedClientIp(c: Context): string | undefined {
     return undefined;
 }
 
+/**
+ * Client IP for the rate-limit key. Trust forwarding headers only when the TCP
+ * peer is a known reverse proxy — otherwise a caller who reaches this service
+ * directly (tailnet, misconfigured firewall) can cycle XFF / X-Real-IP values
+ * to bypass the per-IP bucket (mirrored from wander-api
+ * lib/client-ip.ts). Behind a trusted proxy prefer X-Real-IP (nginx overwrites
+ * it with $remote_addr), then the last X-Forwarded-For hop — never the
+ * client-supplied first hop.
+ */
 export function clientIp(c: Context): string {
     const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
     const peer = env?.incoming?.socket?.remoteAddress;

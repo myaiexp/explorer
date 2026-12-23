@@ -3,8 +3,8 @@
 // app.js owns no feature: it is the last script in index.html and does nothing
 // but composition. Every concern lives in a sibling:
 // session-state.js (the current route), loading.js (the spinner + the one-build
-// mutex), route-view.js (render a route), route-restore.js (route to a known
-// destination), result-panel.js (the panel's derived button state), generate.js
+// mutex), route-options.js (the walk-form reads), route-view.js (render a route),
+// route-restore.js (route to a known destination), result-panel.js (the panel's derived button state), generate.js
 // (the pick-a-new-destination pipeline), pick-mode.js, share-link.js,
 // spread-control.js, visited.js, location-input.js, poi-types.js, prefs-modal.js,
 // overflow-menu.js and form-controls.js. Each states what it is loaded after in

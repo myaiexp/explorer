@@ -2,8 +2,9 @@
 // display and persist it. The one entry point that picks a *new* destination
 // (pick-mode.js and share-link.js route to a destination the user already chose).
 // Loaded after loading.js, location-input.js, destination-resolve.js,
-// route-view.js (readRouteBuildOptions), history.js and
-// session-state.js; resolved as globals at call time.
+// route-options.js (readTripMode, readRouteBuildOptions), route-view.js
+// (displayRoute), history.js and session-state.js; resolved as globals at call
+// time.
 
 // Every visited destination, as [lat, lng] pairs — passed down as `existingDests`
 // so the novelty ranking can push new picks away from places already walked.
@@ -54,7 +55,7 @@ async function generateDestination() {
             const { startLat, startLng, locationInput } = await resolveStart();
 
             const existingDests = getAllExistingDestinations();
-            const tripMode = document.querySelector('input[name="tripMode"]:checked').value;
+            const tripMode = readTripMode();
             const rawLocationType = document.getElementById('locationTypeSelect').value;
             // Map the dropdown value to a routing strategy. Known values pass
             // through; anything else is a specific POI key and routes as 'poi'.

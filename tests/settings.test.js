@@ -96,8 +96,9 @@ function stored() {
 beforeEach(() => {
     document.body.innerHTML = FORM_HTML;
     localStorage.clear();
+    loadScripts('route-options', 'settings');
+    // After the load: route-options.js assigns the real one.
     globalThis.syncDistanceLabel = vi.fn();
-    loadScripts('settings');
 });
 
 describe('restoreSettings', () => {

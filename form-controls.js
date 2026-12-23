@@ -1,6 +1,6 @@
 // Form controls — the number-input steppers, the trip-mode distance label, and
 // the keyboard shortcuts that trigger a build. Loaded after generate.js
-// (generateDestination) and route-view.js (syncDistanceLabel); the label helper
+// (generateDestination) and route-options.js (syncDistanceLabel); the label helper
 // is resolved as a global at call time.
 
 function stepNumInput(id, delta) {
