@@ -1,4 +1,5 @@
-// Pins deploy/wander-api.service isolation (finding #7560)
+// Pins the wander-api deploy units — service sandbox, socket permissions, and
+// nginx proxying to that socket.
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

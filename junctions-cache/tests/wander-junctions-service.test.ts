@@ -1,5 +1,5 @@
-// Pins deploy/wander-junctions.service isolation + trusted-proxy env
-// (findings #7755 / #7754).
+// Pins the wander-junctions deployment — service sandbox, trusted-proxy env, and
+// the installer's cache-snapshot permissions.
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

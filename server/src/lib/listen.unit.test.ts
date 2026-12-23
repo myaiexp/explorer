@@ -1,4 +1,5 @@
-// Unit tests for the systemd socket-activation listener checks (finding #10094).
+// Unit tests for listen.ts — systemd socket detection, and which listeners flag
+// requests as coming from the proxy socket.
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';

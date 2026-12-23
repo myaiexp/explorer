@@ -11,13 +11,8 @@ export interface RecordedOp {
   conf?: { target: unknown; set: Record<string, unknown> };
 }
 
-// Fake Db reproducing the exact drizzle call chains the handlers use:
-//   auth:   db.select({...}).from(accounts).where(c)        -> rows[]
-//   upsert: db.insert(t).values(row).onConflictDoUpdate     -> void
-//   delete: db.delete(t).where(c)                           -> void
-// `userExists` models whether the account row exists: true → the select returns
-// the account (auth finds a matching token), false → [] (auth 401s). The handlers
-// no longer re-check existence themselves — accountAuth is the sole gate.
+// Fake Db for the section handlers. `userExists: false` makes the accounts select
+// return [], so accountAuth — the only existence check — responds 401.
 export function makeFakeDb(opts: {
   userExists: boolean;
   rowCount?: number;
