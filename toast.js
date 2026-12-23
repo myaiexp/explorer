@@ -2,12 +2,13 @@
 // Loaded before app.js; the ~30 call sites call showError/showSuccess/showWarning.
 
 // Per-variant config. `styles` is the exact set of inline style writes applied
-// on show (insertion order = write order). `reset` lists the style props the
-// hide-timeout clears. The 'error' variant deliberately writes no borderColor
-// and resets nothing on hide.
+// on show (insertion order = write order); every variant writes the same three
+// props, so a toast that replaces another leaves none of its palette behind.
+// `reset` lists the style props the hide-timeout clears — none for 'error',
+// whose look is the stylesheet's own.
 const TOAST_VARIANTS = {
     error: {
-        styles: { color: '', background: '' },
+        styles: { color: '', background: '', borderColor: '' },
         timeout: 5000,
         reset: [],
     },
@@ -31,6 +32,10 @@ const TOAST_VARIANTS = {
     },
 };
 
+// The pending hide for the toast on screen. All toasts share one element, so a
+// new one cancels it — otherwise the earlier toast's timer hides the later one.
+let toastHideTimer;
+
 function showToast(message, { variant = 'error' } = {}) {
     const config = TOAST_VARIANTS[variant];
     const el = document.getElementById('notification');
@@ -39,7 +44,8 @@ function showToast(message, { variant = 'error' } = {}) {
         el.style[prop] = value;
     }
     el.classList.add('active');
-    setTimeout(() => {
+    clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => {
         el.classList.remove('active');
         for (const prop of config.reset) {
             el.style[prop] = '';

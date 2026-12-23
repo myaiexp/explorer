@@ -199,6 +199,22 @@ describe('mergeSection with junk in local storage', () => {
     });
 });
 
+describe('mergeSection with an id that names an Object.prototype member', () => {
+    // SAFE_ID accepts these, so a hand-edited import file can carry them.
+    test.each(['__proto__', 'constructor'])('a local row with id %s survives the merge', (id) => {
+        const local = { id, destName: 'local' };
+        setLocalStorage({ walk_visits: JSON.stringify([local]) });
+        window.SyncSections.mergeSection('visits', [], []);
+        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([local]);
+    });
+
+    test.each(['__proto__', 'constructor'])('a server row with id %s is stored', (id) => {
+        const server = { id, label: 'work', value: 'Work St 2' };
+        window.SyncSections.mergeSection('savedLocations', [server], []);
+        expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toEqual([server]);
+    });
+});
+
 // ── account-switch data-loss guard (audit) ────────────────────────────────────
 // Case 4/5 confirms, then downloads the new account and wipes+populates local
 // storage. The wipe is deferred into loadAccount's success path, so a GET that

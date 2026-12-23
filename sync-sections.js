@@ -177,7 +177,9 @@
         var pending = pendingOps(section, outbox);
         // Last-write-wins by updatedAt per id
         var local = readSection(section);
-        var byId = {};
+        // Null prototype: on a plain object, storing the id '__proto__' sets the
+        // prototype instead of a key and the row vanishes from the merge.
+        var byId = Object.create(null);
         local.forEach(function (row) { if (row && row.id) { byId[row.id] = row; } });
         serverRows.forEach(function (row) {
             if (!row.id) { return; }

@@ -66,15 +66,14 @@ const finalStyle = (el, prop) => {
     const hit = [...el._writes].reverse().find(([p]) => p === prop);
     return hit ? hit[1] : undefined;
 };
-const wroteProp = (el, prop) => el._writes.some(([p]) => p === prop);
 
 describe('showError', () => {
-    test('show: textContent + color/background "" + active, NO borderColor write', () => {
+    test('show: textContent + all three style props "" + active', () => {
         globalThis.showError('boom');
         expect(fakeEl.textContent).toBe('boom');
         expect(finalStyle(fakeEl, 'color')).toBe('');
         expect(finalStyle(fakeEl, 'background')).toBe('');
-        expect(wroteProp(fakeEl, 'borderColor')).toBe(false);
+        expect(finalStyle(fakeEl, 'borderColor')).toBe('');
         expect(fakeEl._active()).toBe(true);
     });
 
@@ -91,7 +90,7 @@ describe('showError', () => {
     test('full ordered mutation set (show; hide removes active only)', () => {
         globalThis.showError('e');
         vi.advanceTimersByTime(5000);
-        expect(fakeEl._writes).toEqual([['color', ''], ['background', '']]);
+        expect(fakeEl._writes).toEqual([['color', ''], ['background', ''], ['borderColor', '']]);
         expect(fakeEl._classOps).toEqual([['add', 'active'], ['remove', 'active']]);
     });
 });
@@ -174,7 +173,7 @@ describe('showToast', () => {
         expect(fakeEl.textContent).toBe('default');
         expect(finalStyle(fakeEl, 'color')).toBe('');
         expect(finalStyle(fakeEl, 'background')).toBe('');
-        expect(wroteProp(fakeEl, 'borderColor')).toBe(false);
+        expect(finalStyle(fakeEl, 'borderColor')).toBe('');
         expect(fakeEl._active()).toBe(true);
         vi.advanceTimersByTime(5000);
         expect(fakeEl._active()).toBe(false);
@@ -192,5 +191,36 @@ describe('showToast', () => {
         expect(finalStyle(fakeEl, 'color')).toBe('#fcd34d');
         expect(finalStyle(fakeEl, 'background')).toBe('rgba(245, 158, 11, 0.15)');
         expect(finalStyle(fakeEl, 'borderColor')).toBe('rgba(245, 158, 11, 0.3)');
+    });
+});
+
+describe('a toast shown while another is still up', () => {
+    test('stays for its own full duration, not the first one\'s', () => {
+        globalThis.showWarning('a');
+        vi.advanceTimersByTime(4000);
+        globalThis.showError('b');
+        vi.advanceTimersByTime(4999);                   // past a's 5000ms mark
+        expect(fakeEl._active()).toBe(true);
+        expect(fakeEl.textContent).toBe('b');
+        vi.advanceTimersByTime(1);
+        expect(fakeEl._active()).toBe(false);
+    });
+
+    test('keeps its own palette when the first one would have expired', () => {
+        globalThis.showSuccess('a');
+        vi.advanceTimersByTime(3000);
+        globalThis.showWarning('b');
+        vi.advanceTimersByTime(1000);                   // a's 4000ms mark
+        expect(fakeEl.style.color).toBe('#fcd34d');
+        expect(fakeEl.style.background).toBe('rgba(245, 158, 11, 0.15)');
+        expect(fakeEl.style.borderColor).toBe('rgba(245, 158, 11, 0.3)');
+    });
+
+    test('an error carries nothing over from a success palette', () => {
+        globalThis.showSuccess('a');
+        globalThis.showError('b');
+        expect(fakeEl.style.color).toBe('');
+        expect(fakeEl.style.background).toBe('');
+        expect(fakeEl.style.borderColor).toBe('');
     });
 });
