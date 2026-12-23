@@ -1,5 +1,5 @@
 // Saved-locations CRUD — the named start-location shortcuts under the input.
-// Loaded after list-item.js (for buildDeleteButton).
+// Loaded after list-item.js (for buildDeleteButton and storedRowIndex).
 
 // SAVED_LOCATIONS_KEY + getSavedLocations live in storage.js; syncedPut/
 // syncedDelete/maybeRequestConsent in sync-helpers.js; showError/showSuccess in
@@ -37,12 +37,16 @@ function selectSavedLocation(value) {
     saveSettings();
 }
 
-function deleteSavedLocation(index, event) {
+// `entry` is the row as rendered; one another tab already removed only needs the
+// re-render.
+function deleteSavedLocation(entry, event) {
     event.stopPropagation();
     const saved = getSavedLocations();
-    const removed = saved[index];
-    saved.splice(index, 1);
-    if (!syncedDelete(SAVED_LOCATIONS_KEY, saved, 'savedLocations', removed.id || String(removed.value))) return;
+    const index = storedRowIndex(saved, entry);
+    if (index >= 0) {
+        const [removed] = saved.splice(index, 1);
+        if (!syncedDelete(SAVED_LOCATIONS_KEY, saved, 'savedLocations', removed.id || String(removed.value))) return;
+    }
     renderSavedLocations();
     updateSaveLocationBtn();
 }
@@ -61,7 +65,7 @@ function renderSavedLocations() {
         label.textContent = saved[i].label;
         item.appendChild(label);
 
-        item.appendChild(buildDeleteButton((e) => deleteSavedLocation(i, e)));
+        item.appendChild(buildDeleteButton((e) => deleteSavedLocation(saved[i], e)));
 
         container.appendChild(item);
     }

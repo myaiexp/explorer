@@ -49,9 +49,11 @@ export const SCRIPT_DEPS = {
     // list it via the reverse-completeness check and clobber those stubs.
     'route-view':   ['session-state', 'geometry', 'result-panel'],
     'visits-io':    ['visit-shape'],
-    // renderDestRows gates each stored row on the real destCoordsOrNull.
+    // renderDestRows gates each stored row on the real destCoordsOrNull;
+    // storedRowIndex tells a usable id by the real idOrNull.
     'list-item':    ['visit-shape'],
-    // The row's × button comes from list-item's buildDeleteButton.
+    // The row's × button is list-item's buildDeleteButton, and its delete finds
+    // the stored row through storedRowIndex.
     'saved-locations': ['list-item'],
     // The synced-down trip rows go through the same normalizeVisit gate an
     // uploaded backup file does (#2735), so visit-shape must load first.

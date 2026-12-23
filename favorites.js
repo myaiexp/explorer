@@ -3,7 +3,7 @@
 
 // FAVORITES_KEY + getFavorites live in storage.js; syncedPut/syncedDelete/
 // maybeRequestConsent in sync-helpers.js; snapshotSession in session.js;
-// renderDestRows + destListDistance in list-item.js; restoreResult in route-restore.js;
+// renderDestRows, destListDistance + storedRowIndex in list-item.js; restoreResult in route-restore.js;
 // getCurrentSession in session-state.js — all resolved as globals at call time.
 
 // Favorite-identity predicate: does this favorite point at the same destination
@@ -53,12 +53,16 @@ function updateFavoriteBtn() {
     btn.classList.toggle('active', isFav);
 }
 
-function deleteFavorite(index, event) {
+// `entry` is the row as rendered; one another tab already removed only needs the
+// re-render.
+function deleteFavorite(entry, event) {
     event.stopPropagation();
     const favs = getFavorites();
-    const removed = favs[index];
-    favs.splice(index, 1);
-    if (!syncedDelete(FAVORITES_KEY, favs, 'favorites', String(removed.id))) return;
+    const index = storedRowIndex(favs, entry);
+    if (index >= 0) {
+        const [removed] = favs.splice(index, 1);
+        if (!syncedDelete(FAVORITES_KEY, favs, 'favorites', String(removed.id))) return;
+    }
     renderFavoritesSection();
     updateFavoriteBtn();
 }
@@ -75,7 +79,7 @@ function renderFavoritesSection() {
 
     const rendered = renderDestRows(favs, list, {
         meta: destListDistance,
-        onSelect: (i) => { restoreResult(getFavorites()[i]); updateFavoriteBtn(); },
+        onSelect: (entry) => { restoreResult(entry); updateFavoriteBtn(); },
         onDelete: deleteFavorite,
         warnLabel: 'renderFavoritesSection',
     });

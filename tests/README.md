@@ -73,6 +73,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
+| `history.js`, `favorites.js`, `saved-locations.js` | their own suites, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
 | `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` |
 | `visits-io.js` | `visits-import.test.js`, `export-download.test.js` (export contents, export → import round trip) |
 | `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js` |

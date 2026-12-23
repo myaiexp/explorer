@@ -82,7 +82,7 @@ describe('renderDestRows', () => {
         expect(metas()).toEqual(['id 1']);
     });
 
-    test('a skipped row keeps the indices of the rows after it, and warns once', () => {
+    test('handlers get the entry their row shows, past skipped rows, which warn once', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const onSelect = vi.fn();
         const onDelete = vi.fn();
@@ -95,9 +95,9 @@ describe('renderDestRows', () => {
 
         const last = list.querySelectorAll('.history-item')[1];
         last.querySelector('.history-delete').click();
-        expect(onDelete).toHaveBeenCalledWith(3, expect.any(Event));
+        expect(onDelete).toHaveBeenCalledWith(entries[3], expect.any(Event));
         last.querySelector('.history-item-name').click();
-        expect(onSelect.mock.calls.at(-1)).toEqual([3]);
+        expect(onSelect.mock.calls.at(-1)).toEqual([entries[3]]);
         warn.mockRestore();
     });
 

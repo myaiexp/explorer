@@ -337,7 +337,7 @@ describe('buildAndDisplay — successful build persists', () => {
     expect(buildRouteCalls[0][4]).toEqual(expect.objectContaining(blob));
   });
 
-  test('one-way helper result (smart off) is forwarded into buildRouteForMode', async () => {
+  test('one-way helper result is forwarded into buildRouteForMode', async () => {
     await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
       tripMode: 'one-way',
       locationInput: 'x',

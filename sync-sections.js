@@ -158,9 +158,9 @@
         return ops;
     }
 
-    // The recent-routes list shows the first rows of the stored array and its
-    // click handlers index into that array, so history has to be stored
-    // newest-first. No other section's readers depend on stored order.
+    // The recent-routes list shows the first rows of the stored array, so history
+    // has to be stored newest-first. No other section's readers depend on stored
+    // order.
     function writeSyncedRows(section, rows) {
         if (section === 'history') { rows.sort(globalThis.byDateNewestFirst); }
         return writeSection(section, rows);

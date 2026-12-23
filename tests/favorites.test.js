@@ -171,8 +171,8 @@ describe('toggleFavorite: hard-quota write failure (audit #5721)', () => {
   });
 });
 
-describe('deleteFavorite: index-based delete', () => {
-  test("deletes by index, leaves the others in order, mirrors the deleted row's id as a string, and stops propagation", () => {
+describe('deleteFavorite', () => {
+  test("deletes the given entry's row, leaves the others in order, mirrors the deleted row's id as a string, and stops propagation", () => {
     // Seed directly — this path is reached from a list-item click, not toggleFavorite.
     const seed = [
       { id: 'a', destLat: 1, destLng: 1 },
@@ -184,12 +184,11 @@ describe('deleteFavorite: index-based delete', () => {
     let stopped = false;
     const fakeEvent = { stopPropagation: () => { stopped = true; } };
 
-    window.deleteFavorite(1, fakeEvent); // the middle row
+    window.deleteFavorite(seed[1], fakeEvent); // the middle row
 
     expect(stopped).toBe(true);
     expect(storedFavs().map((f) => f.id)).toEqual(['a', 'c']);
-    // Index-based delete also runs through String(removed.id) — this is the
-    // path the audit flagged as uncovered, so pin its id-mirroring exactly.
+    // The list delete also runs through String(removed.id).
     expect(deleteCalls).toEqual([{ section: 'favorites', id: '7' }]);
   });
 });

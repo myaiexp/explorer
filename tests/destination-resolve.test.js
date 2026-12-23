@@ -448,7 +448,7 @@ describe('buildRouteForDestination', () => {
     // multi-candidate findBestLoop path unconditionally; if a future edit
     // reintroduces a smartRouting-style gate defaulting to falsy, this test
     // catches the regression (findBestLoop would never run, and the build
-    // would silently downgrade to buildRouteForMode's single-shot buildLoop).
+    // would silently downgrade to buildRouteForMode's single attempt).
     test('round-trip still takes the multi-candidate findBestLoop path with no smartRouting key at all', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
             outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,

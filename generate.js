@@ -90,7 +90,7 @@ async function generateDestination() {
                 existingDests, onProgress });
             const { candidatePool, waterLocked } = screened;
 
-            // Smart round-trips may substitute a lower-overlap destination, so
+            // A healthy round trip may substitute a lower-overlap destination, so
             // read dest/destName back from the build result.
             const built = await buildRouteForDestination(startLat, startLng, {
                 candidatePool, dest: screened.dest, destName: screened.destName,

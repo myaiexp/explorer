@@ -369,8 +369,8 @@ describe('pipeline wiring', () => {
 // The silent-downgrade guard, at the real route-options.js ↔ generate.js seam:
 // unlike every other test in this file, these load the REAL readRouteBuildOptions
 // (route-options.js) instead of faking it, so a mistake in how route-options.js
-// derives smartRouting — or in how generate.js threads tripMode/degraded down
-// — shows up here even though buildRouteForDestination itself stays faked.
+// reads tripMode/degraded — or in how generate.js threads them down — shows up
+// here even though buildRouteForDestination itself stays faked.
 // FORM_HTML above has no #smartRouting element (the toggle is gone); loading
 // route-options.js here proves readRouteBuildOptions works without it.
 describe('real route-options.js wiring (no #smartRouting element anywhere)', () => {
@@ -382,7 +382,7 @@ describe('real route-options.js wiring (no #smartRouting element anywhere)', () 
     loadScripts('route-options');
   });
 
-  test('a round-trip generate still takes the multi-candidate findBestLoop path (smartRouting is not lost between route-options.js and generate.js)', async () => {
+  test('a round-trip generate passes tripMode and degraded to buildRouteForDestination', async () => {
     document.getElementById('roundTrip').checked = true;
     document.getElementById('oneWay').checked = false;
 
@@ -479,7 +479,7 @@ describe('waterLocked / overlap warnings', () => {
     expect(warnings).toHaveLength(0);
   });
 
-  test('null overlap (non-smart / one-way) does not warn', async () => {
+  test('null overlap (one-way / degraded round trip) does not warn', async () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: null,
@@ -492,7 +492,7 @@ describe('waterLocked / overlap warnings', () => {
   });
 });
 
-describe('undefined-legs path (smart routing built nothing)', () => {
+describe('undefined-legs path (no candidate loop could be built)', () => {
   beforeEach(() => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',

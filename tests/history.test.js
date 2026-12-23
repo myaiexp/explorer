@@ -184,14 +184,14 @@ function itemAt(i) {
 }
 
 describe('deleteHistoryEntry', () => {
-  test('removes the row at that index, mirrors its id as a string, and leaves the others', () => {
+  test('removes the row of the given entry, mirrors its id as a string, and leaves the others', () => {
     seedHistory([
       { id: 'a', destLat: 60, destLng: 25, destName: 'A', date: '2026-01-01T00:00:00Z', distance: 1 },
       { id: 7, destLat: 61, destLng: 26, destName: 'B', date: '2026-01-02T00:00:00Z', distance: 2 },
       { id: 'c', destLat: 62, destLng: 27, destName: 'C', date: '2026-01-03T00:00:00Z', distance: 3 },
     ]);
 
-    window.deleteHistoryEntry(1);
+    window.deleteHistoryEntry(storedHistory()[1]);
 
     expect(storedHistory().map((e) => e.id)).toEqual(['a', 'c']);
     expect(deleteCalls).toEqual([{ section: 'history', id: '7' }]);
@@ -205,7 +205,7 @@ describe('deleteHistoryEntry', () => {
     window.renderHistorySection();
     expect(document.getElementById('historySection').classList.contains('visible')).toBe(true);
 
-    window.deleteHistoryEntry(0);
+    window.deleteHistoryEntry(storedHistory()[0]);
 
     expect(storedHistory()).toEqual([]);
     expect(document.getElementById('historySection').classList.contains('visible')).toBe(false);
