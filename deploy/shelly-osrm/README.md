@@ -34,6 +34,14 @@ without a stamp refuses to start. Package updates and reboots at any hour
 cannot change what serves, and a refresh killed at 04:00 leaves `current`
 untouched.
 
+## No request log
+
+osrm-routed prints each request line, coordinates included, unless
+`DISABLE_ACCESS_LOGGING` is set (any value). The unit sets it, so
+`journalctl -u osrm-foot` holds only startup and errors. An internal server error
+still prints the URI it failed on, and that line has no switch. Request counts and statuses
+are in the VPS's nginx access log.
+
 ## Install / upgrade
 
 ```bash

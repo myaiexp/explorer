@@ -1,5 +1,6 @@
 /**
- * Tests for sync-flush.js when the account is full (409): the server refuses a
+ * Tests for sync-flush.js when the account (409) or the whole service (507) is
+ * full: the server refuses a
  * growing PUT because of what the account already stores, so the put is held in
  * the outbox, everything behind it still goes out, and it is retried once a
  * delete has freed space or the page is loaded again.
@@ -36,8 +37,8 @@ beforeEach(() => {
 afterEach(() => { delete globalThis.showError; });
 
 // A server holding `rows` with room for `cap` of them: a PUT of a new id past the
-// cap is a 409, an update or a delete always lands. `log` records each write.
-function installServer({ rows, cap }) {
+// cap is a 409 (or fullStatus), an update or a delete always lands. `log` records each write.
+function installServer({ rows, cap, fullStatus = 409 }) {
     const server = { rows: new Map(rows.map(id => [id, { id }])), cap, log: [] };
     global.fetch = vi.fn((url, opts = {}) => {
         const method = opts.method || 'GET';
@@ -47,7 +48,7 @@ function installServer({ rows, cap }) {
         const id = url.split('/').pop();
         let status = 204;
         if (method === 'DELETE') { server.rows.delete(id); }
-        else if (!server.rows.has(id) && server.rows.size >= server.cap) { status = 409; }
+        else if (!server.rows.has(id) && server.rows.size >= server.cap) { status = fullStatus; }
         else { server.rows.set(id, JSON.parse(opts.body)); }
         server.log.push(`${method} ${id} ${status}`);
         return Promise.resolve(jsonResponse({}, { status }));
@@ -135,6 +136,23 @@ describe('409: cloud account is full', () => {
         put('b');
         await drainFlushPump();
         expect(errors).toHaveLength(2);
+    });
+});
+
+describe('507: the whole backup service is full', () => {
+    test('holds the put, lets the rest through, and does not tell the user to delete walks', async () => {
+        await setupAccepted('rugged-pine-42');
+        const server = installServer({ rows: ['old', 'gone'], cap: 0, fullStatus: 507 });
+        put('a');
+        put('old', { edited: true });
+        del('gone');
+        await drainFlushPump();
+
+        expect(server.log.slice(0, 3)).toEqual(['PUT a 507', 'DELETE gone 204', 'PUT old 204']);
+        expect(queuedIds()).toEqual(['a']);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/this device only/i);
+        expect(errors[0]).not.toMatch(/delete/i);
     });
 });
 

@@ -198,13 +198,12 @@
                     return;
                 }
 
-                // 409: the account is at its row or byte cap — a property of the
-                // account, not of this entry. Hold the put and carry on: updates,
-                // shrinks and deletes behind it can still land, and a delete is
-                // what makes room for it.
-                if (res.status === 409 && !isDelete) {
+                // 409: the account is at its row or byte cap. 507: the whole
+                // service is. Neither is about this entry, so hold the put and
+                // carry on: updates, shrinks and deletes behind it can still land.
+                if ((res.status === 409 || res.status === 507) && !isDelete) {
                     _backoffMs = 0;
-                    quota.hold(entry);
+                    quota.hold(entry, res.status === 507);
                     scheduleFlush(0);
                     return;
                 }

@@ -1,4 +1,4 @@
-// PUT / import per-account stored-jsonb budget (finding #7756)
+// PUT / import per-account stored-bytes budget
 import { describe, test, expect, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { sql, eq, and } from 'drizzle-orm';
@@ -16,7 +16,8 @@ import { schema } from '../src/db.js';
 import {
   estimateRowStoredBytes,
   estimateStoredSnapshotBytes,
-  incomingJsonbBytes,
+  incomingStoredBytes,
+  storedJsonbBytes,
 } from '../src/lib/snapshot-size.js';
 import { resultRows } from '../src/lib/result-rows.js';
 import { MAX_IMPORT_BODY_BYTES, MAX_STORED_BYTES } from '../src/lib/limits.js';
@@ -40,8 +41,8 @@ async function fillStoredBytes(username: string, id = 'fat-fill'): Promise<void>
   `);
 }
 
-describe('stored jsonb byte estimate matches postgres (finding #11797)', () => {
-  test('a PUT polyline\'s incomingJsonbBytes equals octet_length(::text)', async () => {
+describe('stored byte estimate matches postgres', () => {
+  test('a PUT polyline\'s storedJsonbBytes equals octet_length(::text)', async () => {
     const { username: u, token } = await createTestAccount();
     const routeCoords = [[24.94, 61.5], [24.95, 61.6], [24.96, 61.7]];
     const returnRouteCoords = [[24.96, 61.7], [24.95, 61.6]];
@@ -57,7 +58,44 @@ describe('stored jsonb byte estimate matches postgres (finding #11797)', () => {
         + octet_length(return_route_coords::text) AS bytes
       FROM visits WHERE username = ${u} AND id = 'v-coords'
     `);
-    expect(incomingJsonbBytes(schema.visits, { routeCoords, returnRouteCoords })).toBe(bytesOf(result));
+    expect(storedJsonbBytes(routeCoords) + storedJsonbBytes(returnRouteCoords)).toBe(bytesOf(result));
+  });
+
+  test('numbers are counted as postgres prints them, without exponents', async () => {
+    const numbers = [0, -0, 24.94, 1e20, 1e21, -1e21, 1.5e300, Number.MAX_VALUE,
+      1e-6, 1e-7, -1.25e-7, Number.MIN_VALUE, 123456789012345680000000];
+    for (let i = 0; i < 200; i++) {
+      numbers.push((Math.random() - 0.5) * 10 ** Math.floor(Math.random() * 600 - 300));
+    }
+    const result = await db.execute(sql`
+      SELECT octet_length(e.value::text) AS bytes
+      FROM jsonb_array_elements(${JSON.stringify(numbers)}::jsonb) WITH ORDINALITY AS e(value, n)
+      ORDER BY e.n
+    `);
+    const stored = resultRows<{ bytes: number }>(result).map((r) => r.bytes);
+    expect(numbers.map((n) => [n, storedJsonbBytes(n)])).toEqual(numbers.map((n, i) => [n, stored[i]]));
+  });
+
+  test('random documents are counted as postgres prints them', async () => {
+    const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
+    const scalars = [null, true, false, 0, -1.5, 3e-9, 7e22, '', 'park', 'Töölö 公園 😀', 'q"\\\n\t\u0001'];
+    const doc = (depth: number): unknown => {
+      const size = Math.floor(Math.random() * 4);
+      if (depth === 0 || Math.random() < 0.3) return pick(scalars);
+      if (Math.random() < 0.5) return Array.from({ length: size }, () => doc(depth - 1));
+      return Object.fromEntries(
+        Array.from({ length: size }, () => [pick(['a', 'bb', 'ä', 'k"y', '']), doc(depth - 1)]),
+      );
+    };
+    // Wrapped, because a bare null at the top is SQL NULL and counts as 0.
+    const docs = Array.from({ length: 300 }, () => [doc(5)]);
+    const result = await db.execute(sql`
+      SELECT octet_length(e.value::text) AS bytes
+      FROM jsonb_array_elements(${JSON.stringify(docs)}::jsonb) WITH ORDINALITY AS e(value, n)
+      ORDER BY e.n
+    `);
+    const stored = resultRows<{ bytes: number }>(result).map((r) => r.bytes);
+    expect(docs.map((d) => [d, storedJsonbBytes(d)])).toEqual(docs.map((d, i) => [d, stored[i]]));
   });
 
   test('each section row is measured from its own table, and the snapshot is their sum', async () => {
@@ -69,11 +107,12 @@ describe('stored jsonb byte estimate matches postgres (finding #11797)', () => {
       date: '2026-01-01T00:00:00Z',
       startLat: 60, startLng: 25, destLat: 61, destLng: 26,
       distance: 1,
+      startLabel: 'Töölö', destName: '公園', tripMode: 'round',
     };
     // One id in all four sections, each a different size, so reading the wrong
     // table returns the wrong number.
     const rows = [
-      { table: schema.visits, row: { ...trip, routeCoords: [[60, 25]], returnRouteCoords: [[61, 26]] } },
+      { table: schema.visits, row: { ...trip, routeCoords: [[60, 25]], returnRouteCoords: [[61, 26]], poiCategory: 'nature' } },
       { table: schema.history, row: { ...trip, routeCoords: [[60, 25], [61, 26], [62, 27]] } },
       { table: schema.favorites, row: { id: 'same-id', username: u, payload: { b: 'ä'.repeat(50), aa: 1 } } },
       { table: schema.savedLocations, row: { id: 'same-id', username: u, label: 'Home', value: '60,25' } },
@@ -84,11 +123,10 @@ describe('stored jsonb byte estimate matches postgres (finding #11797)', () => {
     for (const { table, row } of rows) {
       await db.insert(table).values(row as never);
       const stored = await estimateRowStoredBytes(db, table, u, 'same-id');
-      expect(stored).toBe(incomingJsonbBytes(table, row));
+      expect(stored).toBe(incomingStoredBytes(table, row));
       sizes.push(stored);
     }
     expect(new Set(sizes).size).toBe(4);
-    expect(sizes[3]).toBe(0);
     expect(await estimateStoredSnapshotBytes(db, u)).toBe(sizes.reduce((a, b) => a + b, 0));
     expect(await estimateRowStoredBytes(db, schema.visits, u, 'missing')).toBe(0);
   });
@@ -147,7 +185,7 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
     expect(res.status).toBe(204);
   });
 
-  test('still inserts a saved-location at the budget (no jsonb contribution)', async () => {
+  test('rejects a new saved location at the budget — its text counts too', async () => {
     const { username: u, token } = await createTestAccount();
     await fillStoredBytes(u);
 
@@ -156,7 +194,27 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
       body: JSON.stringify({ label: 'Home', value: '60.1,24.9' }),
       headers: { 'content-type': 'application/json', ...authHeaders(token) },
     });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(409);
+  });
+
+  test('visit text alone can fill the budget', async () => {
+    const { username: u, token } = await createTestAccount();
+    // 9,000 rows of maximum-length CJK text: about 87 MB with no jsonb at all.
+    await db.execute(sql`
+      INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance,
+                          dest_name, start_label, trip_mode, poi_category)
+      SELECT 'v' || g::text, ${u}, now(), 60, 25, 60, 25, 1,
+             repeat('公', 2000), repeat('公', 500), repeat('公', 500), repeat('公', 500)
+      FROM generate_series(1, 9000) AS g
+    `);
+
+    const res = await app.request(`/api/${u}/visits/one-more`, {
+      method: 'PUT',
+      body: JSON.stringify(VISIT_BODY),
+      headers: { 'content-type': 'application/json', ...authHeaders(token) },
+    });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/stored size/i);
   });
 });
 

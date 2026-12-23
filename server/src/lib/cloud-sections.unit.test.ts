@@ -42,15 +42,25 @@ describe('cloud-backup section names', () => {
 });
 
 describe('SECTIONS', () => {
-  it('finds the jsonb columns of each section on its drizzle table', () => {
-    const fields = Object.fromEntries(
-      ARCHIVE_SECTIONS.map((name) => [name, SECTIONS[name].jsonbFields]),
-    );
-    expect(fields).toEqual({
+  it('counts every text and jsonb column of each section', () => {
+    const named = (jsonb: boolean) =>
+      Object.fromEntries(
+        ARCHIVE_SECTIONS.map((name) => [
+          name,
+          SECTIONS[name].countedFields.filter((f) => f.jsonb === jsonb).map((f) => f.field),
+        ]),
+      );
+    expect(named(true)).toEqual({
       visits: ['routeCoords', 'returnRouteCoords'],
       history: ['routeCoords', 'returnRouteCoords'],
       favorites: ['payload'],
       savedLocations: [],
+    });
+    expect(named(false)).toEqual({
+      visits: ['id', 'username', 'startLabel', 'destName', 'poiCategory', 'tripMode'],
+      history: ['id', 'username', 'startLabel', 'destName', 'tripMode'],
+      favorites: ['id', 'username'],
+      savedLocations: ['id', 'username', 'label', 'value'],
     });
   });
 });

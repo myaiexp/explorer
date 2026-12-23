@@ -269,13 +269,19 @@ describe('osrm-foot.service serves each set with the image that built it', () =>
     test('the refresh trial-loads with every container flag the unit serves with', () => {
         const execStart = unit.match(/^ExecStart=([\s\S]*?[^\\])$/m)[1];
         const flags = execStart.match(/--[a-z-]+(?: [^-\s/\\][^\s\\]*)?/g)
-            .filter((f) => !/^--(rm|name|network|memory|algorithm|ip|port)\b/.test(f));
+            .filter((f) => !/^--(rm|name|network|memory|algorithm|ip|port|env)\b/.test(f));
         expect(flags.length).toBeGreaterThanOrEqual(4);
         const script = readFileSync(SCRIPT, 'utf8');
         const end = script.indexOf('osrm-routed --algorithm mld --trial=1');
         const trial = script.slice(script.lastIndexOf('docker run', end), end);
         for (const flag of flags) expect(trial).toContain(flag.replace('${OSRM_USER}', '"$OSRM_IDS"'));
         expect(trial).toContain(':/data:ro');
+    });
+
+    // osrm-routed logs every request line, and the walker's start is in it.
+    test('turns off the request log osrm-routed writes to the journal', () => {
+        expect(unit).toMatch(/^\s+--env DISABLE_ACCESS_LOGGING=1 \\$/m);
+        expect(unit.indexOf('--env DISABLE_ACCESS_LOGGING')).toBeLessThan(unit.indexOf('${OSRM_IMAGE} \\'));
     });
 
     test('names no image of its own', () => {

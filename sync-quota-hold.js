@@ -1,6 +1,7 @@
-// Which queued mutation to send next while the cloud account is full. The server
+// Which queued mutation to send next while the cloud backup is full. The server
 // answers 409 to a PUT that would take the account past its row or byte cap: the
-// entry is fine and would land once older data is deleted. So a refused put is
+// entry is fine and would land once older data is deleted. 507 is the same refusal
+// for the whole service, where deleting this account's data may not help. So a refused put is
 // held — left in the outbox and passed over — until a delete has freed space.
 // Holds live in memory only, so every page load tries each held put again.
 //
@@ -18,7 +19,7 @@
         var _full = new Set();    // sections that refused one during this pass
         var _notified = false;
 
-        function hold(refused) {
+        function hold(refused, serviceFull) {
             var entry = Outbox.dropPayload(refused);
             if (_retry.has(Outbox.keyOf(refused))) { _full.add(entry.section); }
             _held.add(Outbox.keyOf(entry));
@@ -26,8 +27,9 @@
             if (_notified) { return; }
             _notified = true;
             if (typeof globalThis.showError === 'function') {
-                globalThis.showError(
-                    'Cloud backup is full. New walks are saved on this device only — delete old ones to make room.'
+                globalThis.showError(serviceFull
+                    ? 'Cloud backup is out of space for everyone. New walks are saved on this device only for now.'
+                    : 'Cloud backup is full. New walks are saved on this device only — delete old ones to make room.'
                 );
             }
         }

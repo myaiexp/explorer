@@ -17,9 +17,10 @@ import {
 import {
   estimateRowStoredBytes,
   estimateStoredSnapshotBytes,
-  incomingJsonbBytes,
+  incomingStoredBytes,
   wouldExceedStoredBudget,
 } from '../lib/snapshot-size.js';
+import { createServiceStorage, SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
 import {
   validateTripRow,
   validateVisitRow,
@@ -41,11 +42,13 @@ interface Section<T extends PgTable & { id: PgColumn; username: PgColumn }> {
   buildRow: BuildRow<T>;
 }
 
-// Shared Hono app + db. Middleware is NOT in here — registerSection builds the
-// write chain itself so the security order cannot be transposed at a call site.
+// Shared Hono app, db and storage ceiling. Middleware is NOT in here —
+// registerSection builds the write chain itself so the security order cannot be
+// transposed at a call site.
 interface SectionDeps {
   app: Hono;
   db: Db;
+  storage: ServiceStorage;
 }
 
 // Wires PUT (upsert) + DELETE for one section. The PUT body flow — JSON parse →
@@ -56,7 +59,7 @@ interface SectionDeps {
 // 60/min write budget. `auth` 401s when the account is missing, so both
 // handlers can assume :username names an existing account — no re-check here.
 function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn }>(
-  { app, db }: SectionDeps,
+  { app, db, storage }: SectionDeps,
   { path, table, buildRow }: Section<T>
 ): void {
   // ip-limit → auth → username-limit. One tuple, spread on both verbs, so the
@@ -97,10 +100,13 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
     const { id: _id, username: _username, ...cols } = built.row as AnyRecord;
     const set = { ...cols, updatedAt: sql`now()` };
 
+    // Read before the transaction: isFull() takes a pool client of its own.
+    const serviceFull = await storage.isFull();
+
     // Row-count gate on INSERT. Updates of an existing id are
     // always allowed so a full account can still edit. Lock the account row so
     // two concurrent new-id PUTs cannot both observe count < cap and both insert.
-    const capError = await db.transaction(async (tx) => {
+    const refusal = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT 1 FROM accounts WHERE username = ${username} FOR UPDATE`);
       // `from(table)` can't see through the generic Section table — same
       // opacity as the insert/values cast below.
@@ -114,20 +120,28 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
           .from(table as unknown as typeof schema.visits)
           .where(eq(table.username, username));
         if ((counted?.n ?? 0) >= MAX_ROWS_PER_SECTION) {
-          return `section exceeds maximum of ${MAX_ROWS_PER_SECTION} rows`;
+          return {
+            status: 409,
+            error: `section exceeds maximum of ${MAX_ROWS_PER_SECTION} rows`,
+          } as const;
         }
       }
-      // Per-account stored-jsonb budget. Same estimator GET
+      // Service ceiling, then the per-account budget. Same estimator GET
       // uses; charged as a delta so an update is not double-counted. Shrinks
-      // skip the SUM entirely. The account-row lock above serializes concurrent
-      // growth so two PUTs cannot both observe current < cap and both insert.
-      const newBytes = incomingJsonbBytes(table, built.row);
+      // skip both, and the SUM with them. The account-row lock above serializes
+      // concurrent growth so two PUTs cannot both observe current < cap and both
+      // insert.
+      const newBytes = incomingStoredBytes(table, built.row);
       const oldBytes =
         existing.length === 0 ? 0 : await estimateRowStoredBytes(tx, table, username, id);
       if (newBytes > oldBytes) {
+        if (serviceFull) return { status: 507, error: SERVICE_FULL_ERROR } as const;
         const current = await estimateStoredSnapshotBytes(tx, username);
         if (wouldExceedStoredBudget(newBytes, current, oldBytes)) {
-          return `account exceeds maximum stored size of ${MAX_STORED_BYTES} bytes`;
+          return {
+            status: 409,
+            error: `account exceeds maximum stored size of ${MAX_STORED_BYTES} bytes`,
+          } as const;
         }
       }
       await tx
@@ -139,7 +153,7 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
         });
       return null;
     });
-    if (capError) return c.json({ error: capError }, 409);
+    if (refusal) return c.json({ error: refusal.error }, refusal.status);
 
     return new Response(null, { status: 204 });
   });
@@ -154,9 +168,12 @@ function registerSection<T extends PgTable & { id: PgColumn; username: PgColumn 
   });
 }
 
-export function sectionsRoutes(db: Db): Hono {
+export function sectionsRoutes(
+  db: Db,
+  storage: ServiceStorage = createServiceStorage(db),
+): Hono {
   const app = new Hono();
-  const deps: SectionDeps = { app, db };
+  const deps: SectionDeps = { app, db, storage };
 
   // Each section delegates to the shared validator (lib/validate-rows.ts), which
   // returns { error } | { row }; the PUT handler surfaces the error string as its

@@ -16,6 +16,8 @@
 # in this unit's cgroup, so systemd's Protect*/MemoryMax/IPAddressDeny would
 # confine the client and leave osrm-routed untouched. Host networking keeps the
 # listener on the tailscale address alone, as the native binary had it.
+# DISABLE_ACCESS_LOGGING: osrm-routed otherwise prints every request line to the
+# journal, and the walker's start coordinates are in it.
 # Memory: journal peak 2.5G on 2026-10-09 (cgroup peak 2.12 GiB); 4x is 10G,
 # past the 8G rung, so 16G. This box has 62 GiB.
 [Unit]
@@ -39,6 +41,7 @@ ExecStart=/usr/bin/docker run --rm --name osrm-foot \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --memory 16g \
+    --env DISABLE_ACCESS_LOGGING=1 \
     -v /srv/osrm/finland/processed/${OSRM_SET}:/data:ro \
     ${OSRM_IMAGE} \
     osrm-routed --algorithm mld --ip 100.69.160.113 --port 5000 /data/finland-latest.osrm

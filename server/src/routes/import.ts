@@ -1,7 +1,7 @@
 // Bulk-import route — replace all four cloud-backup sections atomically.
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { PgTable, PgColumn, PgInsertValue } from 'drizzle-orm/pg-core';
 import type { Db } from '../db.js';
 import { schema } from '../db.js';
@@ -12,7 +12,12 @@ import {
   MAX_STORED_BYTES,
 } from '../lib/limits.js';
 import { ARCHIVE_SECTIONS } from '../lib/cloud-sections.js';
-import { incomingJsonbBytes, wouldExceedStoredBudget } from '../lib/snapshot-size.js';
+import {
+  estimateStoredSnapshotBytes,
+  incomingStoredBytes,
+  wouldExceedStoredBudget,
+} from '../lib/snapshot-size.js';
+import { createServiceStorage, SERVICE_FULL_ERROR, type ServiceStorage } from '../lib/service-storage.js';
 import { accountAuth } from '../middleware/auth.js';
 import { ipWriteRateLimit, usernameWriteRateLimit } from '../middleware/rate-limit.js';
 import {
@@ -56,11 +61,15 @@ export const importVisitRow = nullOnError(validateVisitRow);
 export const importFavoriteRow = nullOnError(validateFavoriteRow);
 export const importSavedLocationRow = nullOnError(validateSavedLocationRow);
 
-export function importRoutes(db: Db, opts: { maxStoredBytes?: number } = {}): Hono {
+export function importRoutes(
+  db: Db,
+  opts: { maxStoredBytes?: number; storage?: ServiceStorage } = {},
+): Hono {
   // Production leaves this unset. Tests pass a tiny cap: MAX_IMPORT_BODY_BYTES
-  // is below MAX_STORED_BYTES, so a live POST cannot carry enough jsonb to
+  // is below MAX_STORED_BYTES, so a live POST cannot carry enough data to
   // trip the quota below.
   const maxStoredBytes = opts.maxStoredBytes ?? MAX_STORED_BYTES;
+  const storage = opts.storage ?? createServiceStorage(db);
   const app = new Hono();
 
   // Reject oversized bodies before c.req.json() buffers them.
@@ -161,13 +170,13 @@ export function importRoutes(db: Db, opts: { maxStoredBytes?: number } = {}): Ho
       collected.push({ table, rows });
     }
 
-    // Per-account stored-jsonb budget. Import replaces every
-    // section, so charge the incoming jsonb only — the rows it deletes are not
+    // Per-account stored-bytes budget. Import replaces every
+    // section, so charge the incoming bytes only — the rows it deletes are not
     // added on top. wouldExceedStoredBudget's current and old-row arguments
     // stay 0 for that reason; the cap is the argument tests override.
     let incomingBytes = 0;
     for (const { table, rows } of collected) {
-      for (const row of rows) incomingBytes += incomingJsonbBytes(table, row);
+      for (const row of rows) incomingBytes += incomingStoredBytes(table, row);
     }
     if (wouldExceedStoredBudget(incomingBytes, 0, 0, maxStoredBytes)) {
       return c.json(
@@ -176,9 +185,20 @@ export function importRoutes(db: Db, opts: { maxStoredBytes?: number } = {}): Ho
       );
     }
 
+    // Past the service ceiling only an import that does not grow the account goes in.
+    if (
+      (await storage.isFull()) &&
+      incomingBytes > (await estimateStoredSnapshotBytes(db, username))
+    ) {
+      return c.json({ error: SERVICE_FULL_ERROR }, 507);
+    }
+
     // Atomic replace: wipe all four sections, then re-insert (same table order).
     // The generic row type is opaque to TS at this boundary, hence the cast.
+    // The account-row lock is the one section PUTs take: without it a simultaneous
+    // import or PUT commits rows this DELETE cannot see, past the caps checked above.
     await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM accounts WHERE username = ${username} FOR UPDATE`);
       for (const { table } of collected) {
         await tx.delete(table).where(eq(table.username, username));
       }
