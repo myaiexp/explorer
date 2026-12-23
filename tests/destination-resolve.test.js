@@ -343,8 +343,6 @@ describe('findBestLoop', () => {
     });
 });
 
-// ── buildRouteForDestination ──────────────────────────────────────────────────
-
 // ── budget-aware ranking (avoidBacktracking) ─────────────────────────────────
 //
 // Legacy findBestLoop ranks on leg overlap alone, which is how a 6.9 km loop won
@@ -422,6 +420,8 @@ describe('findBestLoop budget-aware ranking', () => {
         expect(globalThis.buildJunctionLoop.mock.calls[0][4].avoidBacktracking).toBe(true);
     });
 });
+
+// ── buildRouteForDestination ──────────────────────────────────────────────────
 
 describe('buildRouteForDestination', () => {
     const dest = { lat: 61, lng: 25, name: 'Dest' };

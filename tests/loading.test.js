@@ -17,13 +17,6 @@ import { loadScripts } from './helpers/load.js';
 
 let warnings;
 
-// A promise we resolve by hand, so a build can be held "in flight".
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
-
 beforeEach(() => {
   warnings = [];
   document.body.innerHTML =
@@ -35,7 +28,7 @@ beforeEach(() => {
 
 describe('withLoading mutex', () => {
   test('a second build is rejected while the first is in flight', async () => {
-    const first = deferred();
+    const first = Promise.withResolvers();
     const ran = [];
 
     const a = withLoading(async () => { ran.push('a'); await first.promise; });
@@ -50,7 +43,7 @@ describe('withLoading mutex', () => {
   });
 
   test('the spinner and the generate button stay engaged for the whole first build', async () => {
-    const first = deferred();
+    const first = Promise.withResolvers();
     const loadingEl = document.getElementById('loading');
     const genBtn = document.getElementById('generateBtn');
 
@@ -79,7 +72,7 @@ describe('withLoading mutex', () => {
     expect(rejectIfBuilding()).toBe(false);
     expect(warnings).toHaveLength(0);
 
-    const first = deferred();
+    const first = Promise.withResolvers();
     const a = withLoading(async () => { await first.promise; });
 
     expect(rejectIfBuilding()).toBe(true);
@@ -96,7 +89,7 @@ describe('withLoading mutex', () => {
     expect(document.querySelector('#loading p').textContent)
       .toBe('Finding your random destination…');
 
-    const first = deferred();
+    const first = Promise.withResolvers();
     const a = withLoading(async (onProgress) => { onProgress('Snapping to roads…'); await first.promise; });
     await Promise.resolve();
     expect(document.querySelector('#loading p').textContent).toBe('Snapping to roads…');

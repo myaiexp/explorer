@@ -18,15 +18,10 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { numberConst } from './helpers/source-const.js';
 import { GET_GEOMETRY_KEEP } from '../server/src/lib/limits.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-function numberConst(src, name) {
-    const m = src.match(new RegExp(`(?:const|export const) ${name} = (\\d+)`));
-    if (!m) throw new Error(`${name} numeric literal not found — did the format change?`);
-    return Number(m[1]);
-}
 
 const storageSrc = readFileSync(join(ROOT, 'storage.js'), 'utf8');
 const fieldsSrc = readFileSync(join(ROOT, 'server/src/lib/limits.ts'), 'utf8');

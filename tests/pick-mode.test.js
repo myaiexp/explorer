@@ -30,12 +30,6 @@ let mapCursorEl;
 let resolveStart;
 let buildAndDisplay;
 
-function deferred() {
-    let resolve, reject;
-    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    return { promise, resolve, reject };
-}
-
 function fakeMap() {
     clickHandlers = [];
     mapCursorEl = document.createElement('div');
@@ -122,7 +116,7 @@ describe('togglePickMode — start location required', () => {
 describe('handlePickClick — rejectIfBuilding before exitPickMode', () => {
     test('a click while building warns and does not exit pick mode', async () => {
         togglePickMode();
-        const first = deferred();
+        const first = Promise.withResolvers();
         const inflight = withLoading(async () => { await first.promise; });
 
         await handlePickClick({ latlng: { lat: 62.3, lng: 25.8 } });

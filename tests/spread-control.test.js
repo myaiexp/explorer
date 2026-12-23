@@ -28,12 +28,6 @@ const FORM_HTML = `
   <button id="generateBtn"></button>
 `;
 
-function deferred() {
-    let resolve, reject;
-    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    return { promise, resolve, reject };
-}
-
 function baseSession(extra = {}) {
     return {
         visitId: 'visit-1',
@@ -113,7 +107,7 @@ describe('slider input', () => {
 describe('runSpreadReroute retry while building', () => {
     test('input while a build owns the app re-arms after 400ms and runs once the mutex clears', async () => {
         setCurrentSession(baseSession());
-        const held = deferred();
+        const held = Promise.withResolvers();
         const build = withLoading(async () => { await held.promise; });
 
         fireSlider();

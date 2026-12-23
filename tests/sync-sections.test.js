@@ -13,6 +13,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
 } from './helpers/sync-harness.js';
+import { failSetItem } from './helpers/storage-faults.js';
 
 installSyncLifecycle();
 
@@ -193,14 +194,6 @@ describe('#1566 mergeSection last-write-wins', () => {
     });
 });
 
-// ── account-switch data-loss guard (audit) ────────────────────────────────────
-// Case 4/5 confirms, then downloads the new account and wipes+populates local
-// storage. The wipe is deferred into loadAccount's success path, so a GET that
-// fails AFTER the user confirmed (network error or non-ok) must leave the
-// device's existing walks/favourites/history exactly as they were — a single
-// transient failure must never be permanent data loss. Sibling of the
-// success-path wipe test above; this pins the failure path.
-
 describe('mergeSection with junk in local storage', () => {
     // accept() leaves a row it cannot repair on the device, so a null can still be
     // there on the first merge after backup is enabled.
@@ -212,6 +205,14 @@ describe('mergeSection with junk in local storage', () => {
         expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toEqual([local, server]);
     });
 });
+
+// ── account-switch data-loss guard (audit) ────────────────────────────────────
+// Case 4/5 confirms, then downloads the new account and wipes+populates local
+// storage. The wipe is deferred into loadAccount's success path, so a GET that
+// fails AFTER the user confirmed (network error or non-ok) must leave the
+// device's existing walks/favourites/history exactly as they were — a single
+// transient failure must never be permanent data loss. Sibling of the
+// success-path wipe test above; this pins the failure path.
 
 describe('account switch: a failed download after confirm preserves local data', () => {
     function setupSwitch(fetchConfig) {
@@ -348,22 +349,12 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
 describe('quota-full sync-down', () => {
     const SECTION_KEYS = ['walk_visits', 'walk_favorites', 'walk_saved_locations', 'walk_history'];
 
-    function quotaError() {
-        const e = new Error('quota exceeded');
-        e.name = 'QuotaExceededError';
-        return e;
-    }
-
     // A store with room for the small rows already on the device but not for the
     // fatter server payload: a section write over `limit` bytes throws. This is the
     // shape that matters — a blanket "every write throws" would also block the
     // rollback, which in reality re-writes bytes that demonstrably just fit.
     function quotaCeiling(limit) {
-        const real = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (SECTION_KEYS.includes(k) && String(v).length > limit) { throw quotaError(); }
-            return real.call(this, k, v);
-        });
+        failSetItem((k, v) => SECTION_KEYS.includes(k) && String(v).length > limit);
     }
 
     // Server rows padded well past the ceiling; local rows stay far under it.
@@ -454,13 +445,10 @@ describe('quota-full sync-down', () => {
         });
         globalThis.showError = vi.fn();
         loadSync();
-        const real = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (k === 'walk_visits' && String(v).includes('server-v')) {
-                throw new DOMException('denied', 'SecurityError');
-            }
-            return real.call(this, k, v);
-        });
+        failSetItem(
+            (k, v) => k === 'walk_visits' && String(v).includes('server-v'),
+            () => new DOMException('denied', 'SecurityError'),
+        );
 
         await window.WanderSync.init();
 

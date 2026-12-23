@@ -8,6 +8,7 @@
  */
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { failSetItem } from './helpers/storage-faults.js';
 
 beforeAll(() => {
     loadScripts('storage');
@@ -15,13 +16,6 @@ beforeAll(() => {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
-
-// A jsdom-friendly stand-in for the browser's QuotaExceededError.
-function quotaError() {
-    const e = new Error('quota exceeded');
-    e.name = 'QuotaExceededError';
-    return e;
-}
 
 // Build N visits, newest last by ISO date, each carrying full route geometry.
 function visitsWithGeometry(n) {
@@ -62,12 +56,8 @@ describe('writeStoredArray quota handling', () => {
     // Throw QuotaExceededError on the first setItem only, then behave normally —
     // simulates a full store that has room again after the reclaim frees space.
     function throwQuotaOnce() {
-        const real = Storage.prototype.setItem;
-        let thrown = false;
-        return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (!thrown) { thrown = true; throw quotaError(); }
-            return real.call(this, k, v);
-        });
+        let writes = 0;
+        failSetItem(() => ++writes === 1);
     }
 
     test('writing the visits array compacts it in place when quota is hit', () => {
@@ -112,7 +102,7 @@ describe('writeStoredArray quota handling', () => {
         globalThis.showError = vi.fn();
         // Fewer than the keep-threshold of visits → nothing to trim, no recovery.
         localStorage.setItem('walk_visits', JSON.stringify(visitsWithGeometry(3)));
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw quotaError(); });
+        failSetItem(() => true);
         const ok = globalThis.writeStoredArray('walk_visits', visitsWithGeometry(3));
         expect(ok).toBe(false);
         expect(globalThis.showError).toHaveBeenCalledTimes(1);
@@ -120,9 +110,7 @@ describe('writeStoredArray quota handling', () => {
     });
 
     test('rethrows non-quota setItem errors', () => {
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-            throw new Error('disk on fire');
-        });
+        failSetItem(() => true, () => new Error('disk on fire'));
         expect(() => globalThis.writeStoredArray('k', [1])).toThrow('disk on fire');
     });
 });

@@ -34,6 +34,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadScripts, readScript } from './helpers/load.js';
+import { numberConst } from './helpers/source-const.js';
 import {
     MAX_LABEL_LEN,
     MAX_NAME_LEN,
@@ -61,12 +62,6 @@ beforeAll(() => {
     fieldsSrc = readFileSync(join(ROOT, 'server/src/lib/validate-fields.ts'), 'utf8');
     coordsSrc = readFileSync(join(ROOT, 'server/src/lib/route-coords.ts'), 'utf8');
 });
-
-function numberConst(src, name) {
-    const m = src.match(new RegExp(`(?:const|export const) ${name} = (\\d+)`));
-    if (!m) throw new Error(`${name} numeric literal not found — did the format change?`);
-    return Number(m[1]);
-}
 
 function regexConst(src, name) {
     const m = src.match(new RegExp(`(?:const|export const) ${name} =\\s+/(.+)/;`));

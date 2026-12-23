@@ -18,6 +18,7 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { stubClipboard } from './helpers/clipboard-stub.js';
 import { loadScripts } from './helpers/load.js';
 
 let built;
@@ -28,13 +29,6 @@ const SESSION = {
   startLat: 62.1, startLng: 25.7, destLat: 62.2, destLng: 25.8,
   tripMode: 'round', destName: 'Harju',
 };
-
-function stubClipboard(writeText) {
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { writeText },
-  });
-}
 
 beforeEach(() => {
   built = [];

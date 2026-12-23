@@ -101,6 +101,14 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 
 A suite that routes by URL keeps its own installer, named for what it keys on: `installOsrmKindFetch` (`helpers/osrm-fetch.js`, endpoint kind — the transport and loop-builder suites) and `installOsrmBackendFetch` (`osrm-fallback.test.js`, self-hosted vs public base). Don't name a new one plain `installFetch` — three same-named installers with three argument shapes is what finding #9762 untangled. Every installer goes through `vi.stubGlobal`, so the suite's `afterEach` calls `vi.unstubAllGlobals()`; a bare `globalThis.fetch =` in such a suite survives into the next test. The sync suites are separate: `sync-harness.js` owns their fetch stub, and builds its replies with `jsonResponse` like a suite that stubs fetch inline.
 
+## Other shared stubs
+
+- `helpers/storage-faults.js` — `failSetItem(predicate, makeError)` makes the selected `localStorage` writes throw (a `quotaError()` by default) and passes the rest through.
+- `helpers/clipboard-stub.js` — `stubClipboard(writeText)`; jsdom has no `navigator.clipboard`.
+- `helpers/source-const.js` — `numberConst(src, name)` reads a numeric constant out of source text for the parity suites.
+
+A promise a test settles by hand is `Promise.withResolvers()`, not a local `deferred()`.
+
 ## Backend layout
 
 Dominant convention, not a hard rule:

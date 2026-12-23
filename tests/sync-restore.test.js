@@ -10,26 +10,17 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, loadSync, setLocation, setLocalStorage, mockFetch, serverTrip,
 } from './helpers/sync-harness.js';
+import { failSetItem } from './helpers/storage-faults.js';
 
 installSyncLifecycle();
 
 const SECTION_KEYS = ['walk_visits', 'walk_favorites', 'walk_saved_locations', 'walk_history'];
 
-function quotaError() {
-    const e = new Error('quota exceeded');
-    e.name = 'QuotaExceededError';
-    return e;
-}
-
 describe('restoreSections failure', () => {
     test('returns false when setItem throws', () => {
         setLocalStorage({ walk_visits: JSON.stringify([{ id: 'local-v' }]) });
         const snap = globalThis.SyncSections.snapshotSections();
-        const real = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (k === 'walk_visits') throw quotaError();
-            return real.call(this, k, v);
-        });
+        failSetItem((k) => k === 'walk_visits');
         expect(globalThis.SyncSections.restoreSections(snap)).toBe(false);
     });
 
@@ -54,11 +45,7 @@ describe('restoreSections failure', () => {
         loadSync();
 
         const restoreSpy = vi.spyOn(globalThis.SyncSections, 'restoreSections');
-        const real = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (SECTION_KEYS.includes(k)) throw quotaError();
-            return real.call(this, k, v);
-        });
+        failSetItem((k) => SECTION_KEYS.includes(k));
 
         await window.WanderSync.init();
 
@@ -90,17 +77,11 @@ describe('consent record cannot be written after the sections landed', () => {
         vi.stubGlobal('showError', vi.fn());
         loadSync();
 
-        const real = Storage.prototype.setItem;
-        const written = [];
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-            if (k === 'walk_cloud_backup') throw quotaError();
-            written.push([k, v]);
-            return real.call(this, k, v);
-        });
+        const setItem = failSetItem((k) => k === 'walk_cloud_backup');
         await window.WanderSync.init();
 
         // The download really was applied before the bind failed.
-        expect(written).toContainEqual(['walk_visits', expect.stringContaining('server-v')]);
+        expect(setItem.mock.calls).toContainEqual(['walk_visits', expect.stringContaining('server-v')]);
         const { showError } = globalThis;
         vi.unstubAllGlobals();
         return showError;

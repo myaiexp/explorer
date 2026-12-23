@@ -5,6 +5,7 @@
  * Enable / Copy backup link / Delete cloud data.
  */
 import { describe, test, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { stubClipboard } from './helpers/clipboard-stub.js';
 import { loadScripts } from './helpers/load.js';
 import {
     installSyncLifecycle, mockFetch, setupAccepted,
@@ -52,13 +53,6 @@ function toastEl() {
 
 function button(label) {
     return [...toastEl().querySelectorAll('button')].find((b) => b.textContent === label);
-}
-
-function stubClipboard(writeText) {
-    Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: { writeText },
-    });
 }
 
 function syncMenu() {
