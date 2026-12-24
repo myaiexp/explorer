@@ -125,7 +125,7 @@ Dominant convention, not a hard rule:
 
 The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`src/routes/sections-*.unit.test.ts`, one per section family, vs `server/tests/sections.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route and `server/tests/import-transaction.test.ts` its replace transaction (rollback, row cap).
 
-A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `rate-limit-buckets.test.ts` mounts middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard (finding #7777). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts` (finding #7778).
+A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `entry.test.ts` runs the two systemd entry files with `dotenv/config` and `createDb` mocked, because importing either one otherwise opens production; `rate-limit-buckets.test.ts` mounts middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard (finding #7777). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts` (finding #7778).
 
 ### Shared server fixtures
 
