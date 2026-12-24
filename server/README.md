@@ -118,6 +118,14 @@ client's flush worker honours.
   (`GET_SNAPSHOT_MAX_BYTES`); otherwise 413, so Node never JSON-encodes a
   fill above the dump cap.
 
+## What a failed request logs
+
+An uncaught error is answered with a 500 and logged by `src/lib/request-error.ts` as the
+method, the error class, its SQLSTATE and the stack frames. The message and Postgres's
+detail are left out, because they contain the row: coordinates, addresses, routes. The
+journal is a separate copy that `DELETE /:username` does not reach. To see the values
+behind a failure, reproduce it against `wander_test`.
+
 ## When storage is full
 
 Accounts are anonymous and free, so the ceiling is what keeps them from filling
@@ -216,4 +224,5 @@ Opening a link-sourced account on a device that isn't already bound to it (no
 stored consent record for that username) always prompts a `window.confirm`
 before adopting it — even on a fresh/empty browser — so a shared link can't
 silently bind a visitor's browser to a foreign account and harvest their
-future walks.
+future walks. Every variant of the prompt says that later walks upload to that
+account and that anyone holding its link can read them.

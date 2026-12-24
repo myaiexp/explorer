@@ -20,7 +20,7 @@ describe.concurrent('createDb timeouts', () => {
   let logged: ReturnType<typeof vi.spyOn>;
 
   beforeAll(() => {
-    // Hono logs the error behind each 500.
+    // The app logs a line for each 500.
     logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 

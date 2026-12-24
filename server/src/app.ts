@@ -8,6 +8,7 @@ import { accountArchiveRoutes } from './routes/account-archive.js';
 import { accountDataRoutes } from './routes/account-data.js';
 import { importRoutes } from './routes/import.js';
 import { sectionsRoutes } from './routes/sections.js';
+import { onRequestError } from './lib/request-error.js';
 import { createServiceStorage } from './lib/service-storage.js';
 
 // The options are for tests; production uses MAX_SERVICE_BYTES and MAX_SOURCE_BYTES.
@@ -16,6 +17,8 @@ export function createApp(
   opts: { maxServiceBytes?: number; maxSourceBytes?: number } = {},
 ): Hono {
   const app = new Hono();
+  // Covers the mounted route modules too: they set no handler of their own.
+  app.onError(onRequestError);
   // One instance for every route, so they share one cached measurement.
   const storage = createServiceStorage(db, { maxBytes: opts.maxServiceBytes });
 
