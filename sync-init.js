@@ -12,6 +12,10 @@
 (function () {
     'use strict';
 
+    // In every prompt that can bind this browser to a link's account.
+    var ADOPT_DISCLOSURE = 'Your walks, favourites, and saved locations on this device will ' +
+        'be backed up to this account, which anyone holding its link can read.';
+
     // deps:
     //   apiFetch(method, segments, body) → Promise<Response>, Bearer-authenticated
     //   readConsentRecord()  → the stored { state, username?, token? } or null
@@ -249,8 +253,7 @@
             if (!consent && Sections.isLocalStorageEmpty()) {
                 var adoptConfirmed = window.confirm(
                     'Load shared backup account ' + urlUser + '?\n\n' +
-                    'Your walks, favourites, and saved locations on this device will ' +
-                    'be backed up to this account, which anyone holding its link can read.\n\n' +
+                    ADOPT_DISCLOSURE + '\n\n' +
                     '[Continue / Cancel]'
                 );
                 if (!adoptConfirmed) {
@@ -271,7 +274,7 @@
                 ? 'Switching to account ' + urlUser + ' from ' + storedUser + ' — your local data will be replaced.'
                 : 'Loading account ' + urlUser + ' — this will replace your current local data.';
 
-            var confirmed = window.confirm(msg + '\n\n[Continue / Cancel]');
+            var confirmed = window.confirm(msg + '\n\n' + ADOPT_DISCLOSURE + '\n\n[Continue / Cancel]');
             if (!confirmed) {
                 history.replaceState(null, '', '/wander/');
                 restoreFromConsent(consent);

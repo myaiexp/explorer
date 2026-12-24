@@ -220,6 +220,26 @@ describe('WanderSync.init', () => {
         });
     });
 
+    // Every prompt that can bind this browser to a link's account has to say what
+    // binding does: later walks upload there, readable by anyone with the link.
+    const localVisits = JSON.stringify([{ id: 'local-v' }]);
+    test.each([
+        ['an empty device', {}],
+        ['local data and no record', { walk_visits: localVisits }],
+        ['a declined record and empty storage', { walk_cloud_backup: JSON.stringify({ state: 'declined' }) }],
+        ['a switch from another account', {
+            walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'), walk_visits: localVisits,
+        }],
+    ])('adopt prompt discloses the upload and who can read it: %s', async (_name, stored) => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        await initSync({ path: '/wander/mossy-fern-7', hash: '#t=tok-mf7', stored });
+        expect(confirmSpy).toHaveBeenCalledOnce();
+        expect(confirmSpy.mock.calls[0][0]).toContain(
+            'Your walks, favourites, and saved locations on this device will be backed up ' +
+            'to this account, which anyone holding its link can read.'
+        );
+    });
+
     test('Case 4/5 confirm onto a different account drops the previous outbox', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         await initSync({
