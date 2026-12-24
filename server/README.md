@@ -11,10 +11,19 @@ creates 0660 root:www-data so nginx is the only client.
 
 ```bash
 pnpm install
-pnpm dev               # tsx watch src/index.ts
+pnpm dev               # tsx watch src/index.ts — PROD database, see below
 pnpm test              # vitest against wander_test, never prod
 pnpm db:reset:test     # rebuild wander_test from the migration chain
 pnpm build             # tsc → dist/
+```
+
+`pnpm dev` and `pnpm start` connect to `.env`'s `DATABASE_URL` too, which is
+production, and nothing guards them: a test account, import or DELETE changes real
+data. A variable already set in the environment wins over `.env`, so run them
+against the test database instead (a server test run truncates it):
+
+```bash
+DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env)_test" pnpm dev   # wander_test
 ```
 
 `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — production — so it is

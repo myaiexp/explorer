@@ -6,7 +6,7 @@ How Wander's four parts fit together, and what one Generate does from input to m
 
 A vanilla static app with no build step. The repo-root `*.html`/`*.js`/`*.css` files and `fonts/` are served as-is from `/var/www/html/wander` (the copy rule is in `deploy/README.md`).
 
-- **Script order.** Every script is a classic `defer`d `<script>` in `index.html`; each assigns its public names onto `globalThis` and reads its collaborators back off it. Load order is therefore dependency-significant. Dependency-bearing files declare their order in their header comment, and `SCRIPT_DEPS` (`tests/helpers/script-deps.js`) is the single ordered graph — check it before reordering a script tag.
+- **Script order.** Every script is a classic `defer`d `<script>` in `index.html`; each assigns its public names onto `globalThis` and reads its collaborators back off it. Load order is therefore dependency-significant. The tag order in `index.html` is authoritative. A script that needs another one loaded first says so in its header comment, and `app.js` calls into its siblings at top level, so it stays last. `SCRIPT_DEPS` (`tests/helpers/script-deps.js`) holds only the edges tests load by, and `tests/helpers/load.test.js` checks only those: check the headers as well before reordering a script tag.
 - **One-way dependencies.** `app.js` is the composition root and owns no feature: it wires modules and paints the first frame, and nothing calls back into it.
 - **Static controls.** `page-controls.js` binds every button in `index.html` to its function. The CSP has no `'unsafe-inline'` for scripts, so an `onclick=` attribute would be a dead button in production and work on a local server, which sends no CSP.
 - **Session state.** The route on screen lives in `session-state.js` behind `getCurrentSession()` / `setCurrentSession()`.
@@ -48,7 +48,7 @@ A separate Hono microservice and **the app's only Overpass client** — the brow
 
 It runs on **shelly**, not the VPS, as `wander-junctions.service`, and VPS nginx proxies `/api/junctions/` to it over the tailnet. Host, port, paths, endpoints, cache modes and deploy: `junctions-cache/README.md`; the unit itself: `deploy/wander-junctions.service`.
 
-Its Overpass upstream is `wander-overpass.service`, a pinned `wiktorn/overpass-api` container on shelly holding the Geofabrik Finland extract on `127.0.0.1:5002`, refreshed hourly from Geofabrik diffs. Public `overpass-api.de` is a fallback only, reached behind a 5-minute local-down latch. See `deploy/shelly-overpass/README.md`.
+Its Overpass upstream is `wander-overpass.service`, a pinned `wiktorn/overpass-api` container on shelly holding the Geofabrik Finland extract on `127.0.0.1:5002`, polled hourly for Geofabrik's daily diffs. Public `overpass-api.de` is a fallback only, reached behind a 5-minute local-down latch. See `deploy/shelly-overpass/README.md`.
 
 ## Routing (OSRM)
 

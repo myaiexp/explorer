@@ -31,8 +31,8 @@ const CACHE_TTL_MS = envPositiveInt('CACHE_TTL_MS', 30 * 24 * 60 * 60 * 1000);
 // re-hit Overpass on every request — but it is also what a mid-diff-update or
 // half-loaded instance returns, and at 30 days one transient empty pins
 // "nothing near you" on that start for a month. 15 minutes is long enough to
-// absorb a re-roll burst and short enough that the next diff cycle (hourly)
-// clears it. Derived from the entry's own length rather than stored as a flag,
+// absorb a re-roll burst and short enough that a transient empty is soon
+// retried. Derived from the entry's own length rather than stored as a flag,
 // so it applies retroactively to empties already in the on-disk snapshot.
 const CACHE_EMPTY_TTL_MS = envPositiveInt('CACHE_EMPTY_TTL_MS', 15 * 60 * 1000);
 const CACHE_MAX_ENTRIES = envPositiveInt('CACHE_MAX_ENTRIES', 500);

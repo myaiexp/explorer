@@ -576,7 +576,7 @@ describe('getStatusWaitSec (via overpass_retry wait_sec, public path)', () => {
 
 // ── osm3s data-freshness recording (idea #4011) ──────────────────────────────
 //
-// wander-overpass applies Geofabrik diffs hourly; the classic failure is the
+// wander-overpass polls hourly for Geofabrik's daily diffs; the classic failure is the
 // updater wedging while the instance keeps serving, so data rots invisibly.
 // Every answer carries osm3s.timestamp_osm_base, and recording it off the
 // queries we already make makes that observable on /health. Local answers only:

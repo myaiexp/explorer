@@ -46,8 +46,8 @@ ssh shelly 'curl -s "http://127.0.0.1:5002/api/interpreter?data=[out:json];node(
 ## Freshness
 
 `OVERPASS_DIFF_URL` points at Geofabrik's `finland-updates/`, which as of
-2026-09-01 is refreshed daily and public (no OAuth). The container applies diffs every hour
-(`OVERPASS_UPDATE_SLEEP=3600`), so there is no re-import and no outage window.
+2026-09-01 is refreshed daily and public (no OAuth). The container checks for a new diff
+every hour (`OVERPASS_UPDATE_SLEEP=3600`), so there is no re-import and no outage window.
 
 ## Settings that matter
 

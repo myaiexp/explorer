@@ -51,7 +51,7 @@ The suite never migrates — it assumes the schema is already there. `tests/migr
 
 It evaluates with `vm.compileFunction` under the script's `file://` name, so v8 coverage and stack traces land on the real file and line. The source text comes from the `virtual:wander-root-scripts` module (`helpers/root-scripts-plugin.js`, registered in `vitest.config.js`), not a `?raw` glob: v8 keys coverage by path with the query stripped, so each `?raw` string module was reported as its script's own coverage. `new Function` is out for the same reason — its `(function anonymous(` prefix shifts every coverage offset.
 
-`SCRIPT_DEPS` (`helpers/script-deps.js`, re-exported by `load.js`) is the single copy of index.html's load-order graph. Direct dependencies only — `loadScripts` walks transitively. A module that gains a real dependency is one edit here rather than a hunt through every test that loads it. `helpers/load.test.js` fails RED if an edge contradicts index.html's `<script>` order.
+`SCRIPT_DEPS` (`helpers/script-deps.js`, re-exported by `load.js`) is the single copy of the load-order edges the tests load by — not all of index.html's order: a module whose collaborators are faked has no entry. Direct dependencies only — `loadScripts` walks transitively. A module that gains a real dependency is one edit here rather than a hunt through every test that loads it. `helpers/load.test.js` fails RED if an edge contradicts index.html's `<script>` order.
 
 **Scoped runs of a root script: `pnpm test:related <file…>`, never `vitest related`.** vitest's related filter walks static imports, and `load.js` evaluates the root scripts from text, so `vitest related geometry.js` finds no test and exits 0. `scripts/test-related.mjs` resolves the edges the suite does have (`helpers/related-tests.js`): `loadScripts` names expanded through `SCRIPT_DEPS`, `readScript` names, any string literal naming a repo file or directory, `readdirSync(…)` filtered on `.js` (a whole-tree guard, related to every root script), and relative helper imports. A file that maps to no test exits 1; `--list` prints the files without running them, and args after `--` go to vitest.
 
@@ -86,10 +86,11 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `spread-control.js` | `spread-control.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
-| `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (undoing an adopt that could not be completed), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
-| `sync-flush.js` | `sync-flush.test.js`, `sync-flush-retry-after.test.js` (how long a 429 waits) |
+| `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (undoing an adopt that could not be completed), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `sync-history-order.test.js` (history stored newest-first), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
+| `sync-flush.js` | `sync-flush.test.js`, `sync-flush-retry-after.test.js` (how long a 429 waits), `sync-flush-auth.test.js` (401/403 stops the pump and keeps the queue) |
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
 | `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), and the toast half in `cloud-backup-ui.test.js` |
+| `sync-delete.js` | no own file — `sync.test.js` (`WanderSync.deleteAccount`), `sync-tabs.test.js` (deleting while another tab changes the consent record) |
 | `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 

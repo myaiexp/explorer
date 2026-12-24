@@ -1,8 +1,8 @@
 // How old the self-hosted Overpass instance's OSM data was the last time we
 // asked it. Records only, never queries.
 //
-// wander-overpass keeps itself current by applying Geofabrik finland-updates
-// diffs on an hourly timer, and the classic failure of that setup is the updater
+// wander-overpass keeps itself current by polling hourly for Geofabrik's daily
+// finland-updates diffs, and the classic failure of that setup is the updater
 // wedging while the instance keeps serving: queries succeed, data quietly rots,
 // and nothing notices for months. Every Overpass answer carries an
 // osm3s.timestamp_osm_base header saying how current its data is, so recording

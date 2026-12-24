@@ -32,9 +32,10 @@ export function registerMetaRoutes(app: Hono): void {
 
     // `overpass` answers the two ways this service degrades without failing:
     // stuck on the public fallback (local:false long after a blip), and serving
-    // a wedged local instance whose Geofabrik updater stopped (dataAgeSec
-    // climbing past a day). Both keep returning 200s otherwise. Reported, not
-    // probed — see overpass-freshness.ts on why /health never queries Overpass.
+    // a wedged local instance whose Geofabrik updater stopped (dataAgeSec past
+    // two days; diffs are daily, so just over a day is normal). Both keep
+    // returning 200s otherwise. Reported, not probed — see overpass-freshness.ts
+    // on why /health never queries Overpass.
     app.get('/health', healthRateLimit, c => c.json({
         ok: true,
         cacheEntries: cacheSize(),

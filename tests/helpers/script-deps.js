@@ -1,9 +1,9 @@
-// index.html's script load order as a dependency graph — the one copy tests load by.
+// The script load-order edges tests load by — a subset of index.html's order.
 // Pure data with no imports, so plain Node (scripts/test-related.mjs) can read it
 // as well as tests/helpers/load.js.
 
 /**
- * index.html's load order, as "load these before that". Entries list DIRECT
+ * Load-order edges, as "load these before that". Entries list DIRECT
  * dependencies only — loadScripts walks the graph transitively.
  *
  * What belongs here: the real-source dependencies a module needs when a test

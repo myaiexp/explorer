@@ -83,7 +83,7 @@ Start and radius travel in the POST body because a query string lands in nginx a
     "overpass": {
         "local": true,                              // false ⇒ serving the public fallback (latch live)
         "dataTimestamp": "2026-09-01T11:00:00Z",    // osm3s.timestamp_osm_base from the local instance
-        "dataAgeSec": 3600,                         // climbing past a day ⇒ the Geofabrik updater has wedged
+        "dataAgeSec": 3600,                         // past two days ⇒ the updater has likely wedged (diffs are daily, so just over a day is normal)
         "observedAt": "2026-09-01T12:00:00.000Z",   // when that reading was taken…
         "observedAgeSec": 0                         // …so old news reads differently from stale data
     }
@@ -158,7 +158,7 @@ A successful query matching nothing is a **200 with `candidates: []`**, not an e
 
 **Third cache mode: annulus-anchored.** Unlike `/junctions`, the cached value is the *annulus-filtered* set rather than a wide superset, so the entry holds the hundreds of points a walk can use instead of the ~14k the wide bbox returns — and each response re-samples it, so a cache hit still returns a fresh random pool rather than the same 45 forever. Because the stored set is pre-filtered it is only correct for the bounds it was filtered by, so the exact `minKm`/`maxKm` are part of the key: re-rolls hit, a distance change misses. That trade is cheap because a miss is a local query rather than a public-instance 429.
 
-Keys are namespaced per query kind — `p|` POIs, `r|` roads, `s|` junctions. Roads and junctions take the same `exclude` preset over the same bbox but run different queries (`out center` versus `out body; >; out skel qt;`), so a shared key would serve junction points as road candidates.
+Keys are namespaced per query kind — `p|` POIs, `r|` roads, `s|` start-anchored junctions, `c|` junctions for a `bbox` that leaves `start ± maxKm`. Bbox-keyed junction lookups have no prefix: `minLat,minLng,maxLat,maxLng|exclude`. Roads and junctions take the same `exclude` preset over the same bbox but run different queries (`out center` versus `out body; >; out skel qt;`), so a shared key would serve junction points as road candidates.
 
 ## Logs
 
