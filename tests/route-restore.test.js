@@ -16,6 +16,7 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const SPREAD = { offsetKm: 1, spreadFactor: 0.5 };
 
@@ -37,9 +38,8 @@ beforeEach(() => {
   displayRouteCalls = [];
   saveToHistoryCalls = [];
   buildRouteCalls = [];
-  warnings = [];
 
-  globalThis.showWarning = (msg) => { warnings.push(msg); };
+  ({ warnings } = installToastStubs());
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.displayRoute = (args) => {
     displayRouteCalls.push(args);

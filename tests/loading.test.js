@@ -14,15 +14,15 @@
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 let warnings;
 
 beforeEach(() => {
-  warnings = [];
   document.body.innerHTML =
     '<div id="loading"><p>Finding your random destination…</p></div>' +
     '<button id="generateBtn"></button>';
-  globalThis.showWarning = (msg) => warnings.push(msg);
+  ({ warnings } = installToastStubs());
   loadScripts('loading');
 });
 

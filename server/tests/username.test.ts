@@ -32,7 +32,7 @@ describe('createAccount catch-branch contract', () => {
     await expect(createAccount(db, null)).rejects.toBe(boom);
   });
 
-  test('treats a 23505 unique violation as a retry, not a failure (unchanged path)', async () => {
+  test('treats a 23505 unique violation as a retry, not a failure', async () => {
     // First attempt collides on the PK; second succeeds. createAccount must
     // swallow ONLY the 23505 and return the eventually-unique username.
     let calls = 0;

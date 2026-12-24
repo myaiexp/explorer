@@ -6,11 +6,12 @@
  * delete has freed space or the page is loaded again.
  */
 
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import {
     installSyncLifecycle, loadSync, drainFlushPump, setupAccepted, accountBody,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -30,11 +31,9 @@ const del = (id) => {
 
 let errors;
 beforeEach(() => {
-    errors = [];
-    globalThis.showError = (msg) => { errors.push(msg); };
+    ({ errors } = installToastStubs());
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
-afterEach(() => { delete globalThis.showError; });
 
 // A server holding `rows` with room for `cap` of them: a PUT of a new id past the
 // cap is a 409 (or fullStatus), an update or a delete always lands. `log` records each write.

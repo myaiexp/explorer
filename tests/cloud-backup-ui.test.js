@@ -1,6 +1,6 @@
 /**
  * Tests for cloud-backup-ui.js — consent toast and overflow-menu sync controls.
- * WanderSync is real (sync harness); showError/showSuccess and
+ * WanderSync is real (sync harness); the toasts and
  * closeOverflowMenuIfOpen are faked. updateSyncMenu is what shows or hides
  * Enable / Copy backup link / Delete cloud data.
  */
@@ -10,6 +10,7 @@ import { loadScripts } from './helpers/load.js';
 import {
     installSyncLifecycle, mockFetch, setupAccepted,
 } from './helpers/sync-harness.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -17,14 +18,12 @@ beforeAll(() => {
     loadScripts('cloud-backup-ui');
 });
 
-const errors = [];
-const successes = [];
-const warnings = [];
+let errors;
+let successes;
+let warnings;
 
 beforeEach(() => {
-    errors.length = 0;
-    successes.length = 0;
-    warnings.length = 0;
+    ({ errors, successes, warnings } = installToastStubs());
     // Match index.html: all three controls start hidden so a missed
     // updateSyncMenu cannot pass as "copy already visible".
     document.body.innerHTML =
@@ -32,9 +31,6 @@ beforeEach(() => {
         '<button id="enableCloudBackupBtn" style="display:none"></button>' +
         '<button id="copyBackupLinkBtn" style="display:none"></button>' +
         '<button id="deleteCloudDataBtn" style="display:none"></button>';
-    globalThis.showError = (m) => errors.push(m);
-    globalThis.showSuccess = (m) => successes.push(m);
-    globalThis.showWarning = (m) => warnings.push(m);
     globalThis.closeOverflowMenuIfOpen = vi.fn();
     // harness deletes WanderSyncUI each test so the toast hook doesn't
     // intercept requestConsent in other suites; re-bind the real one.

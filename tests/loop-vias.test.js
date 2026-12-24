@@ -55,20 +55,19 @@ describe('loopVias', () => {
         expect(v.snapRadius).toBe(0.3);
     });
 
-    // Behaviour-preservation: loopVias must reproduce, byte for byte, the inline
-    // formulas its consumers used before the extraction.
-    test('reproduces the old buildLoop inline vias exactly', () => {
+    // buildLoop routes out through rightVias as given and back through leftVias
+    // reversed, so both lists have to run from A to B.
+    test('right vias run A to B, and reversed left vias run B to A for the return leg', () => {
         const { spread, offsetKm } = setup();
         const { viaTs } = spread;
         const { rightVias, leftVias } = globalThis.loopVias(A.lat, A.lng, B.lat, B.lng, spread);
 
-        // old buildLoop: viasRight forward -1, viasLeftReturn reversed +1
-        const oldViasRight = viaTs.map(t =>
+        const outboundOrder = viaTs.map(t =>
             globalThis.envelopeOffsetPoint(A.lat, A.lng, B.lat, B.lng, t, offsetKm, -1));
-        const oldViasLeftReturn = viaTs.slice().reverse().map(t =>
+        const returnOrder = viaTs.slice().reverse().map(t =>
             globalThis.envelopeOffsetPoint(A.lat, A.lng, B.lat, B.lng, t, offsetKm, +1));
-        expect(rightVias).toEqual(oldViasRight);
-        expect(leftVias.slice().reverse()).toEqual(oldViasLeftReturn);
+        expect(rightVias).toEqual(outboundOrder);
+        expect(leftVias.slice().reverse()).toEqual(returnOrder);
     });
 });
 
@@ -91,8 +90,8 @@ describe('buildLoopSetup with avoidBacktracking', () => {
         }
     });
 
-    test('legacy geometry has the inverted relationship this replaces', () => {
-        // Not aspirational — this is the bug, pinned so the comparison stays honest.
+    test('with avoidBacktracking off, a short trip snaps further than its vias are offset', () => {
+        // The known flaw of the default geometry, pinned so the comparison stays honest.
         const { offsetKm, snapRadius } = setupFor(50, { avoidBacktracking: false });
         expect(snapRadius).toBeGreaterThan(offsetKm);
     });
@@ -110,7 +109,7 @@ describe('buildLoopSetup with avoidBacktracking', () => {
             .toBeGreaterThanOrEqual(globalThis.MIN_LOOP_OFFSET_KM);
     });
 
-    test('omitting the option leaves the legacy geometry byte-identical', () => {
+    test('omitting the option gives the same geometry as avoidBacktracking: false', () => {
         expect(setupFor(50, undefined)).toEqual(setupFor(50, { avoidBacktracking: false }));
     });
 });

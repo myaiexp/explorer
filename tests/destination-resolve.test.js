@@ -402,9 +402,9 @@ describe('findBestLoop budget-aware ranking', () => {
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
     });
 
-    test('a sub-threshold overlap that busts the budget no longer stops the retry loop', async () => {
-        // 0.10 overlap is under LOOP_GOOD_ENOUGH, so legacy early-exits on
-        // attempt 1. Budget-aware scores it 0.10 + 0.80 and keeps looking.
+    test('an over-budget loop keeps the retry loop going only when avoidBacktracking is on', async () => {
+        // 0.10 overlap is under LOOP_GOOD_ENOUGH, so ranking on overlap alone
+        // exits on attempt 1. Budget-aware scores it 0.10 + 0.80 and keeps looking.
         globalThis.buildJunctionLoop.mockResolvedValue(sprawling);
         await globalThis.findBestLoop(60, 24, optsFor(false));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
@@ -441,15 +441,11 @@ describe('buildRouteForDestination', () => {
         expect(built.outbound).toEqual({ coords: ['o'] });
     });
 
-    // The silent-downgrade guard (see route-options.js / generate.js / this
-    // file's headers): smart routing is no longer a caller-supplied flag on
-    // this function at all — `smartRouting` is not even a key in the options
-    // object below. A round trip that is not degraded must still take the
-    // multi-candidate findBestLoop path unconditionally; if a future edit
-    // reintroduces a smartRouting-style gate defaulting to falsy, this test
-    // catches the regression (findBestLoop would never run, and the build
-    // would silently downgrade to buildRouteForMode's single attempt).
-    test('round-trip still takes the multi-candidate findBestLoop path with no smartRouting key at all', async () => {
+    // The silent-downgrade guard: every round trip that is not degraded takes
+    // findBestLoop, and the options below carry no key that selects it. A gate
+    // on such a key would read undefined here and downgrade the build to
+    // buildRouteForMode's single attempt with no error.
+    test('round-trip takes the multi-candidate findBestLoop path with no option asking for it', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
             outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
         });
@@ -473,7 +469,7 @@ describe('buildRouteForDestination', () => {
 
     // one-way builds never take the junction-retry loop. They dispatch through
     // buildRouteForMode with no smartRouting key — tripMode is the whole signal.
-    test('one-way builds are unchanged → buildRouteForMode path, overlap null', async () => {
+    test('one-way dispatches through buildRouteForMode with winterMode off and null overlap', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
@@ -489,7 +485,7 @@ describe('buildRouteForDestination', () => {
 
     // ── degraded (Layer 2 pipeline reduction) ────────────────────────────────
 
-    test('a degraded round trip still skips junctions and candidate retries', async () => {
+    test('a degraded round trip dispatches through buildRouteForMode and skips the junction loop', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         const built = await globalThis.buildRouteForDestination(60, 24, {
@@ -507,7 +503,7 @@ describe('buildRouteForDestination', () => {
     // destination-resolve.js keeps the wider envelope on the degraded path — it
     // costs no extra request, and a rough public-OSRM loop is where retracing
     // hurts most. Every other degraded test leaves the flag at its default.
-    test('a degraded round trip still forwards avoidBacktracking', async () => {
+    test('a degraded round trip forwards avoidBacktracking', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         await globalThis.buildRouteForDestination(60, 24, {
@@ -548,7 +544,7 @@ describe('buildRouteForDestination', () => {
         expect(globalThis.buildRouteForMode).toHaveBeenCalledTimes(1);
     });
 
-    test('a non-degraded round trip still uses findBestLoop', async () => {
+    test('degraded: false on a round trip takes the findBestLoop path', async () => {
         globalThis.buildJunctionLoop.mockResolvedValue({
             outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
         });

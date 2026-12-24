@@ -11,6 +11,7 @@ import {
     installSyncLifecycle, setLocalStorage, serverTrip, seedSync, acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -30,7 +31,7 @@ describe('restoreSections failure', () => {
         // (so the wipe must roll back) AND restoreSections's raw setItem fails
         // too. That is the remaining data-loss path.
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         seedSync({
             path: '/wander/mossy-fern-7',
             hash: '#t=tok-mf7',
@@ -48,7 +49,7 @@ describe('restoreSections failure', () => {
         await window.WanderSync.init();
 
         expect(restoreSpy).toHaveReturnedWith(false);
-        expect(globalThis.showError).toHaveBeenCalledWith(
+        expect(errors).toContainEqual(
             expect.stringContaining('some local data could not be restored'),
         );
         // onFail → rollbackAdopt: the tentative mossy-fern token is dropped,
@@ -56,7 +57,6 @@ describe('restoreSections failure', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        delete globalThis.showError;
     });
 });
 
@@ -69,7 +69,7 @@ describe('consent record cannot be written after the sections landed', () => {
     async function adoptWithFailingConsentWrite(stored) {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        vi.stubGlobal('showError', vi.fn());
+        const { errors } = installToastStubs();
         seedSync({
             path: '/wander/mossy-fern-7',
             hash: '#t=tok-mf7',
@@ -82,15 +82,13 @@ describe('consent record cannot be written after the sections landed', () => {
 
         // The download really was applied before the bind failed.
         expect(setItem.mock.calls).toContainEqual(['walk_visits', expect.stringContaining('server-v')]);
-        const { showError } = globalThis;
-        vi.unstubAllGlobals();
-        return showError;
+        return errors;
     }
 
     test('account switch puts the previous rows and account back', async () => {
         const visits = JSON.stringify([{ id: 'local-v' }]);
         const history = JSON.stringify([{ id: 'local-h' }]);
-        const showError = await adoptWithFailingConsentWrite({
+        const errors = await adoptWithFailingConsentWrite({
             walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
             walk_visits: visits,
             walk_history: history,
@@ -101,7 +99,7 @@ describe('consent record cannot be written after the sections landed', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        expect(showError).toHaveBeenCalledWith(expect.stringContaining('your previous data was restored'));
+        expect(errors).toContainEqual(expect.stringContaining('your previous data was restored'));
     });
 
     test('adopt on an empty device leaves it empty and unbound', async () => {

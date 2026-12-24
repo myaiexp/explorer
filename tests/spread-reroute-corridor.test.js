@@ -10,6 +10,7 @@ import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installOsrmKindFetch } from './helpers/osrm-fetch.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const START = { lat: 62.1, lng: 25.7 };
 // Due north, ~1.9 km: an axis-aligned trip's bbox is only as wide as the offset
@@ -29,9 +30,8 @@ let errors;
 let fetch;
 
 beforeEach(() => {
-    errors = [];
     document.body.innerHTML = FORM_HTML;
-    globalThis.showError = (msg) => { errors.push(msg); };
+    ({ errors } = installToastStubs());
     globalThis.getRouteColor = () => '#ff0000';
     globalThis.clearRouteLines = vi.fn();
     globalThis.renderRouteTail = vi.fn(() => ({ totalWalkKm: 4 }));

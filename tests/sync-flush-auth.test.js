@@ -11,6 +11,7 @@ import {
     installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted, accountBody,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -18,8 +19,7 @@ describe('auth hard-stop (audit #6223)', () => {
     test('401 keeps the outbox head, toasts once, and freezes further flush', async () => {
         await setupAccepted('rugged-pine-42');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const errors = [];
-        globalThis.showError = (msg) => { errors.push(msg); };
+        const { errors } = installToastStubs();
 
         let callCount = 0;
         global.fetch = vi.fn(() => {
@@ -45,27 +45,23 @@ describe('auth hard-stop (audit #6223)', () => {
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(3);
         // Still a single toast — not one per enqueue.
         expect(errors).toHaveLength(1);
-
-        delete globalThis.showError;
     });
 
     test('403 hard-stops like 401 (keeps queue, no drain)', async () => {
         await setupAccepted('rugged-pine-42');
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const errors = [];
-        globalThis.showError = (msg) => { errors.push(msg); };
+        const { errors } = installToastStubs();
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-f': { status: 403 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-f', { id: 'uuid-f' });
         await drainFlushPump();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
         expect(errors).toHaveLength(1);
-        delete globalThis.showError;
     });
 
     test('re-init after 401 resumes the pump and drains the preserved queue', async () => {
         await setupAccepted('rugged-pine-42');
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        globalThis.showError = () => {};
+        installToastStubs();
 
         let putAttempts = 0;
         global.fetch = vi.fn((url, opts = {}) => {
@@ -91,7 +87,5 @@ describe('auth hard-stop (audit #6223)', () => {
         await drainFlushPump();
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
         expect(putAttempts).toBe(2);
-
-        delete globalThis.showError;
     });
 });

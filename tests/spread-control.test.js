@@ -14,6 +14,7 @@
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
 const OUTBOUND = { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 1200, duration: 700, steps: [] };
@@ -49,12 +50,9 @@ let buildRouteForMode;
 let renderRouteTail;
 
 beforeEach(() => {
-    errors = [];
-    warnings = [];
     document.body.innerHTML = FORM_HTML;
 
-    globalThis.showError = (msg) => { errors.push(msg); };
-    globalThis.showWarning = (msg) => { warnings.push(msg); };
+    ({ errors, warnings } = installToastStubs());
     globalThis.getRouteColor = () => '#ff0000';
     globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
         tripMode,

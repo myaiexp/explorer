@@ -9,6 +9,7 @@
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { failSetItem } from './helpers/storage-faults.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 beforeAll(() => {
     loadScripts('storage');
@@ -99,14 +100,13 @@ describe('writeStoredArray quota handling', () => {
     });
 
     test('surfaces an error toast and returns false when quota cannot be reclaimed', () => {
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         // Fewer than the keep-threshold of visits → nothing to trim, no recovery.
         localStorage.setItem('walk_visits', JSON.stringify(visitsWithGeometry(3)));
         failSetItem(() => true);
         const ok = globalThis.writeStoredArray('walk_visits', visitsWithGeometry(3));
         expect(ok).toBe(false);
-        expect(globalThis.showError).toHaveBeenCalledTimes(1);
-        delete globalThis.showError;
+        expect(errors).toHaveLength(1);
     });
 
     test('rethrows non-quota setItem errors', () => {

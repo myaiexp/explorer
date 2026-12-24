@@ -11,6 +11,7 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const FORM_HTML = `
   <input id="location" value="Jyväskylä">
@@ -44,14 +45,9 @@ function fakeMap() {
 
 beforeEach(() => {
     document.body.innerHTML = FORM_HTML;
-    errors = [];
-    warnings = [];
-    successes = [];
     sessionClears = 0;
 
-    globalThis.showError = (msg) => { errors.push(msg); };
-    globalThis.showWarning = (msg) => { warnings.push(msg); };
-    globalThis.showSuccess = (msg) => { successes.push(msg); };
+    ({ errors, warnings, successes } = installToastStubs());
     globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
 
     resolveStart = vi.fn(async () => ({

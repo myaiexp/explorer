@@ -15,6 +15,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { installSyncedMirrorStubs } from './helpers/synced-mirror.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const SAVED_LOCATIONS_KEY = 'walk_saved_locations';
 let putCalls;
@@ -31,8 +32,6 @@ function stored() {
 
 beforeEach(() => {
   localStorage.clear();
-  errors = [];
-  successes = [];
   consentCalls = 0;
   saveSettingsCalls = 0;
 
@@ -44,8 +43,7 @@ beforeEach(() => {
   globalThis.SAVED_LOCATIONS_KEY = SAVED_LOCATIONS_KEY;
   globalThis.getSavedLocations = () =>
     JSON.parse(localStorage.getItem(SAVED_LOCATIONS_KEY) || '[]');
-  globalThis.showError = (msg) => { errors.push(msg); };
-  globalThis.showSuccess = (msg) => { successes.push(msg); };
+  ({ errors, successes } = installToastStubs());
   globalThis.maybeRequestConsent = () => { consentCalls++; };
   globalThis.saveSettings = () => { saveSettingsCalls++; };
   globalThis.prompt = vi.fn(() => 'Home');

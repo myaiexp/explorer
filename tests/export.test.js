@@ -11,6 +11,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 loadScripts('export');
 
@@ -21,11 +22,10 @@ let errors;
 beforeEach(() => {
     lastDownload = null;
     lastBlob = null;
-    errors = [];
     document.body.innerHTML = '<div id="fitModal" class="modal-backdrop"></div>';
 
     vi.restoreAllMocks();
-    globalThis.showError = (msg) => { errors.push(msg); };
+    ({ errors } = installToastStubs());
     globalThis.getCurrentSession = () => null;
     globalThis.fetchElevations = vi.fn(() => Promise.resolve([10, 20, 30]));
     globalThis.FitEncoder = {

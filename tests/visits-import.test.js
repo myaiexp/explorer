@@ -18,8 +18,10 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const VISITS_KEY = 'walk_visits';
+const NO_TOASTS = { errors: [], warnings: [], successes: [] };
 let mutations;
 let toasts;
 let renders;
@@ -27,7 +29,6 @@ let renders;
 beforeEach(() => {
   localStorage.clear();
   mutations = [];
-  toasts = [];
   renders = 0;
 
   globalThis.VISITS_KEY = VISITS_KEY;
@@ -41,9 +42,7 @@ beforeEach(() => {
     mutate: (section, op, id, data) => mutations.push({ section, op, id, data }),
   };
   globalThis.maybeRequestConsent = vi.fn();
-  globalThis.showError = (m) => toasts.push({ variant: 'error', message: m });
-  globalThis.showSuccess = (m) => toasts.push({ variant: 'success', message: m });
-  globalThis.showWarning = (m) => toasts.push({ variant: 'warning', message: m });
+  toasts = installToastStubs();
   globalThis.updateVisitedCounter = vi.fn();
   globalThis.renderVisitedLayer = () => { renders++; };
 
@@ -216,12 +215,12 @@ describe('applyImportedVisits — malformed rows never reach storage', () => {
 describe('applyImportedVisits — one honest toast', () => {
   test('a clean import reports the added count as a success', () => {
     applyImportedVisits([validRow(), validRow({ id: 'v2' })]);
-    expect(toasts).toEqual([{ variant: 'success', message: 'Added 2 new visits.' }]);
+    expect(toasts).toEqual({ ...NO_TOASTS, successes: ['Added 2 new visits.'] });
   });
 
   test('singular wording for a single visit', () => {
     applyImportedVisits([validRow()]);
-    expect(toasts[0].message).toBe('Added 1 new visit.');
+    expect(toasts.successes).toEqual(['Added 1 new visit.']);
   });
 
   test('skipped rows are reported in the SAME toast as the added count', () => {
@@ -229,16 +228,14 @@ describe('applyImportedVisits — one honest toast', () => {
     // overwrite the count the user actually wanted to see.
     applyImportedVisits([validRow(), validRow({ id: 'bad', destLat: 'x' })]);
 
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toEqual({
-      variant: 'warning',
-      message: 'Added 1 new visit. Skipped 1 malformed entry.',
+    expect(toasts).toEqual({
+      ...NO_TOASTS, warnings: ['Added 1 new visit. Skipped 1 malformed entry.'],
     });
   });
 
   test('plural wording for multiple skipped entries', () => {
     applyImportedVisits([validRow({ startLat: null }), validRow({ id: 'b', distance: 'far' })]);
-    expect(toasts[0].message).toBe('Added 0 new visits. Skipped 2 malformed entries.');
+    expect(toasts.warnings).toEqual(['Added 0 new visits. Skipped 2 malformed entries.']);
   });
 });
 
@@ -249,7 +246,7 @@ describe('applyImportedVisits — failures are not relabeled', () => {
     globalThis.renderVisitedLayer = () => { throw new Error('leaflet exploded'); };
 
     expect(() => applyImportedVisits([validRow()])).toThrow('leaflet exploded');
-    expect(toasts.some((t) => t.variant === 'error')).toBe(false);
+    expect(toasts.errors).toEqual([]);
   });
 
   test('a cloud-mirror throw propagates too', () => {
@@ -269,7 +266,7 @@ describe('applyImportedVisits — writeStoredArray failure (audit #5713)', () =>
 
     expect(result).toEqual({ added: 0, skipped: 0 });
     expect(mutations).toHaveLength(0);
-    expect(toasts).toEqual([]);
+    expect(toasts).toEqual(NO_TOASTS);
     expect(globalThis.maybeRequestConsent).not.toHaveBeenCalled();
     expect(globalThis.updateVisitedCounter).not.toHaveBeenCalled();
     expect(renders).toBe(0);
@@ -293,7 +290,7 @@ describe('importVisits — file plumbing', () => {
     const event = fakeEvent(text);
     importVisits(event);
     // FileReader resolves off the event loop.
-    await vi.waitFor(() => expect(toasts.length + renders).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(Object.values(toasts).flat().length + renders).toBeGreaterThan(0));
     return event;
   }
 
@@ -301,7 +298,7 @@ describe('importVisits — file plumbing', () => {
     const event = await importText(JSON.stringify([validRow()]));
 
     expect(stored().map((v) => v.id)).toEqual(['v1']);
-    expect(toasts[0].variant).toBe('success');
+    expect(toasts).toEqual({ ...NO_TOASTS, successes: ['Added 1 new visit.'] });
     // The picker is reset so re-selecting the same file fires another change.
     expect(event.target.value).toBe('');
   });
@@ -309,9 +306,7 @@ describe('importVisits — file plumbing', () => {
   test('unparseable JSON reports a bad file and persists nothing', async () => {
     const event = await importText('{not json');
 
-    expect(toasts).toEqual([
-      { variant: 'error', message: 'Failed to import: invalid JSON file.' },
-    ]);
+    expect(toasts).toEqual({ ...NO_TOASTS, errors: ['Failed to import: invalid JSON file.'] });
     expect(stored()).toEqual([]);
     expect(mutations).toHaveLength(0);
     expect(event.target.value).toBe('');
@@ -322,16 +317,16 @@ describe('importVisits — file plumbing', () => {
     // shape — reporting "invalid JSON" here is the mislabeling the audit flagged.
     await importText(JSON.stringify({ visits: [validRow()] }));
 
-    expect(toasts).toEqual([
-      { variant: 'error', message: 'Failed to import: expected a JSON array of walks.' },
-    ]);
+    expect(toasts).toEqual({
+      ...NO_TOASTS, errors: ['Failed to import: expected a JSON array of walks.'],
+    });
     expect(stored()).toEqual([]);
   });
 
   test('no file selected is a silent no-op', () => {
     const event = { target: { files: [], value: 'x' } };
     importVisits(event);
-    expect(toasts).toEqual([]);
+    expect(toasts).toEqual(NO_TOASTS);
     expect(stored()).toEqual([]);
   });
 });

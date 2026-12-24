@@ -11,6 +11,7 @@
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 // index.html's order.
 loadScripts('storage', 'session', 'export', 'visits-io');
@@ -88,8 +89,9 @@ describe('exportVisits', () => {
         globalThis.exportVisits();
         localStorage.clear();
         globalThis.WanderSync = { mutate: vi.fn() };
-        for (const name of ['maybeRequestConsent', 'showSuccess', 'showWarning',
-            'updateVisitedCounter', 'renderVisitedLayer']) globalThis[name] = vi.fn();
+        installToastStubs();
+        for (const name of ['maybeRequestConsent', 'updateVisitedCounter',
+            'renderVisitedLayer']) globalThis[name] = vi.fn();
 
         const result = applyImportedVisits(JSON.parse(await lastBlob.text()));
 
@@ -98,9 +100,9 @@ describe('exportVisits', () => {
     });
 
     test('shows an error and downloads nothing when there are no visits', () => {
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         globalThis.exportVisits();
-        expect(globalThis.showError).toHaveBeenCalled();
+        expect(errors).toHaveLength(1);
         expect(lastDownload).toBeNull();
         expect(lastBlob).toBeNull();
     });

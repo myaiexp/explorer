@@ -13,6 +13,7 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 const DEST = { lat: 61, lng: 25, name: 'Park' };
 
@@ -55,8 +56,6 @@ let buildRouteForDestination;
 
 beforeEach(() => {
   document.body.innerHTML = FORM_HTML;
-  errors = [];
-  warnings = [];
   sessionClears = 0;
   clearMapCalls = 0;
   saveSettingsCalls = 0;
@@ -67,8 +66,7 @@ beforeEach(() => {
 
   // readTripMode for real; readRouteBuildOptions is faked over it below.
   loadScripts('route-options');
-  globalThis.showError = (msg) => { errors.push(msg); };
-  globalThis.showWarning = (msg) => { warnings.push(msg); };
+  ({ errors, warnings } = installToastStubs());
   globalThis.setCurrentSession = (v) => { if (v === null) sessionClears++; };
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.saveSettings = () => { saveSettingsCalls++; };
@@ -422,7 +420,7 @@ describe('real route-options.js wiring (no #smartRouting element anywhere)', () 
     expect(buildRouteForDestination.mock.calls[0][2].avoidBacktracking).toBe(false);
   });
 
-  test('one-way builds are unchanged', async () => {
+  test('one-way forwards tripMode to the route build', async () => {
     document.getElementById('roundTrip').checked = false;
     document.getElementById('oneWay').checked = true;
 
@@ -501,7 +499,7 @@ describe('undefined-legs path (no candidate loop could be built)', () => {
     });
   });
 
-  test('still displays the dest (dashed straight-line fallback is first-render UX)', async () => {
+  test('displays the dest without legs (dashed straight-line fallback is first-render UX)', async () => {
     await generate();
 
     expect(displayRouteCalls).toHaveLength(1);
@@ -559,7 +557,7 @@ describe('undefined-legs path (no candidate loop could be built)', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  test('one-way with an outbound leg still persists (return is always absent)', async () => {
+  test('one-way persists with only an outbound leg (return is always absent)', async () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: OUTBOUND, return: null,
@@ -773,7 +771,7 @@ describe('the build that discovers the outage', () => {
     expect(warnings.some((w) => /public/i.test(w))).toBe(true);
   });
 
-  test('still reduces nothing on that first build — the flag it passed was false', async () => {
+  test('passes degraded: false to that first build, as read before the latch tripped', async () => {
     let call = 0;
     globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
       tripMode,

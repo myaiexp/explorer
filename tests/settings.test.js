@@ -230,7 +230,7 @@ describe('saveSettings / restoreSettings round-trip', () => {
         expect(readForm()).toEqual(NON_DEFAULTS);
     });
 
-    test('saveSettings does not persist a smartRouting key any more', () => {
+    test('saveSettings writes no smartRouting key', () => {
         applyForm(NON_DEFAULTS);
         saveSettings();
         expect(stored()).not.toHaveProperty('smartRouting');

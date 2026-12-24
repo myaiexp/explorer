@@ -50,7 +50,7 @@ describe('fetchElevations', () => {
         expect(init.signal).toBeInstanceOf(AbortSignal);
     });
 
-    test('a non-OK response yields null (unchanged contract for both callers)', async () => {
+    test('a non-OK response yields null', async () => {
         global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 503 })));
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });

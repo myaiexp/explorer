@@ -11,6 +11,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 loadScripts('bbox', 'location-input');
 
@@ -22,11 +23,10 @@ let errors;
 let fetchWithTimeout;
 
 beforeEach(() => {
-    errors = [];
     document.body.innerHTML =
         '<input id="location">' +
         '<button id="useLocationBtn"></button>';
-    globalThis.showError = (msg) => { errors.push(msg); };
+    ({ errors } = installToastStubs());
     fetchWithTimeout = vi.fn(async () => jsonResponse([{ lat: String(JKL.lat), lon: String(JKL.lng) }]));
     globalThis.fetchWithTimeout = fetchWithTimeout;
 });

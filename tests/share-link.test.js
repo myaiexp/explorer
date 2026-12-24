@@ -20,6 +20,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { stubClipboard } from './helpers/clipboard-stub.js';
 import { loadScripts } from './helpers/load.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 let built;
 let errors;
@@ -32,16 +33,13 @@ const SESSION = {
 
 beforeEach(() => {
   built = [];
-  errors = [];
-  successes = [];
   document.body.innerHTML =
     '<input id="location">' +
     '<input type="radio" name="tripMode" id="roundTrip" checked>' +
     '<input type="radio" name="tripMode" id="oneWay">';
   location.hash = '';
 
-  globalThis.showError = (msg) => errors.push(msg);
-  globalThis.showSuccess = (msg) => successes.push(msg);
+  ({ errors, successes } = installToastStubs());
   globalThis.getCurrentSession = () => null;
   globalThis.withLoading = async (fn) => { await fn(() => {}); return true; };
   globalThis.buildAndDisplay = async (...args) => { built.push(args); };

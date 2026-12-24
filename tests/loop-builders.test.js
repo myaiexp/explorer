@@ -115,7 +115,7 @@ describe('buildLoop', () => {
         expect(urls.join('')).not.toContain('30,70');
     });
 
-    test('a non-degraded buildLoop still snaps its vias', async () => {
+    test('a non-degraded buildLoop snaps each of its six vias', async () => {
         const spread = SPREAD();
         const fetch = installOsrmKindFetch();
         await globalThis.buildLoop(START.lat, START.lng, DEST.lat, DEST.lng, spread);

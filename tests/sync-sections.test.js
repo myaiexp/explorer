@@ -15,6 +15,7 @@ import {
     acceptedRecord, accountBody,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -367,7 +368,7 @@ describe('quota-full sync-down', () => {
     const fatVisit = serverTrip({ id: 'server-v', destName: 'x'.repeat(400) });
 
     test('Case 2 merge: a section that overflows quota is reported, not thrown', async () => {
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         seedSync({
             path: '/wander/rugged-pine-42',
             stored: {
@@ -385,7 +386,7 @@ describe('quota-full sync-down', () => {
         window.removeEventListener('wander-sync-state-change', rendered);
 
         // storage.js surfaced the full-storage toast rather than failing silently.
-        expect(globalThis.showError).toHaveBeenCalled();
+        expect(errors).not.toHaveLength(0);
         // Nothing was wiped on this path, so the failed write left the prior value
         // in place — degraded, not lost.
         expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
@@ -393,12 +394,11 @@ describe('quota-full sync-down', () => {
         // did land must not be stranded behind a missing state-change event.
         expect(window.WanderSync.getState().state).toBe('accepted');
         expect(rendered).toHaveBeenCalled();
-        delete globalThis.showError;
     });
 
     test('account switch: an apply that overflows quota rolls the wipe back', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         seedSync({
             path: '/wander/mossy-fern-7',
             hash: '#t=tok-mf7',
@@ -422,15 +422,14 @@ describe('quota-full sync-down', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        expect(globalThis.showError).toHaveBeenCalledWith(
+        expect(errors).toContainEqual(
             expect.stringContaining('your previous data was restored'),
         );
-        delete globalThis.showError;
     });
 
     test('account switch: an apply that throws rolls the wipe back', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        globalThis.showError = vi.fn();
+        const { errors } = installToastStubs();
         seedSync({
             path: '/wander/mossy-fern-7',
             hash: '#t=tok-mf7',
@@ -455,10 +454,9 @@ describe('quota-full sync-down', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        expect(globalThis.showError).toHaveBeenCalledWith(
+        expect(errors).toContainEqual(
             expect.stringContaining('your previous data was restored'),
         );
-        delete globalThis.showError;
     });
 
     test('restoreSections puts an absent section back as absent, not as []', () => {

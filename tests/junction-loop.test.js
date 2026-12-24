@@ -76,7 +76,7 @@ describe('buildJunctionLoop', () => {
         expect(routeUrls(fetch)).toHaveLength(4);
     });
 
-    test('omitting onProgress still uses the junction path, not the Overpass fallback', async () => {
+    test('omitting onProgress takes the junction path, not the Overpass fallback', async () => {
         const fetch = installOsrmKindFetch({
             junctions: () => jsonResponse({ junctions: POOL }),
         });
@@ -84,7 +84,7 @@ describe('buildJunctionLoop', () => {
             START.lat, START.lng, DEST.lat, DEST.lng,
             { maxKm: 7, spread: SPREAD() },
         );
-        // A TypeError from an unguarded onProgress used to land in the Overpass
+        // A TypeError from an unguarded onProgress would land in the Overpass
         // catch and silently degrade to envelope-snap (nearest). Junction path
         // never calls nearest.
         expect(typeof out.overlap).toBe('number');
