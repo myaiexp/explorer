@@ -9,7 +9,7 @@
 #
 # The image is PINNED by digest; the tag beside it is only for the reader, since
 # docker resolves the digest and a tag can be re-pushed. Never move it to :latest —
-# the /srv/overpass/db volume holds a multi-hour import, and an image that changes
+# the /srv/overpass/db volume holds a long import, and an image that changes
 # the on-disk DB format on a restart turns that restart into a re-import. A version
 # bump changes the tag and the digest together, here and in install.sh.
 #
@@ -17,6 +17,12 @@
 # opens an item (start of line or after unquoted whitespace), so
 # `-e VAR='a b'` would keep the quotes literally and hand docker a broken
 # env value. `-e "VAR=a b"` is the form that parses.
+#
+# The sandbox is on the container, not on this unit: only the docker CLI runs in
+# this unit's cgroup, so systemd's own limits would miss Overpass. The image starts
+# as root and drops to two service users, so it cannot take osrm-foot's --user, and
+# five capabilities are added back. What each capability is for, and how --memory was
+# measured: README.md, "Sandbox".
 [Unit]
 Description=Overpass API (Finland extract) for Wander
 After=network-online.target docker.service
@@ -30,6 +36,14 @@ Type=simple
 # first; `-` so a missing container is not a start failure.
 ExecStartPre=-/usr/bin/docker rm -f wander-overpass
 ExecStart=/usr/bin/docker run --rm --name wander-overpass \
+    --cap-drop ALL \
+    --cap-add CHOWN \
+    --cap-add DAC_OVERRIDE \
+    --cap-add SETUID \
+    --cap-add SETGID \
+    --cap-add KILL \
+    --security-opt no-new-privileges \
+    --memory 16g \
     -p 127.0.0.1:5002:80 \
     -v /srv/overpass/db:/db \
     -e OVERPASS_MODE=init \
@@ -43,7 +57,7 @@ ExecStart=/usr/bin/docker run --rm --name wander-overpass \
     -e "OVERPASS_PLANET_PREPROCESS=mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf" \
     wiktorn/overpass-api:v0.7.62.11@sha256:5f643f2aa500333f19458fe8be14457215d6e0b9f891ca5c5ed452b1f8882c47
 ExecStop=/usr/bin/docker stop wander-overpass
-# The initial import writes for hours; give the container room to flush its
+# The initial import writes for a long time; give the container room to flush its
 # indexes rather than being SIGKILLed mid-write into a corrupt DB.
 TimeoutStopSec=300
 Restart=always

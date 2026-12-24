@@ -11,7 +11,7 @@
 # Idempotent: safe to rerun.
 #
 # Returns as soon as the unit is up. The initial import (pbf download, osmium
-# pbf→bz2 conversion, index build) runs for HOURS inside the container — this
+# pbf→bz2 conversion, index build) runs inside the container for half an hour or more — this
 # script deliberately does not block on it. junctions-cache's public-Overpass
 # fallback covers that window, so there is no user-visible downtime.
 set -euo pipefail
@@ -62,13 +62,21 @@ fi
 sudo mkdir -p "$DB_DIR"
 
 # 4. Install and start the unit.
-log "installing systemd unit wander-overpass.service"
-sudo cp "$REPO_DIR/wander-overpass.service" /etc/systemd/system/wander-overpass.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now wander-overpass.service
+UNIT_DEST=/etc/systemd/system/wander-overpass.service
+if cmp -s "$REPO_DIR/wander-overpass.service" "$UNIT_DEST"; then
+    log "wander-overpass.service already installed"
+    sudo systemctl enable --now wander-overpass.service
+else
+    log "installing systemd unit wander-overpass.service"
+    sudo cp "$REPO_DIR/wander-overpass.service" "$UNIT_DEST"
+    sudo systemctl daemon-reload
+    sudo systemctl enable wander-overpass.service
+    # Not `enable --now`: that leaves a running container on the old flags.
+    sudo systemctl restart wander-overpass.service
+fi
 
 # 5. Smoke test the unit, NOT the import. An interpreter query only answers once
-#    the import completes, which is hours away on a first run.
+#    the import completes, which is a long way off on a first run.
 sleep 3
 if systemctl is-active --quiet wander-overpass.service; then
     log "OK — wander-overpass.service is active"
