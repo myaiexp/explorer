@@ -2,7 +2,7 @@
 
 // getVisits/VISITS_KEY/writeStoredArray live in storage.js; WanderSync in
 // sync.js; maybeRequestConsent in sync-helpers.js; showError/showSuccess/
-// showWarning in toast.js; triggerDownload in export.js; normalizeVisit in
+// showWarning in toast.js; triggerDownload in export.js; normalizeVisit and idOrNull in
 // visit-shape.js; updateVisitedCounter in visited.js; renderVisitedLayer in
 // map-view.js — all resolved as globals at call time.
 
@@ -65,11 +65,12 @@ function applyImportedVisits(parsed) {
     }
 
     const existing = getVisits();
-    const seenIds = new Set(existing.map(v => v.id));
-    // Dedupe on the file's own ids, before back-filling: an id minted first would
-    // never match anything, so re-importing a file whose rows carry no ids would
-    // duplicate every walk on every import. An id repeated within the file is the
-    // same walk again, exactly as if the rows had come from two files.
+    // Stored ids go through idOrNull because normalizeVisit put the file's through
+    // it: a legacy id is stored as a number and would never equal its string form.
+    const seenIds = new Set(existing.map(v => idOrNull(v?.id)).filter(id => id !== null));
+    // An id repeated within the file is the same walk again, exactly as if the rows
+    // had come from two files. A row without an id cannot be recognised, so it is
+    // always added, and importing its file twice adds it twice.
     const newEntries = normalized.filter(v => {
         if (v.id === null) return true;
         if (seenIds.has(v.id)) return false;

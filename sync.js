@@ -10,15 +10,15 @@
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
 //   • sync-accept.js   — account creation + the first upload of this device, with
 //                        its stored rows repaired by sync-repair.js
+//   • sync-delete.js   — account deletion, and unbinding this device from it
 //
 // Consent-toast hook contract:
 //   Register: window.WanderSyncUI = { showConsentToast: function() { return Promise<'accepted'|'declined'> } }
 //   showConsentToast() must return a Promise that resolves to 'accepted' or 'declined'.
 //   If window.WanderSyncUI?.showConsentToast is not set, requestConsent() falls back to window.confirm().
 //
-// Load order: net.js (for fetchWithTimeout) + sync-outbox.js + sync-quota-hold.js
-// + sync-flush.js + sync-sections.js + sync-consent.js + sync-init.js + sync-repair.js
-// + sync-accept.js BEFORE this; this BEFORE app.js.
+// Load order: net.js (for fetchWithTimeout) + every module named above BEFORE this;
+// this BEFORE app.js.
 
 (function () {
     'use strict';
@@ -54,6 +54,10 @@
         _token = token;
     }
 
+    function getAuth() {
+        return { state: _state, username: _username, token: _token };
+    }
+
     function fireStateChange() {
         try {
             window.dispatchEvent(new CustomEvent('wander-sync-state-change'));
@@ -84,10 +88,7 @@
     function apiFetch(method, segments, body, ms) {
         var headers = { 'Content-Type': 'application/json' };
         if (_token) { headers['Authorization'] = 'Bearer ' + _token; }
-        var opts = {
-            method: method,
-            headers: headers
-        };
+        var opts = { method: method, headers: headers };
         if (body !== undefined) {
             opts.body = JSON.stringify(body);
         }
@@ -101,7 +102,7 @@
     // ── Consent record ───────────────────────────────────────────────────────────
 
     var consent = globalThis.createSyncConsent({
-        getAuth: function () { return { state: _state, username: _username, token: _token }; },
+        getAuth: getAuth,
         setAuth: setAuth,
         isBusy: function () { return _holdFlush || accountCreator.isAccepting(); },
         enqueue: function (entry) { flushWorker.enqueue(entry); },
@@ -129,7 +130,7 @@
         usernamePattern: USERNAME_RE
     });
 
-    // ── Account creation ─────────────────────────────────────────────────────────
+    // ── Account creation and deletion ────────────────────────────────────────────
 
     var accountCreator = globalThis.createSyncAccept({
         apiFetch: apiFetch,
@@ -137,6 +138,15 @@
         setAuth: setAuth,
         setToken: setToken,
         enqueue: function (entry) { flushWorker.enqueue(entry); },
+        fireStateChange: fireStateChange
+    });
+
+    var deleteAccount = globalThis.createSyncDelete({
+        apiFetch: apiFetch,
+        consent: consent,
+        getAuth: getAuth,
+        setAuth: setAuth,
+        clearOutbox: function () { flushWorker.clear(); },
         fireStateChange: fireStateChange
     });
 
@@ -240,7 +250,11 @@
         },
 
         accept: function () {
-            return accountCreator.accept();
+            return accountCreator.accept().then(function (result) {
+                // The pump may still be stopped by a 401 from the previous account.
+                flushWorker.resume();
+                return result;
+            });
         },
 
         decline: function () {
@@ -251,21 +265,7 @@
             fireStateChange();
         },
 
-        deleteAccount: function () {
-            if (!_username) { return Promise.resolve(); }
-            var usernameToDelete = _username;
-            return apiFetch('DELETE', [usernameToDelete]).then(function (res) {
-                if (!res.ok) { throw new Error('DELETE account failed: ' + res.status); }
-                // Another tab can have switched accounts during the request, and
-                // the record then holds the only copy of that account's token.
-                if (consent.boundElsewhere(usernameToDelete)) { consent.follow(); return; }
-                consent.clear();
-                flushWorker.clear();
-                setAuth('anonymous', null, null);
-                history.replaceState(null, '', '/wander/');
-                fireStateChange();
-            });
-        },
+        deleteAccount: deleteAccount,
 
         mutate: function (section, op, id, data) {
             var entry = { section: section, op: op, id: id, data: data };

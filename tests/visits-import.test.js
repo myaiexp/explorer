@@ -97,6 +97,17 @@ describe('applyImportedVisits — merge contract', () => {
     expect(puts().map((m) => m.id)).toEqual(['v2']);
   });
 
+  test('a stored visit with a numeric legacy id is not added again', () => {
+    // Visits saved before ids were UUIDs carry a Date.now() number, and an export
+    // writes it as one. Only enabling cloud backup rewrites them (sync-repair.js).
+    const legacy = validRow({ id: 1714500000000 });
+    localStorage.setItem(VISITS_KEY, JSON.stringify([legacy]));
+
+    expect(applyImportedVisits([legacy])).toEqual({ added: 0, skipped: 0 });
+    expect(stored()).toEqual([legacy]);
+    expect(mutations).toHaveLength(0);
+  });
+
   test('back-fills a missing id and mirrors under that same id', () => {
     // Legacy/foreign files predate ids; without a back-fill the row would upload
     // under `undefined` and the server would reject it.
@@ -123,14 +134,14 @@ describe('applyImportedVisits — merge contract', () => {
     expect(puts()[0].id).toBe(row.id);
   });
 
-  test('id-less rows in one file are each kept — dedupe runs before back-fill', () => {
-    // Minting the id first would make every fresh uuid "new", but comparing the
-    // minted id against stored ids would also never match; the ordering that
-    // matters is that a file with no ids does not collapse to one row, and does
-    // not duplicate the whole file on a second import of the SAME file.
-    applyImportedVisits([validRow({ id: undefined }), validRow({ id: undefined })]);
+  test('id-less rows are each kept, and importing their file again adds them again', () => {
+    // Nothing identifies an id-less row, so it is never treated as a duplicate:
+    // keeping a walk twice is recoverable, dropping a distinct one is not.
+    const file = [validRow({ id: undefined }), validRow({ id: undefined })];
+    applyImportedVisits(file);
     expect(stored()).toHaveLength(2);
-    expect(new Set(stored().map((v) => v.id)).size).toBe(2);
+    expect(applyImportedVisits(file)).toEqual({ added: 2, skipped: 0 });
+    expect(new Set(stored().map((v) => v.id)).size).toBe(4);
   });
 
   test('a repeated id within one file keeps the first row only', () => {

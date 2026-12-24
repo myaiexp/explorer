@@ -88,4 +88,51 @@ describe('auth hard-stop (audit #6223)', () => {
         expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
         expect(putAttempts).toBe(2);
     });
+
+    test('the toast names the way out when the account is gone', async () => {
+        await setupAccepted('rugged-pine-42');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { errors } = installToastStubs();
+        mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/a': { status: 401 } });
+        window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });
+        await drainFlushPump();
+        expect(errors[0]).toMatch(/Delete cloud data/);
+    });
+
+    test('a new account made after disconnecting is flushed without a reload', async () => {
+        await setupAccepted('rugged-pine-42');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        installToastStubs();
+        mockFetch({
+            'PUT /wander/api/rugged-pine-42/visits/a': { status: 401 },
+            'DELETE /wander/api/rugged-pine-42': { status: 401 },
+            'POST /wander/api/accounts': { username: 'quiet-lake-7', token: 'tok-ql7' },
+            'POST /wander/api/quiet-lake-7/import': { status: 204 },
+            'PUT /wander/api/quiet-lake-7/visits/b': { status: 204 },
+        });
+        window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });
+        await drainFlushPump();
+        await window.WanderSync.deleteAccount();
+        await window.WanderSync.accept();
+        window.WanderSync.mutate('visits', 'put', 'b', { id: 'b' });
+        await drainFlushPump();
+        expect(global.fetch.mock.calls.map(([url]) => url)).toContain('/wander/api/quiet-lake-7/visits/b');
+        expect(window.WanderSync.getState().outboxLength).toBe(0);
+    });
+
+    test('a 401 that arrives after disconnecting is not reported', async () => {
+        await setupAccepted('rugged-pine-42');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { errors } = installToastStubs();
+        let answerPut;
+        global.fetch = vi.fn((url, opts) => (opts.method === 'PUT'
+            ? new Promise((resolve) => { answerPut = resolve; })
+            : Promise.resolve(jsonResponse({}, { status: 401 }))));
+        window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });
+        await drainFlushPump();
+        await window.WanderSync.deleteAccount();
+        answerPut(jsonResponse({}, { status: 401 }));
+        await drainFlushPump();
+        expect(errors).toEqual([]);
+    });
 });

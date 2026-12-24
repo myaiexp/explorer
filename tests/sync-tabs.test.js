@@ -209,6 +209,20 @@ describe('two tabs racing', () => {
         expect(state()).toMatchObject(OTHER);
     });
 
+    test.each([
+        ['a different account', OTHER],
+        ['a new token for the same account', { state: 'accepted', username: 'quiet-lake-7', token: 'tok-new' }],
+    ])('deleteAccount() refused with 401 binds to %s stored by then', async (_, stored) => {
+        await setupAccepted('quiet-lake-7');
+        global.fetch = vi.fn(() => {
+            otherTabStores(JSON.stringify(stored), { announce: false });
+            return Promise.resolve(jsonResponse({}, { status: 401 }));
+        });
+        await expect(window.WanderSync.deleteAccount()).rejects.toThrow(/401/);
+        expect(record()).toEqual(stored);
+        expect(state()).toMatchObject(stored);
+    });
+
     test('loading a link does not replace an account enabled while its prompt was open', async () => {
         const visits = JSON.stringify([serverTrip({ id: 'mine' })]);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
