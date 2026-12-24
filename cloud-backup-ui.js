@@ -119,8 +119,13 @@ function copyBackupLink() {
 function confirmDeleteCloudData() {
     closeOverflowMenuIfOpen();
     if (!confirm('Delete your cloud data permanently? Your local data will be kept.')) return;
-    WanderSync.deleteAccount().then(() => {
-        showSuccess('Cloud data deleted.');
+    WanderSync.deleteAccount().then((outcome) => {
+        // The refusal can also mean a wrong token, so it cannot claim a deletion.
+        if (outcome === 'disconnected') {
+            showWarning('This device was disconnected: its backup link no longer opens an account. Your walks are still on this device.');
+        } else {
+            showSuccess('Cloud data deleted.');
+        }
     }).catch((err) => {
         console.warn('Delete cloud data failed', err);
         showError('Could not delete cloud data. Try again later.');

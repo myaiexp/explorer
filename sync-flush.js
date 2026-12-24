@@ -185,13 +185,15 @@
                 // resume() after consent is re-bound.
                 if (res.status === 401 || res.status === 403) {
                     _backoffMs = 0;
+                    // Unbound or switched since it was sent: not about this account.
+                    if (getUsername() !== username) { scheduleFlush(0); return; }
                     _authBlocked = true;
                     console.warn('[WanderSync] Auth failure (' + res.status + '); pausing outbox flush', entry);
                     if (!_authNotified) {
                         _authNotified = true;
                         if (typeof globalThis.showError === 'function') {
                             globalThis.showError(
-                                'Cloud backup authorization failed. Your walks are safe locally — reopen your backup link to reconnect.'
+                                'Cloud backup authorization failed. Your walks are safe locally — reopen your backup link to reconnect. If the backup was deleted, “Delete cloud data” in the menu disconnects this device.'
                             );
                         }
                     }

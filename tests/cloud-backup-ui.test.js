@@ -318,6 +318,22 @@ describe('confirmDeleteCloudData', () => {
         expectAnonymousMenu();
     });
 
+    test('a DELETE that returns 401 says the device was disconnected and offers Enable', async () => {
+        await setupAccepted('rugged-pine-42');
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockFetch({ 'DELETE /wander/api/rugged-pine-42': { status: 401 } });
+        const del = vi.spyOn(window.WanderSync, 'deleteAccount');
+        globalThis.confirmDeleteCloudData();
+        await del.mock.results[0].value;
+        expect(successes).toEqual([]);
+        expect(errors).toEqual([]);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/disconnected/i);
+        expect(warnings[0]).not.toMatch(/deleted/i);
+        expect(consentRecord()).toBeNull();
+        expectAnonymousMenu();
+    });
+
     test('a DELETE that returns 500 toasts the failure and keeps the account', async () => {
         await setupAccepted('rugged-pine-42');
         vi.spyOn(window, 'confirm').mockReturnValue(true);
