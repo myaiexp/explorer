@@ -238,7 +238,7 @@ function visitRenderParts(visit) {
 // date sorts last. The recent-routes list renders stored order, so every writer of
 // the history section (saveToHistory, and sync-sections.js on a sync-down) sorts by this.
 function byDateNewestFirst(a, b) {
-    return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0);
+    return (new Date(b?.date).getTime() || 0) - (new Date(a?.date).getTime() || 0);
 }
 
 globalThis.MAX_LABEL_LEN = MAX_LABEL_LEN;
