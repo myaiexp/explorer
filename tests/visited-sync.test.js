@@ -178,6 +178,17 @@ describe('toggleVisited — undo', () => {
     expect(session.visitId).toBeNull();
   });
 
+  test('undo works past a stored row that is not an object, and keeps it', () => {
+    localStorage.setItem(VISITS_KEY, JSON.stringify([null]));
+    const session = setCurrentSession(baseSession());
+    toggleVisited();
+
+    expect(() => toggleVisited()).not.toThrow();
+
+    expect(storedVisits()).toEqual([null]);
+    expect(session.visitId).toBeNull();
+  });
+
   test('re-marking after undo creates a NEW id rather than resurrecting the old one', () => {
     const session = setCurrentSession(baseSession());
     toggleVisited(); // create #1

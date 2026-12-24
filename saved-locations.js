@@ -6,11 +6,23 @@
 // toast.js; saveSettings in settings.js — all loaded before this and used as
 // globals.
 
+// Whether a stored row can be drawn and matched: an object with an address. The
+// value rule is savedLocationForUpload's (sync-repair.js), which leaves unusable
+// rows in storage, so every reader has to skip them. app.js calls two of them at
+// its top level, where a throw would abort the rest of init.
+function isUsableSavedLocation(row) {
+    return typeof row === 'object' && row !== null && typeof row.value === 'string';
+}
+
+function isSavedAs(row, value) {
+    return isUsableSavedLocation(row) && row.value === value;
+}
+
 function toggleSaveLocation() {
     const input = document.getElementById('location').value.trim();
     if (!input) { showError('Enter a location first.'); return; }
     const saved = getSavedLocations();
-    const existing = saved.findIndex(s => s.value === input);
+    const existing = saved.findIndex(s => isSavedAs(s, input));
     if (existing >= 0) {
         const removed = saved[existing];
         saved.splice(existing, 1);
@@ -53,21 +65,26 @@ function deleteSavedLocation(entry, event) {
 
 function renderSavedLocations() {
     const container = document.getElementById('savedLocations');
-    const saved = getSavedLocations();
+    const stored = getSavedLocations();
+    const usable = stored.filter(isUsableSavedLocation);
     container.replaceChildren();
-    for (let i = 0; i < saved.length; i++) {
+    for (const entry of usable) {
         const item = document.createElement('div');
         item.className = 'saved-location-item';
-        item.addEventListener('click', () => selectSavedLocation(saved[i].value));
+        item.addEventListener('click', () => selectSavedLocation(entry.value));
 
         const label = document.createElement('span');
         label.className = 'saved-location-label';
-        label.textContent = saved[i].label;
+        label.textContent = typeof entry.label === 'string' ? entry.label : entry.value;
         item.appendChild(label);
 
-        item.appendChild(buildDeleteButton((e) => deleteSavedLocation(saved[i], e)));
+        item.appendChild(buildDeleteButton((e) => deleteSavedLocation(entry, e)));
 
         container.appendChild(item);
+    }
+    const skipped = stored.length - usable.length;
+    if (skipped > 0) {
+        console.warn(`renderSavedLocations: skipped ${skipped} unusable row(s)`);
     }
 }
 
@@ -75,7 +92,7 @@ function updateSaveLocationBtn() {
     const btn = document.getElementById('saveLocationBtn');
     const input = document.getElementById('location').value.trim();
     const saved = getSavedLocations();
-    const isSaved = saved.some(s => s.value === input);
+    const isSaved = saved.some(s => isSavedAs(s, input));
     btn.style.color = isSaved ? '#fbbf24' : '';
     btn.querySelector('svg').setAttribute('fill', isSaved ? '#fbbf24' : 'none');
 }

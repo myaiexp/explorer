@@ -1,11 +1,8 @@
-// Pins that the API process starts the rate-limit bucket sweeper, and that
-// startBucketSweeper actually ticks sweepStaleBuckets (finding #7925).
+// startBucketSweeper ticks sweepStaleBuckets. That the API process starts it is
+// pinned in entry.test.ts.
 // Tests keep calling sweepStaleBuckets() directly; the one case that starts
 // the interval stops it afterwards so it is not left running.
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { PROXY_SOCKET_FLAG } from '../src/lib/client-ip.js';
 import {
@@ -16,20 +13,6 @@ import {
   startBucketSweeper,
   stopBucketSweeper,
 } from '../src/middleware/rate-limit.js';
-
-const src = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
-  'utf8',
-);
-
-describe('server bootstrap starts the rate-limit bucket sweeper (finding #7925)', () => {
-  test('index.ts imports and calls startBucketSweeper', () => {
-    expect(src).toMatch(
-      /import\s*\{\s*startBucketSweeper\s*\}\s*from\s*['"]\.\/middleware\/rate-limit\.js['"]/,
-    );
-    expect(src).toMatch(/^startBucketSweeper\(\);$/m);
-  });
-});
 
 const WINDOW_MS = 60_000;
 const app = new Hono();

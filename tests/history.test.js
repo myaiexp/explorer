@@ -121,6 +121,16 @@ describe('saveToHistory cap mirrors to the cloud', () => {
     );
   });
 
+  test('a stored row that is not an object sorts last instead of throwing', () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([null, sessionN(1)]));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(() => window.saveToHistory(sessionN(2))).not.toThrow();
+
+    expect(storedHistory().map((e) => e && e.id)).toEqual(['h2', 'h1', null]);
+    warn.mockRestore();
+  });
+
   test('deletes carry the history section so the cloud mirror targets the right table', () => {
     for (let i = 0; i < 22; i++) window.saveToHistory(sessionN(i));
     expect(deleteCalls.every((c) => c.section === 'history')).toBe(true);

@@ -42,7 +42,7 @@ function recordVisit(session) {
 
 function undoVisit(session) {
     const undoneId = session.visitId;
-    const visits = getVisits().filter(v => v.id !== undoneId);
+    const visits = getVisits().filter(v => v?.id !== undoneId);
     // Gate session/UI updates on a durable local write. syncedDelete already
     // toasts on hard quota failure; stamping visitId=null while the row is
     // still in localStorage makes the button lie and the counter/layer disagree.

@@ -8,7 +8,8 @@
  * resolveCandidatePool, screenCandidatePool, buildRouteForDestination,
  * displayRoute, saveToHistory, withLoading, rejectIfBuilding, …) are
  * resolved as globals at call time, so this suite stubs them — generate has no
- * SCRIPT_DEPS entry. The trip-mode read (route-options.js) is real.
+ * SCRIPT_DEPS entry. The trip-mode read (route-options.js) and the stored-row
+ * coords check (visit-shape.js) are real.
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -111,7 +112,7 @@ beforeEach(() => {
 
   // measured-walk.js for real: the history gate is its isMeasuredWalk, a pure
   // predicate with no collaborators of its own to clobber.
-  loadScripts('measured-walk', 'session', 'generate');
+  loadScripts('visit-shape', 'measured-walk', 'session', 'generate');
 });
 
 async function generate() {
@@ -340,6 +341,16 @@ describe('pipeline wiring', () => {
 
   test('getAllExistingDestinations maps visits to [lat, lng] pairs', () => {
     expect(globalThis.getAllExistingDestinations()).toEqual([[62, 26]]);
+  });
+
+  test('a stored visit without a usable destination does not stop the build', async () => {
+    globalThis.getVisits = () => [null, { id: 'x' }, { destLat: 62, destLng: 26 }];
+
+    await generate();
+
+    expect(errors).toHaveLength(0);
+    expect(resolveOpts().existingDests).toEqual([[62, 26]]);
+    expect(displayRouteCalls).toHaveLength(1);
   });
 
   test('resolveStart throw surfaces via showError and does not persist', async () => {
