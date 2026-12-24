@@ -85,17 +85,17 @@ describe('buildRouteForMode dispatch', () => {
             { maxKm: undefined, onProgress: expect.any(Function), winterMode: false, spread: undefined, avoidBacktracking: false });
     });
 
-    // tripMode and degraded are the whole signal. Each value below is the one
-    // that would pick a different builder if the dispatcher consulted the flag.
-    test('a leftover smartRouting flag is ignored', async () => {
+    // tripMode and degraded are the whole signal: winterMode is forwarded to the
+    // junction loop but never picks the builder.
+    test.each([true, false])('winterMode %s does not change which builder runs', async (winterMode) => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'one-way', smartRouting: true, winterMode: true, onProgress: vi.fn(),
+            tripMode: 'one-way', winterMode, onProgress: vi.fn(),
         });
         expect(buildOneWay).toHaveBeenCalledTimes(1);
         expect(buildJunctionLoop).not.toHaveBeenCalled();
 
         await globalThis.buildRouteForMode(60, 24, 61, 25, {
-            tripMode: 'round', smartRouting: false, winterMode: false, onProgress: vi.fn(),
+            tripMode: 'round', winterMode, onProgress: vi.fn(),
         });
         expect(buildJunctionLoop).toHaveBeenCalledTimes(1);
         expect(buildOneWay).toHaveBeenCalledTimes(1);

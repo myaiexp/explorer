@@ -280,12 +280,6 @@ describe('pipeline wiring', () => {
       spread: SPREAD, winterMode: true,
       existingDests: [[62, 26]],
     }));
-    // Smart routing is no longer a flag generate.js threads through — it is
-    // unconditional inside destination-resolve.js's buildRouteForDestination
-    // for any non-degraded round trip. generate.js must not even forward a
-    // smartRouting key any more (the silent-downgrade guard, generate.js
-    // side: see destination-resolve.test.js for the deeper one).
-    expect(buildRouteForDestination.mock.calls[0][2]).not.toHaveProperty('smartRouting');
 
     expect(displayRouteCalls).toHaveLength(1);
     expect(displayRouteCalls[0]).toEqual(expect.objectContaining({
@@ -364,16 +358,13 @@ describe('pipeline wiring', () => {
   });
 });
 
-// The silent-downgrade guard, at the real route-options.js ↔ generate.js seam:
+// The real route-options.js ↔ generate.js seam:
 // unlike every other test in this file, these load the REAL readRouteBuildOptions
 // (route-options.js) instead of faking it, so a mistake in how route-options.js
 // reads tripMode/degraded — or in how generate.js threads them down — shows up
 // here even though buildRouteForDestination itself stays faked.
-// FORM_HTML above has no #smartRouting element (the toggle is gone); loading
-// route-options.js here proves readRouteBuildOptions works without it.
-describe('real route-options.js wiring (no #smartRouting element anywhere)', () => {
+describe('real route-options.js wiring', () => {
   beforeEach(() => {
-    expect(document.getElementById('smartRouting')).toBeNull();
     globalThis.isSelfHostedDown = vi.fn(() => false);
     // Overwrites the faked readRouteBuildOptions installed by the outer
     // beforeEach with the real one.

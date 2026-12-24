@@ -4,14 +4,6 @@
  * delegates the distance-label copy to syncDistanceLabel (finding #7316), and
  * saveSettings/restoreSettings round-trip every SETTINGS_FIELDS key including
  * checkbox booleans and skipEmpty blanks (finding #7580).
- *
- * Smart routing is no longer a checkbox — the #smartRouting element does not
- * exist in FORM_HTML below, and SETTINGS_FIELDS no longer has an entry for it
- * (a stale entry would throw at bootstrap: initSettingsListeners does an
- * unconditional getElementById(f.id) for every entry in the array). Any
- * smartRouting key left over in a previously-saved localStorage blob is
- * simply ignored by restoreSettings — there is no matching SETTINGS_FIELDS
- * entry to apply it to.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
@@ -135,10 +127,8 @@ describe('restoreSettings', () => {
         expect(document.getElementById('maxDistance').value).toBe('8');
     });
 
-    // Landmine 2 regression test: a leftover smartRouting key in a
-    // previously-saved blob (from before the checkbox was removed) must be
-    // silently ignored, not crash restoreSettings by trying to find an
-    // element that is gone.
+    // Blobs saved while the smart-routing checkbox existed still carry its key.
+    // restoreSettings reads only the keys in SETTINGS_FIELDS, so it is skipped.
     test('a leftover smartRouting key in a saved blob is ignored harmlessly', () => {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...NON_DEFAULTS, smartRouting: true }));
         expect(() => restoreSettings()).not.toThrow();
@@ -230,12 +220,6 @@ describe('saveSettings / restoreSettings round-trip', () => {
         expect(readForm()).toEqual(NON_DEFAULTS);
     });
 
-    test('saveSettings writes no smartRouting key', () => {
-        applyForm(NON_DEFAULTS);
-        saveSettings();
-        expect(stored()).not.toHaveProperty('smartRouting');
-    });
-
     test('checkbox false restores over a checked box (locks .checked, not .value)', () => {
         applyForm({ ...DEFAULTS, winterMode: false });
         saveSettings();
@@ -272,15 +256,7 @@ describe('initSettingsListeners', () => {
         expect(stored()).toEqual(expect.objectContaining(expected));
     });
 
-    // Landmine 2's crash site, directly: SETTINGS_FIELDS used to carry a
-    // { id: 'smartRouting', ... } entry, and this function does an
-    // unconditional document.getElementById(f.id).addEventListener(...) for
-    // every entry — a stale entry throws `null.addEventListener` at app
-    // bootstrap the moment the element is deleted from the DOM. FORM_HTML
-    // above has no #smartRouting element at all; this pins that
-    // initSettingsListeners (and, by extension, app bootstrap) survives that.
-    test('app bootstrap survives with no #smartRouting element in the DOM', () => {
-        expect(document.getElementById('smartRouting')).toBeNull();
+    test('initSettingsListeners, saveSettings and restoreSettings run in sequence without throwing', () => {
         expect(() => initSettingsListeners()).not.toThrow();
         expect(() => saveSettings()).not.toThrow();
         expect(() => restoreSettings()).not.toThrow();

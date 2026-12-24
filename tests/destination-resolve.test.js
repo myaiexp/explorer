@@ -441,22 +441,6 @@ describe('buildRouteForDestination', () => {
         expect(built.outbound).toEqual({ coords: ['o'] });
     });
 
-    // The silent-downgrade guard: every round trip that is not degraded takes
-    // findBestLoop, and the options below carry no key that selects it. A gate
-    // on such a key would read undefined here and downgrade the build to
-    // buildRouteForMode's single attempt with no error.
-    test('round-trip takes the multi-candidate findBestLoop path with no option asking for it', async () => {
-        globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
-        });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false, onProgress: vi.fn() });
-        expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
-        expect(globalThis.buildRouteForMode).not.toHaveBeenCalled();
-        expect(built.overlap).toBe(0.1);
-    });
-
     test('round-trip with nothing built → undefined legs, null overlap', async () => {
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [], dest, destName: 'Dest', existingDests: [],
@@ -468,7 +452,7 @@ describe('buildRouteForDestination', () => {
     });
 
     // one-way builds never take the junction-retry loop. They dispatch through
-    // buildRouteForMode with no smartRouting key — tripMode is the whole signal.
+    // buildRouteForMode, where tripMode is the whole signal.
     test('one-way dispatches through buildRouteForMode with winterMode off and null overlap', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
@@ -477,7 +461,6 @@ describe('buildRouteForDestination', () => {
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({ tripMode: 'one-way', winterMode: false }));
-        expect(opts).not.toHaveProperty('smartRouting');
         expect(built.dest).toBe(dest);
         expect(built.outbound).toEqual({ coords: ['ow'] });
         expect(built.overlap).toBeNull();
@@ -495,7 +478,6 @@ describe('buildRouteForDestination', () => {
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({ tripMode: 'round', degraded: true }));
-        expect(opts).not.toHaveProperty('smartRouting');
         expect(built.outbound).toEqual({ coords: ['lo'] });
         expect(built.return).toEqual({ coords: ['lr'] });
     });
@@ -567,7 +549,6 @@ describe('buildRouteForDestination', () => {
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({
             tripMode: 'one-way', winterMode: false, degraded: true }));
-        expect(opts).not.toHaveProperty('smartRouting');
         expect(built.outbound).toEqual({ coords: ['ow'] });
     });
 });

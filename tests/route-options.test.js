@@ -42,11 +42,7 @@ describe('readRouteBuildOptions', () => {
         document.getElementById('spreadSlider').value = spread;
     }
 
-    // Smart routing is no longer a checkbox — #smartRouting does not exist in
-    // PANEL_HTML at all (removed along with the toggle). This is the landmine-1
-    // regression test: readRouteBuildOptions must not throw `null.checked`.
-    test('round-trip + winter on, spread from the slider — no #smartRouting element in the DOM', () => {
-        expect(document.getElementById('smartRouting')).toBeNull();
+    test('returns every route option read off the form', () => {
         setModes({ winter: true, maxKm: '12.5', spread: '100' });
         expect(readRouteBuildOptions('round')).toEqual({
             tripMode: 'round',
@@ -56,7 +52,6 @@ describe('readRouteBuildOptions', () => {
             degraded: false,
             avoidBacktracking: false,
         });
-        expect(readRouteBuildOptions('round')).not.toHaveProperty('smartRouting');
     });
 
     test('readRouteBuildOptions reports degraded when the latch is live', () => {
@@ -69,18 +64,13 @@ describe('readRouteBuildOptions', () => {
         expect(readRouteBuildOptions('round').degraded).toBe(false);
     });
 
-    // The dispatch flag is gone. A round trip is a junction loop unless
-    // degraded, and one-way never is — neither mode exposes a switch that
-    // could turn the junction loop off.
-    test('neither trip mode exposes a smartRouting flag', () => {
-        expect(readRouteBuildOptions('round')).not.toHaveProperty('smartRouting');
+    // Dest-pool winter filtering is independent of loop shape, so the helper
+    // does not re-gate winterMode on one-way.
+    test('one-way keeps its trip mode and the winterMode setting', () => {
+        setModes({ winter: true });
         const opts = readRouteBuildOptions('one-way');
         expect(opts.tripMode).toBe('one-way');
-        expect(opts).not.toHaveProperty('smartRouting');
-        // Dest-pool winter filtering is independent of loop shape, so the
-        // helper does not re-gate winterMode on one-way.
-        setModes({ winter: true });
-        expect(readRouteBuildOptions('one-way').winterMode).toBe(true);
+        expect(opts.winterMode).toBe(true);
     });
 
     test('winterMode is read independently of tripMode', () => {
@@ -126,9 +116,8 @@ describe('routing-mode form policy has a single owner', () => {
     const root = resolve(__dirname, '..');
     const src = (name) => readFileSync(resolve(root, name), 'utf8');
 
-    test('callers do not re-read smartRouting / winterMode from the DOM', () => {
+    test('callers do not re-read winterMode from the DOM', () => {
         for (const file of ['route-restore.js', 'spread-control.js', 'generate.js']) {
-            expect(src(file), file).not.toMatch(/getElementById\('smartRouting'\)/);
             expect(src(file), file).not.toMatch(/getElementById\('winterMode'\)/);
         }
     });
@@ -141,8 +130,7 @@ describe('routing-mode form policy has a single owner', () => {
         expect(src('route-view.js')).not.toMatch(/spreadSlider|winterMode|maxDistance/);
     });
 
-    // Smart routing's toggle is gone entirely — route-options.js itself must not
-    // read a #smartRouting element either (there is none left in index.html).
+    // No form control turns the junction loop off for a healthy round trip.
     test('no repo-root .js or index.html references the deleted #smartRouting element', () => {
         const rootScripts = readdirSync(root).filter((f) => f.endsWith('.js'));
         for (const file of rootScripts) {

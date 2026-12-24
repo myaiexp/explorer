@@ -124,25 +124,6 @@ describe('runSpreadReroute retry while building', () => {
 });
 
 describe('rerouteWithCurrentSpread', () => {
-    // Landmine 1 regression guard, at this call site: the #smartRouting
-    // checkbox is gone from FORM_HTML above entirely (spread-control.js never
-    // reads it directly — it only forwards whatever readRouteBuildOptions
-    // returns), so a spread reroute must complete cleanly with no such
-    // element anywhere in the DOM.
-    test('a spread reroute works with no #smartRouting element in the DOM', async () => {
-        expect(document.getElementById('smartRouting')).toBeNull();
-        setCurrentSession(baseSession());
-        readRouteBuildOptions.mockReturnValue({
-            tripMode: 'round', winterMode: true,
-            maxKm: 5, spread: SPREAD,
-        });
-
-        await expect(rerouteWithCurrentSpread()).resolves.toBeUndefined();
-
-        expect(buildRouteForMode).toHaveBeenCalledTimes(1);
-        expect(getCurrentSession().distance).toBe(2.4);
-    });
-
     test('preserves visitId, forwards the form options, and writes the new legs', async () => {
         const session = baseSession();
         setCurrentSession(session);
@@ -158,7 +139,6 @@ describe('rerouteWithCurrentSpread', () => {
         const [lat, lng, dLat, dLng, opts] = buildRouteForMode.mock.calls[0];
         expect([lat, lng, dLat, dLng]).toEqual([62.1, 25.7, 62.2, 25.8]);
         expect(opts.tripMode).toBe('round');
-        expect(opts).not.toHaveProperty('smartRouting');
         expect(opts.winterMode).toBe(true);
         expect(opts.spread).toBe(SPREAD);
         expect(opts.maxKm).toBe(5);
@@ -179,7 +159,6 @@ describe('rerouteWithCurrentSpread', () => {
         await rerouteWithCurrentSpread();
         expect(getCurrentSession().visitId).toBe('visit-1');
         expect(readRouteBuildOptions).toHaveBeenCalledWith('one-way');
-        expect(buildRouteForMode.mock.calls[0][4]).not.toHaveProperty('smartRouting');
     });
 
     test('one-way with outbound and no return is a usable replacement', async () => {

@@ -24,12 +24,12 @@ import { GET_GEOMETRY_KEEP } from '../server/src/lib/limits.ts';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const storageSrc = readFileSync(join(ROOT, 'storage.js'), 'utf8');
-const fieldsSrc = readFileSync(join(ROOT, 'server/src/lib/limits.ts'), 'utf8');
+const limitsSrc = readFileSync(join(ROOT, 'server/src/lib/limits.ts'), 'utf8');
 
 describe('geometry-keep window parity: storage.js ↔ GET /:username', () => {
     test('VISIT_GEOMETRY_KEEP and GET_GEOMETRY_KEEP are the same 50', () => {
         const client = numberConst(storageSrc, 'VISIT_GEOMETRY_KEEP');
-        const serverLiteral = numberConst(fieldsSrc, 'GET_GEOMETRY_KEEP');
+        const serverLiteral = numberConst(limitsSrc, 'GET_GEOMETRY_KEEP');
         expect(client).toBe(50);
         expect(serverLiteral).toBe(50);
         expect(client).toBe(serverLiteral);

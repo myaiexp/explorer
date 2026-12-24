@@ -126,15 +126,17 @@ describe('POST /api/:username/import', () => {
     expect(rows[0].id).toBe('existing');
   });
 
-  test('accepts empty body (all sections default to empty)', async () => {
+  test('accepts an empty body: all four sections default to empty and are wiped', async () => {
     const account = await createTestAccount();
-    await insertTestVisit(account.username, 'old');
+    await seedAllSections(account.username);
 
-    const res = await sendAs(account, 'POST', '/import', { visits: [], favorites: [], savedLocations: [], history: [] });
+    const res = await sendAs(account, 'POST', '/import', {});
     expect(res.status).toBe(204);
 
-    const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(0);
+    for (const table of [schema.visits, schema.favorites, schema.savedLocations, schema.history]) {
+      const rows = await db.select().from(table).where(eq(table.username, account.username));
+      expect(rows).toHaveLength(0);
+    }
   });
 
   test('imports all four sections', async () => {

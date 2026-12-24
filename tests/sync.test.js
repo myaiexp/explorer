@@ -253,7 +253,7 @@ describe('WanderSync.init', () => {
             stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
             routes: {},
         });
-        window.WanderSync.mutate('visits', 'upsert', 'v1', { id: 'v1' });
+        window.WanderSync.mutate('visits', 'put', 'v1', { id: 'v1' });
         // Synchronous assertion: enqueue schedules the flush on a microtask, so
         // the entry is still queued here regardless of what the pump does next.
         expect(window.WanderSync.getState().outboxLength).toBe(1);
