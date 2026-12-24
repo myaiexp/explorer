@@ -298,6 +298,19 @@ describe('findBestLoop', () => {
         expect(best.destName).toBe('b');
     });
 
+    test('gives up after the three top-ranked candidates when every loop overlaps badly', async () => {
+        // Each attempt costs a junction lookup and four route requests, and a
+        // real pool holds dozens of candidates.
+        const pool = [1, 2, 3, 4, 5, 6].map((n) => ({ lat: n, lng: n }));
+        const ranked = pool.slice().reverse();
+        globalThis.rankByNovelty.mockReturnValue(ranked);
+        globalThis.buildJunctionLoop.mockResolvedValue(loop(0.9));
+        const best = await globalThis.findBestLoop(60, 24, opts(pool));
+        const tried = globalThis.buildJunctionLoop.mock.calls.map(([, , lat, lng]) => ({ lat, lng }));
+        expect(tried).toEqual(ranked.slice(0, 3));
+        expect(best.dest).toBe(ranked[0]);
+    });
+
     test('a measured overlap is preferred over an earlier null (unknown) overlap', async () => {
         const pool = [{ lat: 1, lng: 1, name: 'null-loop' }, { lat: 2, lng: 2, name: 'real-loop' }];
         globalThis.buildJunctionLoop

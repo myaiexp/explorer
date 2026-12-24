@@ -123,6 +123,27 @@ describe('buildLoop', () => {
         expect(nearestCalls).toHaveLength(6);
     });
 
+    test('routes through the snapped road points, right side out and left side back', async () => {
+        const spread = SPREAD();
+        const { rightVias, leftVias, A, B } = globalThis.loopVias(
+            START.lat, START.lng, DEST.lat, DEST.lng, spread,
+        );
+        // Every via's nearest road is ~11 m north of it, well within snapRadius.
+        const roadNear = (via) => ({ lat: via.lat + 0.0001, lng: via.lng });
+        const fetch = installOsrmKindFetch({
+            nearest: (url) => {
+                const road = roadNear(parseRouteWaypoints(url)[0]);
+                return jsonResponse({ waypoints: [{ location: [road.lng, road.lat] }] });
+            },
+        });
+        await globalThis.buildLoop(START.lat, START.lng, DEST.lat, DEST.lng, spread);
+
+        expect(routeUrls(fetch).map(parseRouteWaypoints)).toEqual([
+            [A, ...rightVias.map(roadNear), B],
+            [B, ...leftVias.map(roadNear).reverse(), A],
+        ]);
+    });
+
     test('a degraded buildLoop issues no nearest calls', async () => {
         const spread = SPREAD();
         const { rightVias, leftVias, A, B } = globalThis.loopVias(

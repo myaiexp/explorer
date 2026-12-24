@@ -76,6 +76,29 @@ describe('buildJunctionLoop', () => {
         expect(routeUrls(fetch)).toHaveLength(4);
     });
 
+    test('each chirality routes through the junctions its vias snap to', async () => {
+        const { A, B, rightVias, leftVias } = globalThis.loopVias(
+            START.lat, START.lng, DEST.lat, DEST.lng, SPREAD(),
+        );
+        // ~55 m off one via per side; the other four vias have no junction in range.
+        const nearVia = (via) => ({ lat: via.lat + 0.0005, lng: via.lng });
+        const right = [nearVia(rightVias[0]), rightVias[1], rightVias[2]];
+        const left = [leftVias[0], leftVias[1], nearVia(leftVias[2])];
+        const fetch = installOsrmKindFetch({
+            junctions: () => jsonResponse({ junctions: [right[0], left[2]] }),
+        });
+        await globalThis.buildJunctionLoop(
+            START.lat, START.lng, DEST.lat, DEST.lng, LOOP_OPTS(),
+        );
+        // The four requests run in parallel, so their order is not part of the contract.
+        const routed = routeUrls(fetch).map(parseRouteWaypoints);
+        expect(routed).toHaveLength(4);
+        expect(routed).toContainEqual([A, ...right, B]);
+        expect(routed).toContainEqual([B, ...left.slice().reverse(), A]);
+        expect(routed).toContainEqual([A, ...left, B]);
+        expect(routed).toContainEqual([B, ...right.slice().reverse(), A]);
+    });
+
     test('omitting onProgress takes the junction path, not the Overpass fallback', async () => {
         const fetch = installOsrmKindFetch({
             junctions: () => jsonResponse({ junctions: POOL }),
