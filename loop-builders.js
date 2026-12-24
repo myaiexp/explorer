@@ -53,8 +53,7 @@ function snapToJunction(via, junctionPool, snapRadius) {
 }
 
 // Pick lower-overlap of two candidate (outbound, return) pairs. Falls back
-// gracefully if one chirality fully failed. Used by buildJunctionLoop's
-// both-chirality success path.
+// gracefully if one chirality fully failed.
 function pickBetterLoop(outOnRight, backOnLeft, outOnLeft, backOnRight) {
     const rightOk = outOnRight && backOnLeft;
     const leftOk = outOnLeft && backOnRight;

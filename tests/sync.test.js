@@ -484,8 +484,8 @@ describe('WanderSync.requestConsent', () => {
 describe('legacy /explorer URLs', () => {
     test('an old /explorer account link is still read as an account', async () => {
         // This is how a bearer token reaches a device that has not loaded since
-        // the rename. Stop reading the old prefix and the link is a dead 404
-        // with no way to recover the account.
+        // the rename. Stop reading the old prefix and the page still loads but
+        // silently ignores the account link.
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         await initSync({
             path: '/explorer/rugged-pine-42',

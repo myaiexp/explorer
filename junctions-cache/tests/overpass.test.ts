@@ -1,16 +1,14 @@
 // @vitest-environment node
 // Tests for junctions-cache/src/overpass.ts — the local-first query/retry loop
 // and parseJunctions.
-// Audit finding #1563: parseJunctions and the retry/timeout path had zero coverage.
 //
-// Unlike #1562 (fit-encoder exposed only 3 of ~14 symbols on globalThis, forcing
-// load-time string injection), every internal here is reachable through the
-// exported entry points runOverpassQuery / fetchJunctionsFromOverpass — so the SUT
-// is imported normally and is never modified on disk (git diff stays empty):
+// Every internal here is reachable through the exported entry points
+// runOverpassQuery / fetchJunctionsFromOverpass — so the SUT is imported normally
+// and is never modified on disk (git diff stays empty):
 //   - parseJunctions runs on the HTTP-200 path → drive it with crafted `elements`.
-//   - getStatusWaitSec runs on each PUBLIC retry; its return value is emitted
-//     verbatim as the `wait_sec` field of the 'overpass_retry' log line → observe
-//     it via the mocked log module.
+//   - getStatusWaitSec runs on a retry that follows a failed PUBLIC attempt; its
+//     return value is emitted verbatim as the `wait_sec` field of the
+//     'overpass_retry' log line → observe it via the mocked log module.
 //
 // Targeting: overpass.ts is local-first, so with a clear latch every request goes
 // to LOCAL_URL and only a tripped latch sends it to FALLBACK_URL. Each test below

@@ -1,4 +1,4 @@
-// Unit tests for createAccount's catch-branch contract — DB-free (stubbed db).
+// Unit tests for createAccount — unique-violation retry, error propagation and hashed token storage, DB-free (stubbed db).
 import { describe, test, expect } from 'vitest';
 import type { Db } from '../src/db.js';
 import { createAccount } from '../src/username.js';
@@ -15,7 +15,7 @@ function pgError(message: string, code: string): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }
 
-describe('createAccount catch-branch contract', () => {
+describe('createAccount',() => {
   test('propagates a non-23505 DB error instead of swallowing it', async () => {
     // 08006 = connection_failure — must surface to the caller, not vanish.
     const boom = pgError('connection terminated unexpectedly', '08006');

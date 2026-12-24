@@ -2,11 +2,9 @@
  * Tests for sync-sections.js — read/merge/normalize/wipe of the four synced
  * collections.
  *
- * The module is pure local-data shaping with no network of its own, so its
- * appliers are driven here through the init paths that select them: Case 2 uses
- * mergeSection, Cases 3/4/5 use populateSection (with wipeSections deferred into
- * the download's success path). What each test asserts is the section layer's
- * output in localStorage; the state machine around it lives in sync.test.js.
+ * The module is pure local-data shaping with no network of its own. What each
+ * test asserts is the section layer's output in localStorage; the state machine
+ * around it lives in sync.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -20,7 +18,7 @@ import { installToastStubs } from './helpers/toast-stubs.js';
 installSyncLifecycle();
 
 // ── #1566 — mergeSection last-write-wins + account-switch wipe ─────────────────
-// mergeSection is reachable only via init Case 2 (URL matches stored accepted
+// The app calls mergeSection only from init Case 2 (URL matches stored accepted
 // username → GET → merge per section by updatedAt). The account-switch path is
 // Case 4/5 (URL present but stored username differs → confirm → wipe + populate).
 
