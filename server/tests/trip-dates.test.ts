@@ -1,7 +1,7 @@
 // Integration tests for trip dates — what isIsoDate accepts, timestamptz must store.
 import { describe, test, expect, beforeEach } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { app, db, truncateAll, createTestAccount, authHeaders, VISIT_BODY, resetRateLimiter } from './helpers.js';
+import { createTestAccount, db, makeVisit, resetRateLimiter, sendAs, truncateAll } from './helpers.js';
 import { schema } from '../src/db.js';
 import { resultRows } from '../src/lib/result-rows.js';
 
@@ -10,14 +10,8 @@ beforeEach(async () => {
   resetRateLimiter();
 });
 
-async function putVisit(date: string) {
-  const { username, token } = await createTestAccount();
-  return app.request(`/api/${username}/visits/v1`, {
-    method: 'PUT',
-    body: JSON.stringify({ ...VISIT_BODY, id: 'v1', date }),
-    headers: { 'content-type': 'application/json', ...authHeaders(token) },
-  });
-}
+const putVisit = async (date: string) =>
+  sendAs(await createTestAccount(), 'PUT', '/visits/v1', { ...makeVisit('v1'), date });
 
 // A 500 here is worse than a 400: the client's sync queue retries a 5xx forever,
 // so one unstorable row would hold back every later change.

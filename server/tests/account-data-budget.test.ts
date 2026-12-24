@@ -1,7 +1,7 @@
 // GET /:username favorite-payload keep window + geometry=full size cap
 import { describe, test, expect, beforeEach } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { app, db, truncateAll, createTestAccount, resetRateLimiter, authHeaders } from './helpers.js';
+import { createTestAccount, dayStamp, db, resetRateLimiter, sendAs, truncateAll } from './helpers.js';
 import { schema } from '../src/db.js';
 import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
@@ -19,10 +19,6 @@ const FAT_PAYLOAD = {
   routeCoords: COORDS,
   blob: FAT_BLOB,
 };
-
-function dayStamp(i: number): string {
-  return new Date(Date.UTC(2026, 0, i + 1)).toISOString();
-}
 
 async function insertFavoriteWithPayload(
   username: string,
@@ -47,13 +43,13 @@ describe('GET /api/:username favorite payload budget (finding #7558)', () => {
   });
 
   test('omits fat keys on favorites older than GET_GEOMETRY_KEEP, keeps them on the newest', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 2;
     for (let i = 0; i < total; i++) {
-      await insertFavoriteWithPayload(u, `f-geo-${i}`, FAT_PAYLOAD, dayStamp(i));
+      await insertFavoriteWithPayload(account.username, `f-geo-${i}`, FAT_PAYLOAD, dayStamp(i));
     }
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as {
       favorites: Array<{ id: string; payload: Record<string, unknown> | null }>;
@@ -73,21 +69,21 @@ describe('GET /api/:username favorite payload budget (finding #7558)', () => {
   });
 
   test('a favorites section at or under GET_GEOMETRY_KEEP keeps every payload', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertFavoriteWithPayload(u, 'f-few-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
-    await insertFavoriteWithPayload(u, 'f-few-2', FAT_PAYLOAD, '2026-04-02T10:00:00.000Z');
+    const account = await createTestAccount();
+    await insertFavoriteWithPayload(account.username, 'f-few-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
+    await insertFavoriteWithPayload(account.username, 'f-few-2', FAT_PAYLOAD, '2026-04-02T10:00:00.000Z');
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     const body = await res.json() as { favorites: Array<{ payload: Record<string, unknown> }> };
     expect(body.favorites).toHaveLength(2);
     expect(body.favorites.every((f) => f.payload.blob === FAT_BLOB)).toBe(true);
   });
 
   test('?geometry=full with a small account still returns every favorite payload', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertFavoriteWithPayload(u, 'f-full-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
+    const account = await createTestAccount();
+    await insertFavoriteWithPayload(account.username, 'f-full-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
 
-    const res = await app.request(`/api/${u}?geometry=full`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '?geometry=full');
     expect(res.status).toBe(200);
     const body = await res.json() as { favorites: Array<{ payload: Record<string, unknown> }> };
     expect(body.favorites[0].payload.blob).toBe(FAT_BLOB);
@@ -95,21 +91,21 @@ describe('GET /api/:username favorite payload budget (finding #7558)', () => {
   });
 
   test('?geometry=full returns 413 when stored jsonb exceeds GET_SNAPSHOT_MAX_BYTES', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     // 25 × ~400 KB uncompressed JSON > 8 MiB, without going through drizzle row-by-row.
     await db.execute(sql`
       INSERT INTO favorites (id, username, payload)
-      SELECT 'fat-' || g::text, ${u}, jsonb_build_object('blob', repeat('x', 400000))
+      SELECT 'fat-' || g::text, ${account.username}, jsonb_build_object('blob', repeat('x', 400000))
       FROM generate_series(1, 25) AS g
     `);
 
-    const res = await app.request(`/api/${u}?geometry=full`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '?geometry=full');
     expect(res.status).toBe(413);
     const body = await res.json() as { error: string };
     expect(body.error).toMatch(/exceeds maximum size/i);
 
     // Default GET must still succeed — the init path cannot 413 a bound account.
-    const light = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const light = await sendAs(account, 'GET', '');
     expect(light.status).toBe(200);
     const lightBody = await light.json() as { favorites: unknown[] };
     expect(lightBody.favorites).toHaveLength(25);

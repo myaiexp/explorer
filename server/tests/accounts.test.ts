@@ -9,7 +9,8 @@ import {
   insertTestVisit,
   insertTestFavorite,
   resetRateLimiter,
-  authHeaders,
+  MISSING_ACCOUNT,
+  sendAs,
   TRUSTED_PROXY_ENV,
 } from './helpers.js';
 import { schema } from '../src/db.js';
@@ -43,18 +44,12 @@ describe('POST /api/accounts', () => {
     const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
     const dumped = rows[0].token;
 
-    const asHash = await app.request(`/api/${username}`, {
-      method: 'DELETE',
-      headers: authHeaders(dumped),
-    });
+    const asHash = await sendAs({ username, token: dumped }, 'DELETE', '');
     expect(asHash.status).toBe(401);
     expect(await db.select().from(schema.accounts).where(eq(schema.accounts.username, username)))
       .toHaveLength(1);
 
-    const asPlain = await app.request(`/api/${username}`, {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
+    const asPlain = await sendAs({ username, token }, 'DELETE', '');
     expect(asPlain.status).toBe(204);
     expect(await db.select().from(schema.accounts).where(eq(schema.accounts.username, username)))
       .toHaveLength(0);
@@ -239,16 +234,16 @@ describe('ipFirstSeen storage', () => {
 
 describe('DELETE /api/:username', () => {
   test('cascades to all child tables', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertTestVisit(u);
-    await insertTestFavorite(u);
+    const account = await createTestAccount();
+    await insertTestVisit(account.username);
+    await insertTestFavorite(account.username);
 
-    const res = await app.request(`/api/${u}`, { method: 'DELETE', headers: authHeaders(token) });
+    const res = await sendAs(account, 'DELETE', '');
     expect(res.status).toBe(204);
 
-    const visitRows = await db.select().from(schema.visits).where(eq(schema.visits.username, u));
-    const favRows = await db.select().from(schema.favorites).where(eq(schema.favorites.username, u));
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, u));
+    const visitRows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
+    const favRows = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
+    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
 
     expect(visitRows).toHaveLength(0);
     expect(favRows).toHaveLength(0);
@@ -256,24 +251,24 @@ describe('DELETE /api/:username', () => {
   });
 
   test('returns 401 without a token', async () => {
-    const { username: u } = await createTestAccount();
-    const res = await app.request(`/api/${u}`, { method: 'DELETE' });
+    const account = await createTestAccount();
+    const res = await sendAs({ username: account.username }, 'DELETE', '');
     expect(res.status).toBe(401);
     // The account must survive an unauthenticated delete attempt.
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, u));
+    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
     expect(accRows).toHaveLength(1);
   });
 
   test('returns 401 with a wrong token (cannot delete another account)', async () => {
-    const { username: u } = await createTestAccount();
-    const res = await app.request(`/api/${u}`, { method: 'DELETE', headers: authHeaders('wrong') });
+    const account = await createTestAccount();
+    const res = await sendAs({ username: account.username, token: 'wrong' }, 'DELETE', '');
     expect(res.status).toBe(401);
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, u));
+    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
     expect(accRows).toHaveLength(1);
   });
 
   test('returns 401 (not 404) for an unknown user — no existence oracle', async () => {
-    const res = await app.request('/api/no-such-user-99', { method: 'DELETE', headers: authHeaders('any') });
+    const res = await sendAs(MISSING_ACCOUNT, 'DELETE', '');
     expect(res.status).toBe(401);
   });
 });

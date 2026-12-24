@@ -3,13 +3,13 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { sql, eq, and } from 'drizzle-orm';
 import {
-  app,
   db,
   truncateAll,
   createTestAccount,
   resetRateLimiter,
-  authHeaders,
   insertTestVisit,
+  makeVisit,
+  sendAs,
   VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
@@ -43,20 +43,16 @@ async function fillStoredBytes(username: string, id = 'fat-fill'): Promise<void>
 
 describe('stored byte estimate matches postgres', () => {
   test('a PUT polyline\'s storedJsonbBytes equals octet_length(::text)', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const routeCoords = [[24.94, 61.5], [24.95, 61.6], [24.96, 61.7]];
     const returnRouteCoords = [[24.96, 61.7], [24.95, 61.6]];
-    const res = await app.request(`/api/${u}/visits/v-coords`, {
-      method: 'PUT',
-      body: JSON.stringify({ ...VISIT_BODY, routeCoords, returnRouteCoords }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'PUT', '/visits/v-coords', { ...VISIT_BODY, routeCoords, returnRouteCoords });
     expect(res.status).toBe(204);
 
     const result = await db.execute(sql`
       SELECT octet_length(route_coords::text)
         + octet_length(return_route_coords::text) AS bytes
-      FROM visits WHERE username = ${u} AND id = 'v-coords'
+      FROM visits WHERE username = ${account.username} AND id = 'v-coords'
     `);
     expect(storedJsonbBytes(routeCoords) + storedJsonbBytes(returnRouteCoords)).toBe(bytesOf(result));
   });
@@ -99,14 +95,11 @@ describe('stored byte estimate matches postgres', () => {
   });
 
   test('each section row is measured from its own table, and the snapshot is their sum', async () => {
-    const { username: u } = await createTestAccount();
+    const account = await createTestAccount();
     const other = await createTestAccount();
     const trip = {
-      id: 'same-id',
-      username: u,
-      date: '2026-01-01T00:00:00Z',
-      startLat: 60, startLng: 25, destLat: 61, destLng: 26,
-      distance: 1,
+      ...makeVisit('same-id'),
+      username: account.username,
       startLabel: 'Töölö', destName: '公園', tripMode: 'round',
     };
     // One id in all four sections, each a different size, so reading the wrong
@@ -114,34 +107,30 @@ describe('stored byte estimate matches postgres', () => {
     const rows = [
       { table: schema.visits, row: { ...trip, routeCoords: [[60, 25]], returnRouteCoords: [[61, 26]], poiCategory: 'nature' } },
       { table: schema.history, row: { ...trip, routeCoords: [[60, 25], [61, 26], [62, 27]] } },
-      { table: schema.favorites, row: { id: 'same-id', username: u, payload: { b: 'ä'.repeat(50), aa: 1 } } },
-      { table: schema.savedLocations, row: { id: 'same-id', username: u, label: 'Home', value: '60,25' } },
+      { table: schema.favorites, row: { id: 'same-id', username: account.username, payload: { b: 'ä'.repeat(50), aa: 1 } } },
+      { table: schema.savedLocations, row: { id: 'same-id', username: account.username, label: 'Home', value: '60,25' } },
     ];
     await db.insert(schema.favorites).values({ id: 'x', username: other.username, payload: { n: 'theirs' } });
 
     const sizes: number[] = [];
     for (const { table, row } of rows) {
       await db.insert(table).values(row as never);
-      const stored = await estimateRowStoredBytes(db, table, u, 'same-id');
+      const stored = await estimateRowStoredBytes(db, table, account.username, 'same-id');
       expect(stored).toBe(incomingStoredBytes(table, row));
       sizes.push(stored);
     }
     expect(new Set(sizes).size).toBe(4);
-    expect(await estimateStoredSnapshotBytes(db, u)).toBe(sizes.reduce((a, b) => a + b, 0));
-    expect(await estimateRowStoredBytes(db, schema.visits, u, 'missing')).toBe(0);
+    expect(await estimateStoredSnapshotBytes(db, account.username)).toBe(sizes.reduce((a, b) => a + b, 0));
+    expect(await estimateRowStoredBytes(db, schema.visits, account.username, 'missing')).toBe(0);
   });
 });
 
 describe('PUT per-account stored-bytes budget (finding #7756)', () => {
   test('rejects a new favorite once stored jsonb is at MAX_STORED_BYTES', async () => {
-    const { username: u, token } = await createTestAccount();
-    await fillStoredBytes(u);
+    const account = await createTestAccount();
+    await fillStoredBytes(account.username);
 
-    const res = await app.request(`/api/${u}/favorites/f-new`, {
-      method: 'PUT',
-      body: JSON.stringify({ destName: 'park', destLat: 60.2, destLng: 25.2 }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'PUT', '/favorites/f-new', { destName: 'park', destLat: 60.2, destLng: 25.2 });
     expect(res.status).toBe(409);
     const body = (await res.json()) as { error: string };
     expect(body.error).toMatch(/stored size/i);
@@ -150,25 +139,21 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
     const rows = await db
       .select({ id: schema.favorites.id })
       .from(schema.favorites)
-      .where(eq(schema.favorites.username, u));
+      .where(eq(schema.favorites.username, account.username));
     expect(rows.map((r) => r.id)).toEqual(['fat-fill']);
   });
 
   test('still replaces an over-budget row with a smaller payload', async () => {
-    const { username: u, token } = await createTestAccount();
-    await fillStoredBytes(u);
+    const account = await createTestAccount();
+    await fillStoredBytes(account.username);
 
-    const res = await app.request(`/api/${u}/favorites/fat-fill`, {
-      method: 'PUT',
-      body: JSON.stringify({ destName: 'tiny' }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'PUT', '/favorites/fat-fill', { destName: 'tiny' });
     expect(res.status).toBe(204);
 
     const [row] = await db
       .select()
       .from(schema.favorites)
-      .where(and(eq(schema.favorites.username, u), eq(schema.favorites.id, 'fat-fill')));
+      .where(and(eq(schema.favorites.username, account.username), eq(schema.favorites.id, 'fat-fill')));
     expect(row.payload).toEqual({ destName: 'tiny' });
   });
 
@@ -177,42 +162,30 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
     const b = await createTestAccount();
     await fillStoredBytes(a.username);
 
-    const res = await app.request(`/api/${b.username}/favorites/b-1`, {
-      method: 'PUT',
-      body: JSON.stringify({ destName: 'other' }),
-      headers: { 'content-type': 'application/json', ...authHeaders(b.token) },
-    });
+    const res = await sendAs(b, 'PUT', '/favorites/b-1', { destName: 'other' });
     expect(res.status).toBe(204);
   });
 
   test('rejects a new saved location at the budget — its text counts too', async () => {
-    const { username: u, token } = await createTestAccount();
-    await fillStoredBytes(u);
+    const account = await createTestAccount();
+    await fillStoredBytes(account.username);
 
-    const res = await app.request(`/api/${u}/saved-locations/home`, {
-      method: 'PUT',
-      body: JSON.stringify({ label: 'Home', value: '60.1,24.9' }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'PUT', '/saved-locations/home', { label: 'Home', value: '60.1,24.9' });
     expect(res.status).toBe(409);
   });
 
   test('visit text alone can fill the budget', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     // 9,000 rows of maximum-length CJK text: about 87 MB with no jsonb at all.
     await db.execute(sql`
       INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance,
                           dest_name, start_label, trip_mode, poi_category)
-      SELECT 'v' || g::text, ${u}, now(), 60, 25, 60, 25, 1,
+      SELECT 'v' || g::text, ${account.username}, now(), 60, 25, 60, 25, 1,
              repeat('公', 2000), repeat('公', 500), repeat('公', 500), repeat('公', 500)
       FROM generate_series(1, 9000) AS g
     `);
 
-    const res = await app.request(`/api/${u}/visits/one-more`, {
-      method: 'PUT',
-      body: JSON.stringify(VISIT_BODY),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'PUT', '/visits/one-more', VISIT_BODY);
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: string }).error).toMatch(/stored size/i);
   });
@@ -227,8 +200,8 @@ describe('POST /api/:username/import stored-bytes budget (finding #7756)', () =>
   });
 
   test('rejects an import whose incoming jsonb exceeds the stored budget and keeps the seeded row (finding #12626)', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertTestVisit(u, 'survivor');
+    const account = await createTestAccount();
+    await insertTestVisit(account.username, 'survivor');
 
     // The production cap is unreachable: bodyLimit stops a request at 5 MiB
     // and the quota is 32 MiB. The seam lowers only this app's cap. A favorite
@@ -236,13 +209,7 @@ describe('POST /api/:username/import stored-bytes budget (finding #7756)', () =>
     // be what returns the 400 — deleting it turns this into a 204 wipe.
     const capped = new Hono();
     capped.route('/api', importRoutes(db, { maxStoredBytes: 1 }));
-    const res = await capped.request(`/api/${u}/import`, {
-      method: 'POST',
-      body: JSON.stringify({
-        favorites: [{ id: 'f-1', destName: 'park' }],
-      }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
-    });
+    const res = await sendAs(account, 'POST', '/import', { favorites: [{ id: 'f-1', destName: 'park' }] }, { app: capped });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       error: 'import exceeds maximum stored size of 1 bytes',
@@ -251,35 +218,31 @@ describe('POST /api/:username/import stored-bytes budget (finding #7756)', () =>
     const visits = await db
       .select({ id: schema.visits.id })
       .from(schema.visits)
-      .where(eq(schema.visits.username, u));
+      .where(eq(schema.visits.username, account.username));
     expect(visits.map((r) => r.id)).toEqual(['survivor']);
     const favorites = await db
       .select({ id: schema.favorites.id })
       .from(schema.favorites)
-      .where(eq(schema.favorites.username, u));
+      .where(eq(schema.favorites.username, account.username));
     expect(favorites).toHaveLength(0);
   });
 
   test('a small import still replaces an over-budget account (replace, not add)', async () => {
-    const { username: u, token } = await createTestAccount();
-    await fillStoredBytes(u);
+    const account = await createTestAccount();
+    await fillStoredBytes(account.username);
 
-    const res = await app.request(`/api/${u}/import`, {
-      method: 'POST',
-      body: JSON.stringify({
-        visits: [],
-        favorites: [{ id: 'f-1', destName: 'park' }],
-        savedLocations: [],
-        history: [],
-      }),
-      headers: { 'content-type': 'application/json', ...authHeaders(token) },
+    const res = await sendAs(account, 'POST', '/import', {
+      visits: [],
+      favorites: [{ id: 'f-1', destName: 'park' }],
+      savedLocations: [],
+      history: [],
     });
     expect(res.status).toBe(204);
 
     const rows = await db
       .select({ id: schema.favorites.id })
       .from(schema.favorites)
-      .where(eq(schema.favorites.username, u));
+      .where(eq(schema.favorites.username, account.username));
     expect(rows.map((r) => r.id)).toEqual(['f-1']);
   });
 });

@@ -1,6 +1,5 @@
 // Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders.
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { schema } from '../src/db.js';
@@ -36,8 +35,51 @@ export async function createTestAccount(): Promise<TestAccount> {
 }
 
 // Bearer auth header for a token-protected request.
-export function authHeaders(token: string): Record<string, string> {
+function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
+}
+
+// An account no test creates: every authenticated route answers it with a 401.
+export const MISSING_ACCOUNT: TestAccount = { username: 'no-such-user-99', token: 'any-token' };
+
+// What follows /api/<username>. The type makes a path without its leading slash a
+// compile error; at runtime it would only show up as a request to another username.
+export type AccountPath = '' | `/${string}` | `?${string}`;
+
+export interface SendOptions {
+  /** The app to send to, for a suite that builds one with its own limits. */
+  app?: Hono;
+  /** Hono Env — TRUSTED_PROXY_ENV for a request that arrives through nginx. */
+  env?: object;
+  /** Sent in addition to the content type and the Bearer token. */
+  headers?: Record<string, string>;
+  /** Body text sent as it is, for invalid JSON or padding. Replaces `body`. */
+  rawBody?: string;
+}
+
+// One request to an account's own routes, with its Bearer token and a JSON body.
+// An account without a token sends no Authorization header.
+export async function sendAs(
+  account: { username: string; token?: string },
+  method: string,
+  path: AccountPath,
+  body?: unknown,
+  opts: SendOptions = {},
+): Promise<Response> {
+  const text = opts.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+  return (opts.app ?? app).request(
+    `/api/${account.username}${path}`,
+    {
+      method,
+      body: text,
+      headers: {
+        ...(text === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(account.token === undefined ? {} : authHeaders(account.token)),
+        ...opts.headers,
+      },
+    },
+    opts.env,
+  );
 }
 
 // Hono `app.request` Env that simulates a request nginx delivered over
@@ -55,17 +97,28 @@ export const VISIT_BODY = {
   distance: 5,
 };
 
+// Minimal valid visit/history row for a request body — required fields only.
+export const makeVisit = (id: string) => ({ id, ...VISIT_BODY });
+
+// UTC day i of 2026, counted from 0 for January 1st and running on past the month's end.
+export function dayStamp(i: number): string {
+  return new Date(Date.UTC(2026, 0, i + 1)).toISOString();
+}
+
+// The columns visits and history share.
+type TripOverrides = Partial<Omit<typeof schema.history.$inferInsert, 'id' | 'username'>>;
+
+export async function insertTrip(
+  table: typeof schema.visits | typeof schema.history,
+  username: string,
+  id: string,
+  overrides: TripOverrides = {},
+): Promise<void> {
+  await db.insert(table).values({ ...makeVisit(id), username, ...overrides });
+}
+
 export async function insertTestVisit(username: string, id = 'test-visit-1'): Promise<void> {
-  await db.insert(schema.visits).values({
-    id,
-    username,
-    date: VISIT_BODY.date,
-    startLat: VISIT_BODY.startLat,
-    startLng: VISIT_BODY.startLng,
-    destLat: VISIT_BODY.destLat,
-    destLng: VISIT_BODY.destLng,
-    distance: VISIT_BODY.distance,
-  });
+  await insertTrip(schema.visits, username, id);
 }
 
 export async function insertTestFavorite(username: string, id = 'test-fav-1'): Promise<void> {
@@ -76,13 +129,10 @@ export async function insertTestFavorite(username: string, id = 'test-fav-1'): P
   });
 }
 
-// Minimal valid visit/history row for an import body — required fields only.
-export const makeVisit = (id: string) => ({ id, ...VISIT_BODY });
-
 // One row in every section, so a test can prove exactly which ones survive.
 export async function seedAllSections(username: string): Promise<void> {
   await insertTestVisit(username, 'seed-visit');
   await insertTestFavorite(username, 'seed-fav');
   await db.insert(schema.savedLocations).values({ id: 'seed-sl', username, label: 'Seed', value: '60,25' });
-  await db.insert(schema.history).values({ username, ...makeVisit('seed-hist') });
+  await insertTrip(schema.history, username, 'seed-hist');
 }

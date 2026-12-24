@@ -2,13 +2,14 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq, getTableName, sql } from 'drizzle-orm';
 import {
-  authHeaders,
   db,
   makeVisit,
   resetRateLimiter,
+  sendAs,
   TRUSTED_PROXY_ENV,
   truncateAll,
   VISIT_BODY,
+  type AccountPath,
   type TestAccount,
 } from './helpers.js';
 import { createApp } from '../src/app.js';
@@ -33,13 +34,8 @@ async function accountFrom(ip?: string): Promise<TestAccount> {
   return (await res.json()) as TestAccount;
 }
 
-function send(account: TestAccount, method: string, path: string, body?: unknown) {
-  return app.request(`/api/${account.username}${path}`, {
-    method,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'content-type': 'application/json', ...authHeaders(account.token) },
-  });
-}
+const send = (account: TestAccount, method: string, path: AccountPath, body?: unknown) =>
+  sendAs(account, method, path, body, { app });
 
 // Random text, so the stored size is about the length: repeats would compress away.
 function noise(chars: number): string {

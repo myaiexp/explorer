@@ -1,7 +1,7 @@
 // Integration tests for text Postgres cannot store — U+0000 anywhere, and lone surrogates in jsonb.
 import { describe, test, expect, beforeEach } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { app, db, truncateAll, createTestAccount, authHeaders, VISIT_BODY, resetRateLimiter } from './helpers.js';
+import { createTestAccount, db, resetRateLimiter, sendAs, truncateAll, VISIT_BODY, type AccountPath } from './helpers.js';
 import { schema } from '../src/db.js';
 import { encodeCursor } from '../src/lib/archive-page.js';
 import { resultRows } from '../src/lib/result-rows.js';
@@ -15,14 +15,9 @@ const NUL = 'a\0b';
 const LONE_HIGH = 'a\ud800b';
 const LONE_LOW = 'a\udc00b';
 
-async function send(method: string, path: string, body?: unknown) {
-  const { username, token } = await createTestAccount();
-  return app.request(`/api/${username}/${path}`, {
-    method,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'content-type': 'application/json', ...authHeaders(token) },
-  });
-}
+// Each request goes to an account of its own.
+const send = async (method: string, path: AccountPath, body?: unknown) =>
+  sendAs(await createTestAccount(), method, path, body);
 
 // Section route, its import key, and a row holding the bad text.
 const UNSTORABLE: Array<[string, string, string, Record<string, unknown>]> = [
@@ -44,24 +39,24 @@ const UNSTORABLE: Array<[string, string, string, Record<string, unknown>]> = [
 // so one unstorable row would hold back every later change.
 describe('text Postgres refuses is a 400', () => {
   test.each(UNSTORABLE)('PUT %s', async (_label, route, _key, body) => {
-    expect((await send('PUT', `${route}/r1`, body)).status).toBe(400);
+    expect((await send('PUT', `/${route}/r1`, body)).status).toBe(400);
   });
 
   test.each(UNSTORABLE)('import %s', async (_label, _route, key, body) => {
-    expect((await send('POST', 'import', { [key]: [{ id: 'r1', ...body }] })).status).toBe(400);
+    expect((await send('POST', '/import', { [key]: [{ id: 'r1', ...body }] })).status).toBe(400);
   });
 
   test('DELETE of an id with a NUL', async () => {
-    expect((await send('DELETE', 'saved-locations/a%00b')).status).toBe(400);
+    expect((await send('DELETE', '/saved-locations/a%00b')).status).toBe(400);
   });
 
   test('an archive cursor with a NUL', async () => {
     const cursor = encodeCursor('2026-04-27T10:00:00.000000Z', NUL);
-    expect((await send('GET', `archive/visits?cursor=${cursor}`)).status).toBe(400);
+    expect((await send('GET', `/archive/visits?cursor=${cursor}`)).status).toBe(400);
   });
 
   test('a username with a NUL is an ordinary 401', async () => {
-    const res = await app.request('/api/a%00b', { headers: authHeaders('t') });
+    const res = await sendAs({ username: 'a%00b', token: 't' }, 'GET', '');
     expect(res.status).toBe(401);
   });
 });
@@ -78,12 +73,12 @@ describe('the rule matches Postgres', () => {
     const json = JSON.stringify({ destName: text });
     const valid = await db.execute(sql`SELECT pg_input_is_valid(${json}, 'jsonb') AS ok`);
     expect(resultRows(valid)).toEqual([{ ok }]);
-    expect((await send('PUT', 'favorites/f1', { destName: text })).status).toBe(ok ? 204 : 400);
+    expect((await send('PUT', '/favorites/f1', { destName: text })).status).toBe(ok ? 204 : 400);
   });
 
   // The driver encodes it as U+FFFD, which a text column takes.
   test('a lone surrogate in a text column is stored', async () => {
-    expect((await send('PUT', 'history/h1', { ...VISIT_BODY, destName: LONE_HIGH })).status).toBe(204);
+    expect((await send('PUT', '/history/h1', { ...VISIT_BODY, destName: LONE_HIGH })).status).toBe(204);
     const [row] = await db.select({ destName: schema.history.destName }).from(schema.history);
     expect(row.destName).toBe('a\ufffdb');
   });

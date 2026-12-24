@@ -2,16 +2,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import {
-  app,
-  authHeaders,
   createTestAccount,
   db,
   insertTestVisit,
   makeVisit,
   resetRateLimiter,
   seedAllSections,
+  sendAs,
   truncateAll,
   VISIT_BODY,
+  type AccountPath,
   type TestAccount,
 } from './helpers.js';
 import { createApp } from '../src/app.js';
@@ -32,13 +32,8 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
-function send(method: string, path: string, body?: unknown) {
-  return fullApp.request(`/api/${account.username}${path}`, {
-    method,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'content-type': 'application/json', ...authHeaders(account.token) },
-  });
-}
+const send = (method: string, path: AccountPath, body?: unknown) =>
+  sendAs(account, method, path, body, { app: fullApp });
 
 async function visitIds(): Promise<string[]> {
   const rows = await db
@@ -120,10 +115,6 @@ describe('past the service ceiling', () => {
 });
 
 test('the default ceiling leaves an ordinary database writable', async () => {
-  const res = await app.request(`/api/${account.username}/visits/v`, {
-    method: 'PUT',
-    body: JSON.stringify(VISIT_BODY),
-    headers: { 'content-type': 'application/json', ...authHeaders(account.token) },
-  });
+  const res = await sendAs(account, 'PUT', '/visits/v', VISIT_BODY);
   expect(res.status).toBe(204);
 });

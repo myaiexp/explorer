@@ -1,6 +1,17 @@
 // Integration tests for GET /api/:username — the four-section snapshot, geometry trimming and auth.
 import { describe, test, expect, beforeEach } from 'vitest';
-import { app, db, truncateAll, createTestAccount, insertTestVisit, insertTestFavorite, resetRateLimiter, authHeaders, VISIT_BODY } from './helpers.js';
+import {
+  createTestAccount,
+  dayStamp,
+  db,
+  insertTestFavorite,
+  insertTestVisit,
+  insertTrip,
+  MISSING_ACCOUNT,
+  resetRateLimiter,
+  sendAs,
+  truncateAll,
+} from './helpers.js';
 import { schema } from '../src/db.js';
 import { GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
@@ -11,10 +22,10 @@ beforeEach(async () => {
 
 describe('GET /api/:username', () => {
   test('returns all four sections with camelCase keys', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertTestVisit(u);
+    const account = await createTestAccount();
+    await insertTestVisit(account.username);
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as {
       visits: unknown[];
@@ -47,10 +58,10 @@ describe('GET /api/:username', () => {
   // exactly those keys — so a DB column rename or a dropped select() field fails
   // here instead of silently shipping a partial row (audit).
   test('a visit row returns every schema.visits column with the stored value', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const full = {
       id: 'full-visit-1',
-      username: u,
+      username: account.username,
       date: '2026-04-27T10:00:00.000Z',
       startLat: 60.1699,
       startLng: 24.9384,
@@ -68,14 +79,14 @@ describe('GET /api/:username', () => {
     };
     await db.insert(schema.visits).values(full);
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as { visits: Record<string, unknown>[] };
     expect(body.visits).toHaveLength(1);
     const v = body.visits[0];
 
     expect(v.id).toBe(full.id);
-    expect(v.username).toBe(u);
+    expect(v.username).toBe(account.username);
     // date/updatedAt are timestamptz columns — compare by instant, not by the
     // exact string the pg driver formats them as.
     expect(new Date(v.date as string).getTime()).toBe(new Date(full.date).getTime());
@@ -105,8 +116,8 @@ describe('GET /api/:username', () => {
   });
 
   test('returns empty arrays when user has no data', async () => {
-    const { username: u, token } = await createTestAccount();
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const account = await createTestAccount();
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as {
       visits: unknown[];
@@ -121,16 +132,13 @@ describe('GET /api/:username', () => {
   });
 
   test('returns all sections with data', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertTestVisit(u, 'v-fetch-1');
-    await insertTestFavorite(u, 'f-fetch-1');
-    await db.insert(schema.savedLocations).values({ id: 'sl-fetch-1', username: u, label: 'Home', value: '60,25' });
-    await db.insert(schema.history).values({
-      id: 'h-fetch-1', username: u, date: VISIT_BODY.date,
-      startLat: 60, startLng: 25, destLat: 60.1, destLng: 25.1, distance: 5,
-    });
+    const account = await createTestAccount();
+    await insertTestVisit(account.username, 'v-fetch-1');
+    await insertTestFavorite(account.username, 'f-fetch-1');
+    await db.insert(schema.savedLocations).values({ id: 'sl-fetch-1', username: account.username, label: 'Home', value: '60,25' });
+    await insertTrip(schema.history, account.username, 'h-fetch-1');
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as {
       visits: unknown[];
@@ -147,41 +155,17 @@ describe('GET /api/:username', () => {
 
 const COORDS = [[60.0, 25.0], [60.1, 25.1]] as [number, number][];
 const RETURN_COORDS = [[60.1, 25.1], [60.0, 25.0]] as [number, number][];
-
-function dayStamp(i: number): string {
-  // UTC day i of 2026 — not a calendar YYYY-MM-DD that overflows January/February.
-  return new Date(Date.UTC(2026, 0, i + 1)).toISOString();
-}
-
-async function insertTripWithGeometry(
-  table: typeof schema.visits | typeof schema.history,
-  username: string,
-  id: string,
-  date: string,
-): Promise<void> {
-  await db.insert(table).values({
-    id,
-    username,
-    date,
-    startLat: 60,
-    startLng: 25,
-    destLat: 60.1,
-    destLng: 25.1,
-    distance: 5,
-    routeCoords: COORDS,
-    returnRouteCoords: RETURN_COORDS,
-  });
-}
+const GEOMETRY = { routeCoords: COORDS, returnRouteCoords: RETURN_COORDS };
 
 describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
   test('omits polylines on visits older than GET_GEOMETRY_KEEP, keeps them on the newest', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 2;
     for (let i = 0; i < total; i++) {
-      await insertTripWithGeometry(schema.visits, u, `v-geo-${i}`, dayStamp(i));
+      await insertTrip(schema.visits, account.username, `v-geo-${i}`, { date: dayStamp(i), ...GEOMETRY });
     }
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as { visits: Array<{ id: string; routeCoords: unknown; returnRouteCoords: unknown }> };
     expect(body.visits).toHaveLength(total);
@@ -198,13 +182,13 @@ describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
   });
 
   test('history uses the same keep window as visits', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 1;
     for (let i = 0; i < total; i++) {
-      await insertTripWithGeometry(schema.history, u, `h-geo-${i}`, dayStamp(i));
+      await insertTrip(schema.history, account.username, `h-geo-${i}`, { date: dayStamp(i), ...GEOMETRY });
     }
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     expect(res.status).toBe(200);
     const body = await res.json() as { history: Array<{ id: string; routeCoords: unknown }> };
     const byId = Object.fromEntries(body.history.map((v) => [v.id, v]));
@@ -213,13 +197,13 @@ describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
   });
 
   test('?geometry=full returns polylines on every visit (cloud archive)', async () => {
-    const { username: u, token } = await createTestAccount();
+    const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 1;
     for (let i = 0; i < total; i++) {
-      await insertTripWithGeometry(schema.visits, u, `v-full-${i}`, dayStamp(i));
+      await insertTrip(schema.visits, account.username, `v-full-${i}`, { date: dayStamp(i), ...GEOMETRY });
     }
 
-    const res = await app.request(`/api/${u}?geometry=full`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '?geometry=full');
     expect(res.status).toBe(200);
     const body = await res.json() as { visits: Array<{ id: string; routeCoords: unknown }> };
     expect(body.visits).toHaveLength(total);
@@ -227,11 +211,11 @@ describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
   });
 
   test('a section at or under GET_GEOMETRY_KEEP keeps every polyline', async () => {
-    const { username: u, token } = await createTestAccount();
-    await insertTripWithGeometry(schema.visits, u, 'v-few-1', '2026-04-01T10:00:00.000Z');
-    await insertTripWithGeometry(schema.visits, u, 'v-few-2', '2026-04-02T10:00:00.000Z');
+    const account = await createTestAccount();
+    await insertTrip(schema.visits, account.username, 'v-few-1', { date: '2026-04-01T10:00:00.000Z', ...GEOMETRY });
+    await insertTrip(schema.visits, account.username, 'v-few-2', { date: '2026-04-02T10:00:00.000Z', ...GEOMETRY });
 
-    const res = await app.request(`/api/${u}`, { headers: authHeaders(token) });
+    const res = await sendAs(account, 'GET', '');
     const body = await res.json() as { visits: Array<{ routeCoords: unknown }> };
     expect(body.visits).toHaveLength(2);
     expect(body.visits.every((v) => v.routeCoords !== null)).toBe(true);
@@ -240,35 +224,37 @@ describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
 
 describe('GET /api/:username auth', () => {
   test('401 when no Authorization header is sent', async () => {
-    const { username: u } = await createTestAccount();
-    const res = await app.request(`/api/${u}`);
+    const account = await createTestAccount();
+    const res = await sendAs({ username: account.username }, 'GET', '');
     expect(res.status).toBe(401);
     const body = await res.json() as { error: string };
     expect(body).toHaveProperty('error');
   });
 
   test('401 when the token is wrong', async () => {
-    const { username: u } = await createTestAccount();
-    const res = await app.request(`/api/${u}`, { headers: authHeaders('not-the-real-token') });
+    const account = await createTestAccount();
+    const res = await sendAs({ username: account.username, token: 'not-the-real-token' }, 'GET', '');
     expect(res.status).toBe(401);
   });
 
   test('401 (not 404) for a non-existent account — no existence oracle', async () => {
     // A missing account and a wrong token must be indistinguishable, so the
     // endpoint cannot be used to enumerate which usernames exist.
-    const res = await app.request('/api/no-such-user-99', { headers: authHeaders('any-token') });
+    const res = await sendAs(MISSING_ACCOUNT, 'GET', '');
     expect(res.status).toBe(401);
 
-    const { username: u, token } = await createTestAccount();
-    const wrongTokenRealUser = await app.request(`/api/${u}`, { headers: authHeaders('wrong') });
-    const missingUser = await app.request('/api/also-missing-12', { headers: authHeaders(token) });
+    const account = await createTestAccount();
+    const wrongTokenRealUser = await sendAs({ username: account.username, token: 'wrong' }, 'GET', '');
+    const missingUser = await sendAs({ username: 'also-missing-12', token: account.token }, 'GET', '');
     expect(wrongTokenRealUser.status).toBe(missingUser.status);
     expect(wrongTokenRealUser.status).toBe(401);
   });
 
   test('accepts the token via the X-Account-Token fallback header', async () => {
-    const { username: u, token } = await createTestAccount();
-    const res = await app.request(`/api/${u}`, { headers: { 'X-Account-Token': token } });
+    const account = await createTestAccount();
+    const res = await sendAs({ username: account.username }, 'GET', '', undefined, {
+      headers: { 'X-Account-Token': account.token },
+    });
     expect(res.status).toBe(200);
   });
 });
