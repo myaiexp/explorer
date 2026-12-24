@@ -6,14 +6,15 @@
  *
  * Loading: destination-resolve.js is a non-module browser script, loaded via
  * helpers/load.js's loadScripts('destination-resolve'); its explicit
- * globalThis assignments expose the pipeline functions. Every cross-file
- * dependency (rankByNovelty, generateRandomPointAnnulus, capPool,
- * screenCandidates, screeningTableFn, fetchRoadsInRadius, fetchPOIsInRadius,
- * buildJunctionLoop, buildRouteForMode, loopScore, OVERLAP_BAD_THRESHOLD, POI_TYPES) is
- * resolved from globalThis at call time — exactly as in the browser — so each
- * test installs fakes on globalThis instead of pulling in real sources (no
- * SCRIPT_DEPS entry for this module). rankByNovelty is faked as identity,
- * making pickMostNovelDestination return the pool's first element
+ * globalThis assignments expose the pipeline functions. Its cross-file
+ * dependencies are resolved from globalThis at call time — exactly as in the
+ * browser. loopScore is the real one, from loop-quality.js; the others
+ * (rankByNovelty, generateRandomPointAnnulus, capPool, screenCandidates,
+ * screeningTableFn, fetchRoadsInRadius, fetchPOIsInRadius, buildJunctionLoop,
+ * buildRouteForMode, POI_TYPES) are fakes each test installs on globalThis, and
+ * OVERLAP_BAD_THRESHOLD is pinned to its real value. The module has no SCRIPT_DEPS
+ * entry, which would load the real sources over the fakes. rankByNovelty is faked
+ * as identity, making pickMostNovelDestination return the pool's first element
  * deterministically.
  */
 

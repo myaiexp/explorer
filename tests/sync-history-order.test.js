@@ -1,10 +1,9 @@
 /**
  * Tests for the order cloud-synced history is stored in.
  *
- * renderHistorySection shows the first three stored rows as the recent routes and
- * its click handlers index into the stored array, so the synced-down section has
- * to be written newest-first. Driven through the init paths that select each
- * applier: Case 2 merges, Case 3 populates.
+ * renderHistorySection shows the first three stored rows as the recent routes, in
+ * stored order, so the synced-down section has to be written newest-first. Driven
+ * through the init paths that select each applier: Case 2 merges, Case 3 populates.
  */
 
 import { describe, test, expect, vi } from 'vitest';

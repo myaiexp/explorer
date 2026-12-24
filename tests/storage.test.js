@@ -88,9 +88,8 @@ describe('writeStoredArray quota handling', () => {
 
     test('local trim of persisted visits is not a synced mutation (raw write only)', () => {
         // reclaimVisitGeometry must write straight to localStorage, never through a
-        // synced path, so the cloud copy keeps full geometry. There is no
-        // WanderSync here; the trim still succeeds, proving it does not depend on
-        // (or invoke) the sync layer.
+        // synced path, so the cloud copy keeps full geometry. The WanderSync mock
+        // is here to prove that mutate is never called.
         localStorage.setItem('walk_visits', JSON.stringify(visitsWithGeometry(55)));
         globalThis.WanderSync = { mutate: vi.fn() };
         throwQuotaOnce();

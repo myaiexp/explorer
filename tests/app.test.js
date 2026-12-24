@@ -80,7 +80,7 @@ describe('app.js composition root', () => {
         expect(initSettingsListeners).toHaveBeenCalledTimes(1);
         expect(sel.querySelector('optgroup')).not.toBeNull();
         expect([...sel.options].map((o) => o.value)).toContain('museum');
-        // First option is 'any'; restore is what moves the selection to museum.
+        // First option is 'any_poi'; restore is what moves the selection to museum.
         expect(sel.value).toBe('museum');
     });
 
