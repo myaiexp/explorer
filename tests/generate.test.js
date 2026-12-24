@@ -294,6 +294,17 @@ describe('pipeline wiring', () => {
     expect(document.getElementById('notification').classList.contains('active')).toBe(false);
   });
 
+  test('clearMap runs before displayRoute, so the new route is not wiped', async () => {
+    const order = [];
+    const { clearMap: fakeClear, displayRoute: fakeDisplay } = globalThis;
+    globalThis.clearMap = () => { order.push('clear'); fakeClear(); };
+    globalThis.displayRoute = (args) => { order.push('display'); return fakeDisplay(args); };
+
+    await generate();
+
+    expect(order).toEqual(['clear', 'display']);
+  });
+
   test('winterMode from the helper reaches dest-pool and buildRouteForDestination', async () => {
     readRouteBuildOptions.mockReturnValue({
       tripMode: 'round', winterMode: true,

@@ -40,11 +40,26 @@ describe('pickBetterLoop', () => {
     const shared = { coords: [[60, 24], [60.001, 24.001]], duration: 1, distance: 10 };
     const far = { coords: [[70, 30], [70.001, 30.001]], duration: 1, distance: 10 };
 
-    test('both ok → lower-overlap chirality (ties break toward A)', () => {
+    test('both ok, B overlaps less → B', () => {
         // A shares its legs (overlap 1); B's return is far from its outbound (overlap 0).
         const picked = globalThis.pickBetterLoop(shared, shared, shared, far);
         expect(picked.outbound).toBe(shared);
         expect(picked.return).toBe(far);
+        expect(picked.overlap).toBe(0);
+    });
+
+    test('both ok, A overlaps less → A', () => {
+        const picked = globalThis.pickBetterLoop(shared, far, shared, shared);
+        expect(picked.outbound).toBe(shared);
+        expect(picked.return).toBe(far);
+        expect(picked.overlap).toBe(0);
+    });
+
+    test('both ok with equal overlap → A', () => {
+        const [outA, backA, outB, backB] = [{ ...shared }, { ...far }, { ...shared }, { ...far }];
+        const picked = globalThis.pickBetterLoop(outA, backA, outB, backB);
+        expect(picked.outbound).toBe(outA);
+        expect(picked.return).toBe(backA);
         expect(picked.overlap).toBe(0);
     });
 

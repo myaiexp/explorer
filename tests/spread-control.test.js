@@ -154,6 +154,17 @@ describe('rerouteWithCurrentSpread', () => {
         expect(next.returnRouteCoords).toBe(RETURN.coords);
     });
 
+    test('clears the old lines before drawing the new ones, so the reroute is not wiped', async () => {
+        setCurrentSession(baseSession());
+        const order = [];
+        clearRouteLines.mockImplementation(() => { order.push('clear'); });
+        renderRouteTail.mockImplementation(() => { order.push('draw'); return { totalWalkKm: 2.4 }; });
+
+        await rerouteWithCurrentSpread();
+
+        expect(order).toEqual(['clear', 'draw']);
+    });
+
     test('one-way reroutes in the trip mode of the session and keeps visitId', async () => {
         setCurrentSession(baseSession({ tripMode: 'one-way' }));
         await rerouteWithCurrentSpread();

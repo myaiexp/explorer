@@ -62,6 +62,7 @@ describe('writeStoredArray quota handling', () => {
     }
 
     test('writing the visits array compacts it in place when quota is hit', () => {
+        const toasts = installToastStubs();
         throwQuotaOnce();
         const ok = globalThis.writeStoredArray('walk_visits', visitsWithGeometry(60));
         expect(ok).toBe(true);
@@ -72,6 +73,9 @@ describe('writeStoredArray quota handling', () => {
         expect(after.find(v => v.id === 'v59').routeCoords).toEqual([[1, 2], [3, 4]]);
         expect(after.find(v => v.id === 'v0').routeCoords).toBeNull();
         expect(after.find(v => v.id === 'v0').returnRouteCoords).toBeNull();
+        expect(toasts).toEqual({
+            errors: [], warnings: [expect.stringContaining('trimmed old route details')], successes: [],
+        });
     });
 
     test('a full unrelated write (outbox) reclaims space from persisted visits and retries', () => {
@@ -106,6 +110,24 @@ describe('writeStoredArray quota handling', () => {
         const ok = globalThis.writeStoredArray('walk_visits', visitsWithGeometry(3));
         expect(ok).toBe(false);
         expect(errors).toHaveLength(1);
+    });
+
+    // Trimming freed something, but the one retry overflows too. Callers mirror
+    // to the cloud on a true return, so a trim alone must not read as success.
+    test.each([
+        ['the visits array itself', 'walk_visits', visitsWithGeometry(60)],
+        ['another key', 'walk_sync_outbox', [{ id: 'x' }]],
+    ])('still full after trimming, writing %s → error toast and false', (_label, key, rows) => {
+        const toasts = installToastStubs();
+        localStorage.setItem('walk_visits', JSON.stringify(visitsWithGeometry(60)));
+        const setItem = failSetItem((k) => k === key);
+
+        expect(globalThis.writeStoredArray(key, rows)).toBe(false);
+
+        expect(setItem.mock.calls.filter(([k]) => k === key)).toHaveLength(2);
+        expect(toasts).toEqual({
+            errors: [expect.stringContaining('Storage is full')], warnings: [], successes: [],
+        });
     });
 
     test('rethrows non-quota setItem errors', () => {

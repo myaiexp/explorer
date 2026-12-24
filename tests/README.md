@@ -83,6 +83,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js`, `route-view-elevation.test.js`, and the visited-button derivation in `mark-visited.test.js` (shared setup: `helpers/route-view-suite.js`, whose panel markup is the real page's) |
 | `route-options.js` | `route-options.test.js` |
+| `screening.js` | `screening.test.js` (the reachability filter), `screening-cap-pool.test.js` (candidate-pool down-sampling) |
 | `spread-control.js` | `spread-control.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
 | `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |

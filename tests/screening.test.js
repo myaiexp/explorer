@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * Tests for screening.js — water-aware reachability filtering.
+ * Tests for screening.js — water-aware reachability filtering. capPool is in
+ * screening-cap-pool.test.js.
  *
  * Loading: screening.js depends on the canonical globalThis.haversineM from
  * geo-utils.js (audit #1262 — it no longer relies on loop-quality.js's old
@@ -8,12 +9,14 @@
  * helpers/load.js's SCRIPT_DEPS, so loading 'screening' pulls them in order.
  */
 
-import { describe, test, expect, beforeAll } from 'vitest';
+import { describe, test, expect, beforeAll, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 
 beforeAll(() => {
     loadScripts('screening');
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 // ── detourRatio ────────────────────────────────────────────────────────────
 
@@ -124,6 +127,34 @@ test('screenCandidates: routeM null for one → that one rejected at stage 2', a
     ];
     const r = await globalThis.screenCandidates(START, CANDS, {tableFn});
     expect(r.survivors).toHaveLength(2);
+    expect(r.diagnostics[1]).toMatchObject({stage: 'stage2-reject', reason: 'route-failed'});
+});
+
+// The limits are written out rather than read from the exported constants:
+// moving either one changes which destinations count as cut off by water.
+describe('screenCandidates limits', () => {
+    async function screenOne(row) {
+        const { diagnostics } = await globalThis.screenCandidates(
+            START, [CANDS[0]], {tableFn: async () => [row]});
+        return diagnostics[0];
+    }
+
+    test.each([
+        [500, 'survived',      null],
+        [501, 'stage1-reject', 'snap-too-far'],
+    ])('snap %i m → %s', async (snapM, stage, reason) => {
+        expect(await screenOne({snapM, routeM: 6000})).toMatchObject({stage, reason});
+    });
+
+    // A straight line of exactly 5 km makes 11 000 m routed exactly 2.2×.
+    test.each([
+        [10950, 'survived',      null],               // 2.19×
+        [11000, 'survived',      null],               // 2.2×
+        [11050, 'stage2-reject', 'detour-too-high'],  // 2.21×
+    ])('%i m routed over 5 km straight → %s', async (routeM, stage, reason) => {
+        vi.spyOn(globalThis, 'haversineM').mockReturnValue(5000);
+        expect(await screenOne({snapM: 11, routeM})).toMatchObject({stage, reason});
+    });
 });
 
 test('screenCandidates: empty candidates → empty survivors, null bestRejected', async () => {
@@ -226,49 +257,6 @@ test('screenCandidates: routeM 0 (start==dest) → rejected at stage 2 with null
     expect(d.stage).toBe('stage2-reject');
     expect(d.reason).toBe('detour-too-high');
     expect(d.detour).toBeNull();
-});
-
-// ── capPool ────────────────────────────────────────────────────────────────
-
-test('capPool: array below cap returned unchanged (same identity)', () => {
-    const small = Array.from({length: 10}, (_, i) => ({lat: 60 + i*0.001, lng: 24}));
-    expect(globalThis.capPool(small)).toBe(small);
-});
-
-test('capPool: array exactly at cap returned unchanged', () => {
-    const exact = Array.from({length: globalThis.SCREENING_POOL_CAP}, (_, i) => ({lat: 60, lng: 24 + i*0.001}));
-    expect(globalThis.capPool(exact)).toBe(exact);
-});
-
-test('capPool: array above cap returns new array of length cap', () => {
-    const big = Array.from({length: 200}, (_, i) => ({lat: 60, lng: 24 + i*0.001, idx: i}));
-    const r = globalThis.capPool(big);
-    expect(r).not.toBe(big);
-    expect(r).toHaveLength(globalThis.SCREENING_POOL_CAP);
-    expect(big).toHaveLength(200);  // input untouched
-});
-
-test('capPool: down-sample preserves candidate identity (no clones)', () => {
-    const big = Array.from({length: 100}, (_, i) => ({lat: 60, lng: 24 + i*0.001, idx: i}));
-    const r = globalThis.capPool(big);
-    for (const c of r) expect(big).toContain(c);
-});
-
-test('capPool: down-sample is randomized (not just first-N)', () => {
-    // With 200 input and cap 45, P(every sample is first-45) is astronomically
-    // low (≈ (45/200)^45). Across 5 runs we should see at least one idx ≥ 45.
-    const big = Array.from({length: 200}, (_, i) => ({lat: 60, lng: 24 + i*0.001, idx: i}));
-    let sawHigh = false;
-    for (let i = 0; i < 5; i++) {
-        const r = globalThis.capPool(big);
-        if (r.some(c => c.idx >= 45)) { sawHigh = true; break; }
-    }
-    expect(sawHigh).toBe(true);
-});
-
-test('capPool: handles null/empty', () => {
-    expect(globalThis.capPool(null)).toBe(null);
-    expect(globalThis.capPool([])).toEqual([]);
 });
 
 test('screenCandidates: bestRejected does not mutate input candidate', async () => {
