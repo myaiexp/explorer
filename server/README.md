@@ -14,7 +14,7 @@ pnpm install
 pnpm dev               # tsx watch src/index.ts on wander_dev, see below
 pnpm test              # vitest against wander_test, never prod
 pnpm db:reset:test     # rebuild wander_test from the migration chain
-pnpm build             # tsc → dist/
+pnpm build             # scripts/build.sh: tsc → a fresh dist/, swapped in whole
 ```
 
 `pnpm dev` (`scripts/dev.ts`) runs on `wander_dev`, a database of its own that it

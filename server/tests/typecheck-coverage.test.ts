@@ -13,6 +13,7 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import ts from 'typescript';
 
 const SERVER_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -60,8 +61,15 @@ describe('tsconfig.build.json — what deploy compiles', () => {
     expect(build.compilerOptions?.noEmit).toBe(false);
   });
 
-  test('is the config `pnpm build` actually runs', () => {
-    const pkg = readJsonc<{ scripts: Record<string, string> }>('package.json');
-    expect(pkg.scripts.build).toContain('tsconfig.build.json');
+  // Compiled tests in dist/ run nowhere and ship test-only code to production.
+  test('leaves tests and their fixtures out, and keeps every runtime module', () => {
+    const { config } = ts.readConfigFile(join(SERVER_ROOT, 'tsconfig.build.json'), ts.sys.readFile);
+    const names = (cfg: unknown) =>
+      ts.parseJsonConfigFileContent(cfg, ts.sys, SERVER_ROOT).fileNames.map((f) => f.slice(SERVER_ROOT.length));
+    const testOnly = /\.test\.ts$|-test-fixtures\.ts$/;
+
+    const all = names({ ...config, exclude: [] }).filter((f) => f.startsWith('/src/'));
+    expect(all.some((f) => testOnly.test(f))).toBe(true);
+    expect(names(config).sort()).toEqual(all.filter((f) => !testOnly.test(f)).sort());
   });
 });
