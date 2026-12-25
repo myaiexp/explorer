@@ -57,7 +57,7 @@ describe('PUT /:username/visits/:id', () => {
   });
 });
 
-// audit #3170 — the visits route persists eight optional/nullable columns
+// The visits route persists eight optional/nullable columns
 // (startLabel, destName, poiCategory, tripMode, routeCoords [jsonb],
 // routeDuration, returnRouteCoords [jsonb], returnRouteDuration). The fake-DB
 // suite only asserts buildRow's output; nothing wrote them through the real
@@ -155,7 +155,7 @@ describe('DELETE /:username/visits/:id', () => {
     expect(res.status).toBe(401);
   });
 
-  // audit #3169 — for an existing user, DELETE on an id that matches no row is a
+  // For an existing user, DELETE on an id that matches no row is a
   // silent no-op: the handler issues an unconditional delete-where(id ∧ username)
   // and returns 204 regardless of how many rows matched. Pin that 204, and that
   // it doesn't error or touch the user's other rows.
@@ -324,7 +324,7 @@ describe('history', () => {
   });
 });
 
-// audit #4832/#4855 — the section id is unique only WITHIN an account (composite
+// The section id is unique only WITHIN an account (composite
 // PK (username, id)), not globally. accountAuth proves the caller owns :username,
 // but nothing tied the row id to that owner, so a PUT of an id owned by another
 // account used to conflict on the global id and silently rewrite the victim's row
@@ -444,7 +444,7 @@ describe('PUT body-shape validation (generic across sections)', () => {
   });
 });
 
-describe('PUT per-section row cap (finding #7278)', () => {
+describe('PUT per-section row cap', () => {
   async function fillVisits(username: string, n: number): Promise<void> {
     await db.execute(sql`
       INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance)

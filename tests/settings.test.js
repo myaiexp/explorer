@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * Tests for settings.js — restoreSettings applies the trip-mode radio then
- * delegates the distance-label copy to syncDistanceLabel (finding #7316), and
+ * delegates the distance-label copy to syncDistanceLabel, and
  * saveSettings/restoreSettings round-trip every SETTINGS_FIELDS key including
- * checkbox booleans and skipEmpty blanks (finding #7580).
+ * checkbox booleans and skipEmpty blanks.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';

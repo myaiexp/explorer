@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Tests for the file-download wiring — export.js triggerDownload and the
- * visits-io.js exportVisits that now reuses it (audit: DRY, blob-download
+ * visits-io.js exportVisits that now reuses it (DRY, blob-download
  * single-sourced). Both are non-module browser scripts; helpers/load.js
  * evaluates them (plus visits-io's visit-shape dependency) in the jsdom realm.
  * jsdom lacks URL.createObjectURL and <a>.click, so we stub both: the former

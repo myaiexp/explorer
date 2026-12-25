@@ -102,7 +102,7 @@ describe('tryRoute', () => {
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
 
-    test('returns null on a 200 whose route has no geometry (finding #7785), and does NOT latch', async () => {
+    test('returns null on a 200 whose route has no geometry, and does NOT latch', async () => {
         const fetch = installCannedFetch(jsonResponse({
             routes: [{ duration: 1, distance: 1 }],
         }));
@@ -120,7 +120,7 @@ describe('tryRoute', () => {
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
 
-    test('returns null when geometry.coordinates is an empty array (finding #7926), and does NOT latch', async () => {
+    test('returns null when geometry.coordinates is an empty array, and does NOT latch', async () => {
         const fetch = installCannedFetch(jsonResponse({
             routes: [{ duration: 1, distance: 1, geometry: { coordinates: [] } }],
         }));

@@ -10,7 +10,7 @@ const unit = readFileSync(
   'utf8',
 );
 
-describe('deploy/wander-api.service sandbox (finding #7560)', () => {
+describe('deploy/wander-api.service sandbox', () => {
   test('runs as the wander system user, not the interactive account', () => {
     expect(unit).toMatch(/^User=wander$/m);
     expect(unit).toMatch(/^Group=wander$/m);
@@ -27,14 +27,14 @@ describe('deploy/wander-api.service sandbox (finding #7560)', () => {
     expect(unit).toMatch(/BindReadOnlyPaths=\/home\/mase\/Projects\/wander\/server/);
   });
 
-  test('caps process memory so a fat GET cannot OOM the host (finding #7558)', () => {
+  test('caps process memory so a fat GET cannot OOM the host', () => {
     expect(unit).toMatch(/^MemoryMax=512M$/m);
   });
 });
 
-// Finding #10094: loopback TCP was reachable by every local uid, and wander-api
+// Loopback TCP was reachable by every local uid, and wander-api
 // trusted X-Real-IP from any loopback peer. The socket's mode is the boundary.
-describe('deploy/wander-api.socket — nginx is the only client (finding #10094)', () => {
+describe('deploy/wander-api.socket — nginx is the only client', () => {
   const deployDir = join(dirname(fileURLToPath(import.meta.url)), '../../deploy');
   const socket = readFileSync(join(deployDir, 'wander-api.socket'), 'utf8');
   const nginx = readFileSync(join(deployDir, 'nginx-wander.conf'), 'utf8');

@@ -1,7 +1,7 @@
 /**
  * Tests for saved-locations.js — named start-location CRUD plus the
  * syncedPut/syncedDelete write-gating that visits/favorites/history already
- * pin (audit finding #7072, desync class from #5721/#5711).
+ * pin.
  *
  * saved-locations.js is a non-module script that assigns
  * globalThis.{toggleSaveLocation,selectSavedLocation,deleteSavedLocation,
@@ -150,7 +150,7 @@ describe('toggleSaveLocation: delete id fallback', () => {
   });
 });
 
-describe('toggleSaveLocation: hard-quota write failure (audit #5721)', () => {
+describe('toggleSaveLocation: hard-quota write failure', () => {
   test('a failed put leaves the star unfilled, stores nothing, and does not toast success', () => {
     setWriteOk(false);
     document.getElementById('location').value = 'Jyväskylä';

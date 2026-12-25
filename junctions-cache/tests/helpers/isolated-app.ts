@@ -1,6 +1,6 @@
 // Isolated junctions-cache test bootstrap — temp cache dir, module reset, app fetch.
 // The HTTP suites and cache.test.ts each owned a copy of this, and the copies
-// had forked (finding #12678): only server.test.ts deleted LOGS_TOKEN, and
+// had forked: only server.test.ts deleted LOGS_TOKEN, and
 // post() had two signatures. vi.mock stays in the suite file — the overpass
 // mock shape differs — and loadServer's pick callback re-imports whichever
 // mocked modules that file wants back after the reset.

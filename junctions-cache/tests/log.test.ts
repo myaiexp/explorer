@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Tests for junctions-cache/src/log.ts — getRecentLogs ring-buffer slicing.
-// Audit finding #3174: getRecentLogs(0) was clamped to 1 (Math.max(1, ...)),
+// getRecentLogs(0) was clamped to 1 (Math.max(1, ...)),
 // returning one log instead of an empty array. These cases pin the limit
 // contract: 0 and negatives yield [], n>=1 returns the last n (capped at the
 // 500-entry ring), and the slice(-0)===whole-array footgun is guarded.

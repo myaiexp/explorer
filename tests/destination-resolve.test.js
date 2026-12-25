@@ -230,7 +230,7 @@ describe('screenCandidatePool', () => {
 
 // ── isBetterLoop ──────────────────────────────────────────────────────────────
 
-// Usable loop shape — both legs required before ranking (finding #6220).
+// Usable loop shape — both legs required before ranking.
 function usable(overlap) {
     return { outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap };
 }

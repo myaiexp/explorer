@@ -20,7 +20,7 @@ import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
-// ── outbox resume on startup (audit) ──────────────────────────────────────────
+// ── outbox resume on startup ──────────────────────────────────────────
 // A mutation persisted to the durable outbox but not drained before the tab
 // closed (queued offline, app closed; or a request mid-backoff) is otherwise only
 // pumped by a fresh enqueue() or the window 'online' event — neither fires on a
@@ -29,7 +29,7 @@ installSyncLifecycle();
 // without waiting for the user to mutate again. Before the fix nothing did this,
 // so the last session's queued walks silently never reached the cloud backup.
 
-describe('outbox resume on startup (audit)', () => {
+describe('outbox resume on startup', () => {
     test('init drains a persisted outbox for an accepted account with no further mutate', async () => {
         // Case 1: accepted flag, no URL segment (reopen at the base URL). The
         // stranded entry was written last session and must PUT on this load.
@@ -92,7 +92,7 @@ describe('outbox enqueue and per-status handling', () => {
         expect(outbox()).toHaveLength(1);
     });
 
-    test('does not schedule flush when the outbox write returns false (audit #5721)', async () => {
+    test('does not schedule flush when the outbox write returns false', async () => {
         // Hard-quota: writeStoredArray already toasted; enqueue must not arm the
         // pump against a queue that never accepted the entry — otherwise flush
         // races a durable write that never happened (and can drop the mutation).
@@ -122,8 +122,8 @@ describe('outbox enqueue and per-status handling', () => {
     // HTTP 204, then the queue removal can't be written: the processed entry is still
     // on disk. Back off (nextBackoff from 0 → 1000ms) rather than
     // scheduleFlush(0) — a tight retry would re-PUT the same entry forever
-    // until the tab OOMs (finding #7924).
-    test('successful 204 then failed outbox shift backs off instead of tight-looping (finding #7924)', async () => {
+    // until the tab OOMs.
+    test('successful 204 then failed outbox shift backs off instead of tight-looping', async () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
@@ -175,9 +175,9 @@ describe('outbox enqueue and per-status handling', () => {
     });
 });
 
-// ── #1567 — outbox flush: DELETE op, 5xx backoff, multi-entry drain ────────────
+// ── Outbox flush: DELETE op, 5xx backoff, multi-entry drain ────────────
 
-describe('#1567 outbox flush DELETE / backoff / drain', () => {
+describe('outbox flush DELETE / backoff / drain', () => {
     test('delete op sends DELETE with no body and clears entry on 204', async () => {
         await setupAccepted('rugged-pine-42');
         mockFetch({ 'DELETE /wander/api/rugged-pine-42/visits/uuid-del': { status: 204 } });
@@ -223,9 +223,9 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
 
     // apiFetch rejection (network down, fetchWithTimeout AbortError) must
     // clear _flushing and arm the 1s backoff. If .catch left _flushing true,
-    // the timer's flushNext would no-op and freeze the durable queue
-    // (finding #7923). net.js exists so a hung request becomes this reject.
-    test('fetch AbortError clears _flushing and retries after 1s backoff (finding #7923)', async () => {
+    // the timer's flushNext would no-op and freeze the durable queue.
+    // net.js exists so a hung request becomes this reject.
+    test('fetch AbortError clears _flushing and retries after 1s backoff', async () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
@@ -341,7 +341,7 @@ describe('flush pump recovery and single-flight guard', () => {
     // loadSync() retires the previous instance (WanderSync._destroy → the
     // worker's destroy()), so exactly one live handler exists here — before that
     // fix, ~90 stale workers also answered this event and raced on the shared
-    // outbox key (audit #5399).
+    // outbox key.
     test('online event triggers a flush of the pending outbox', async () => {
         await setupAccepted('rugged-pine-42');
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'uuid-on', { id: 'uuid-on' }]));
@@ -441,7 +441,7 @@ describe('flush pump recovery and single-flight guard', () => {
     });
 });
 
-// ── request-path encoding (audit) ─────────────────────────────────────────────
+// ── request-path encoding ─────────────────────────────────────────────
 // An outbox entry's id is not always one we minted: importVisits takes ids
 // verbatim from an uploaded backup file, so an id can carry a '/' or a dot
 // segment. Concatenated into the path (the old code), the browser normalizes it

@@ -50,7 +50,7 @@ export function installCannedFetch(reply) {
 /**
  * The AbortError a stalled fetch rejects with once its signal fires. One
  * message: the net/elevation copies used a trailing period, overpass's
- * abortErr dropped it (finding #12677).
+ * abortErr dropped it.
  */
 export function abortError() {
     const error = new Error('The operation was aborted.');

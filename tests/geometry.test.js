@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Tests for geometry.js — pure geometry helpers extracted from app.js during the
- * god-file split (audit). These were previously untestable in isolation because
+ * god-file split. These were previously untestable in isolation because
  * they lived in app.js (which touches Leaflet `L` at top level). geometry.js is a
  * non-module browser script; we run it via vm and read the helpers off globalThis.
  *
@@ -61,7 +61,7 @@ describe('envelopeOffsetPoint', () => {
     });
     // The two tests above also pass when the envelope term is dropped and both
     // sides return the plain interpolated point — which collapses every round
-    // trip onto the start→dest line (finding #10113). These pin the offset itself.
+    // trip onto the start→dest line. These pin the offset itself.
     test('t=0.5 sits maxOffsetKm off the segment, on opposite sides for ±1', () => {
         // East-west segment, so the perpendicular runs due north/south.
         const [midLat, midLng] = [60, 25.1];
@@ -107,7 +107,7 @@ describe('generateRandomPointAnnulus', () => {
 
 describe('globalThis exports', () => {
     test('does not re-export haversineKm as calculateDistance', () => {
-        // Finding #7313: the km helper has one name. A leftover alias splits
+        // The km helper has one name. A leftover alias splits
         // call sites across two vocabularies and hides half of them from search.
         expect(globalThis.calculateDistance).toBeUndefined();
         expect(typeof globalThis.haversineKm).toBe('function');

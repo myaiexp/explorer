@@ -1,4 +1,4 @@
-// Unit tests for the bulk-import section adapters (audit #1264, finding #7315).
+// Unit tests for the bulk-import section adapters.
 // Pure functions — no DB.
 import { describe, it, expect } from 'vitest';
 import {
@@ -160,7 +160,7 @@ describe('reject-path parity across trip and visit adapters', () => {
     });
   }
 
-  it('rejects non-finite and out-of-range scalar coords (finding #7775)', () => {
+  it('rejects non-finite and out-of-range scalar coords', () => {
     // JSON cannot carry NaN/Infinity (stringify → null → already a 400), but the
     // validator is also the in-process import adapter. Mirror latOrNull/lngOrNull.
     expect(importTripRow({ ...validRow(), destLat: 91 }, USER)).toBeNull();

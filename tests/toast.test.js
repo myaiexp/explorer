@@ -1,5 +1,5 @@
 /**
- * Tests for toast.js — showToast + showError/showSuccess/showWarning (audit #1266).
+ * Tests for toast.js — showToast + showError/showSuccess/showWarning.
  *
  * Loading: toast.js is a non-module browser script; helpers/load.js evaluates it
  * in the current realm and its explicit globalThis assignments expose the helpers.

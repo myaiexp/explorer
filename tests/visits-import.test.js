@@ -266,7 +266,7 @@ describe('applyImportedVisits — failures are not relabeled', () => {
   });
 });
 
-describe('applyImportedVisits — writeStoredArray failure (audit #5713)', () => {
+describe('applyImportedVisits — writeStoredArray failure', () => {
   // storage.js already toasts QUOTA_FULL when the write cannot be reclaimed.
   // Import must not then mutate the outbox or claim success for rows that
   // never landed — the desync path no prior consumer test forced red.

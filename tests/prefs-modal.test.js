@@ -1,6 +1,6 @@
 /**
  * Tests for prefs-modal.js — open/close, Escape, swatch selection, and
- * missing-node safety (finding #7782). overflow-menu.test.js pins the same
+ * missing-node safety. overflow-menu.test.js pins the same
  * missing-node class for the header menu; export.test.js covers the FIT-modal
  * Escape twin. Collaborators on map-view.js (ROUTE_COLORS / getRouteColor /
  * setRouteColor / applyRouteColor) are faked — prefs-modal is not a SCRIPT_DEPS

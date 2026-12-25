@@ -259,7 +259,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(2);
     });
 
-    // Audit #3158: an all-retries-exhausted 429/504 used to throw the status-less
+    // An all-retries-exhausted 429/504 used to throw the status-less
     // 'overpass exhausted' (the 429/504 branch `continue`s, never touching lastErr),
     // so the caller couldn't tell "upstream is rate-limiting us" from any other
     // failure. The terminal error must now preserve the final status.
@@ -284,7 +284,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(3);
     });
 
-    // Audit #3158 regression: the terminal failure is observable, not swallowed.
+    // The terminal failure is observable, not swallowed.
     // Pins that the rate-limit status survives all the way to the thrown Error —
     // distinguishable from the generic, status-less exhaustion sentinel.
     test('the exhausted 429 failure is distinguishable, not the generic "overpass exhausted"', async () => {
@@ -299,7 +299,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
         expect(msg).not.toBe('overpass exhausted'); // no longer swallowed
     });
 
-    // Idea #1601 / audit sibling: non-transient 4xx (malformed query, etc.) must
+    // Non-transient 4xx (malformed query, etc.) must
     // not burn the retry budget — rethrow on the first response so we skip the
     // status-endpoint probes + back-off sleeps that only help 429/504/5xx.
     test('a 400 fails immediately without retrying (one interpreter call)', async () => {
@@ -334,7 +334,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(3);
     });
 
-    test('Content-Length over the cap fails without retrying (finding #7755)', async () => {
+    test('Content-Length over the cap fails without retrying', async () => {
         const fetchMock = vi.fn(async (url: string) => {
             if (url === STATUS_URL) return new Response('');
             return new Response('{}', {
@@ -572,7 +572,7 @@ describe('getStatusWaitSec (via overpass_retry wait_sec, public path)', () => {
     });
 });
 
-// ── osm3s data-freshness recording (idea #4011) ──────────────────────────────
+// ── osm3s data-freshness recording ──────────────────────────────
 //
 // wander-overpass polls hourly for Geofabrik's daily diffs; the classic failure is the
 // updater wedging while the instance keeps serving, so data rots invisibly.
@@ -660,12 +660,12 @@ describe('osm3s freshness recording', () => {
     });
 });
 
-// ── Overpass `remark` = an incomplete answer (idea #3160) ────────────────────
+// ── Overpass `remark` = an incomplete answer ────────────────────
 //
 // Overpass reports its own timeout and out-of-memory failures INSIDE a 200:
 // `remark: "runtime error: Query timed out in \"query\" at line 3 after 15
 // seconds."` alongside a truncated or empty `elements`. Read as a success it is
-// a silently partial pool — and since idea #4016 a non-empty one would then sit
+// a silently partial pool — and a non-empty one would then sit
 // in the cache for 30 days. So a remark is a failed attempt, retried like any
 // other, and surfaced in the thrown message rather than swallowed.
 

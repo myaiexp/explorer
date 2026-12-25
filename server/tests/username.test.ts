@@ -50,7 +50,7 @@ describe('createAccount',() => {
     expect(token.length).toBeGreaterThanOrEqual(40);
   });
 
-  test('inserts the SHA-256 digest, not the plaintext bearer (audit #7058)', async () => {
+  test('inserts the SHA-256 digest, not the plaintext bearer', async () => {
     let inserted: { username: string; token: string } | undefined;
     const db = stubDb((values) => {
       inserted = values as { username: string; token: string };

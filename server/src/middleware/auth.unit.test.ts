@@ -78,7 +78,7 @@ describe('accountAuth hashes the presented bearer before comparing', () => {
   });
 });
 
-describe('accountAuth token extraction fallbacks (finding #7929)', () => {
+describe('accountAuth token extraction fallbacks', () => {
   it('401 with no headers', async () => {
     const app = appWithStored(HASH);
     const res = await app.request('/alice');

@@ -1,10 +1,10 @@
 // @vitest-environment node
 // Integration tests for the junctions-cache HTTP routes (src/routes/meta.ts +
 // junctions.ts), driven through createApp() in src/app.ts.
-// Audit finding #1565: /health, /logs and the /junctions request validation
-// (bbox parsing/range/area caps, start-anchored coord/maxKm caps, partial-param
-// handling, Overpass-error → 502) had zero coverage.
-// Audit finding #3159: partial anchor params (some-but-not-all of
+// Covers /health, /logs and the /junctions request validation: bbox
+// parsing/range/area caps, start-anchored coord/maxKm caps, partial-param
+// handling, Overpass-error → 502.
+// Partial anchor params (some-but-not-all of
 // startLat/startLng/maxKm) now 400 instead of silently falling through to bbox.
 //
 // createApp() is a pure factory (bootstrap lives in index.ts), so tests import
@@ -72,7 +72,7 @@ describe('GET /health', () => {
         expect(body.cacheEntries).toBe(0); // fresh cache ⇒ 0
     });
 
-    // Idea #4011: a wedged Geofabrik updater or a stuck fallback latch are both
+    // A wedged Geofabrik updater or a stuck fallback latch are both
     // invisible without this — queries keep succeeding either way.
     test('reports the Overpass target and data freshness', async () => {
         const { fetch, freshness, target } = await loadServer();
@@ -112,7 +112,7 @@ describe('GET /junctions — bbox guard, exclude, parsing', () => {
         expect(body.error).toBe('missing bbox');
     });
 
-    // finding #7559: start/radius on the query string land in nginx access
+    // Start/radius on the query string land in nginx access
     // logs, so GET refuses them even when bbox is also missing. POST-without-
     // bbox is the "missing bbox" case (post-junctions.test.ts).
     test('start params on the query string → 400 pointing at the POST body', async () => {
@@ -236,7 +236,7 @@ describe('GET /junctions — legacy bbox lookup', () => {
     });
 });
 
-// ── GET /junctions — query-string anchors refused (finding #7559) ──────────────
+// ── GET /junctions — query-string anchors refused ──────────────
 // startLat/startLng/maxKm on the request line land in nginx access logs at full
 // JS precision (often home). GET is bbox-only; anchored lookups go through POST.
 // Validation of the values themselves is POST-only (post-junctions.test.ts).

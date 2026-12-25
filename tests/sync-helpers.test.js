@@ -4,7 +4,7 @@
  *
  * storage.test.js owns reclaim mechanics and the false return itself. This
  * suite owns the consumer contract: when the local write fails, syncedPut /
- * syncedDelete must not enqueue an outbox mutate (audit #5713). Without that
+ * syncedDelete must not enqueue an outbox mutate. Without that
  * gate, a full quota leaves cloud claiming a put/delete localStorage never
  * accepted.
  */

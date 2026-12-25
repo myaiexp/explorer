@@ -226,7 +226,7 @@ describe('rerouteWithCurrentSpread', () => {
 
     test('loop with outbound but no return keeps the previous route', async () => {
         // A usable replacement for a loop is BOTH legs. Outbound-only used to
-        // clear the map and rewrite the session (finding #7301).
+        // clear the map and rewrite the session.
         const session = baseSession({
             routeCoords: OUTBOUND.coords,
             returnRouteCoords: RETURN.coords,

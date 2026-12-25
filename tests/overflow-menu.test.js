@@ -1,6 +1,6 @@
 /**
  * Tests for overflow-menu.js — toggle, click-outside dismiss, and missing-node
- * safety (finding #7581). cloud-backup-ui.test.js stubs closeOverflowMenuIfOpen;
+ * safety. cloud-backup-ui.test.js stubs closeOverflowMenuIfOpen;
  * this is the suite that header claimed existed.
  *
  * overflow-menu.js registers a document click listener at evaluate time, so we

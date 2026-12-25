@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Tests for net.js — fetchWithTimeout's 20s default hang-breaker (finding #7586).
+ * Tests for net.js — fetchWithTimeout's 20s default hang-breaker.
  *
  * elevation.test.js is the only other stall/AbortSignal coverage, and it
  * passes ELEVATION_TIMEOUT_MS (10s) explicitly. OSRM, Nominatim, and sync

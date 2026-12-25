@@ -1,4 +1,4 @@
-// Pins the *_test hard-throw that keeps truncateAll() off prod (finding #7777).
+// Pins the *_test hard-throw that keeps truncateAll() off prod.
 import { describe, it, expect } from 'vitest';
 import { dbNameOf, toTestUrl, guardedTestUrl } from './test-db.js';
 
@@ -7,7 +7,7 @@ const TEST = 'postgresql://wander:secret@localhost:5432/wander_test';
 const WITH_QUERY = 'postgresql://wander:secret@localhost:5432/wander?sslmode=disable';
 const SOCKET = 'postgresql://wander@/wander?host=/var/run/postgresql';
 
-describe('dbNameOf (finding #7777)', () => {
+describe('dbNameOf', () => {
   it('takes the path segment after scheme://authority', () => {
     expect(dbNameOf(PROD)).toBe('wander');
     expect(dbNameOf(TEST)).toBe('wander_test');
@@ -24,7 +24,7 @@ describe('dbNameOf (finding #7777)', () => {
   });
 });
 
-describe('toTestUrl (finding #7777)', () => {
+describe('toTestUrl', () => {
   it('suffixes wander → wander_test', () => {
     expect(toTestUrl(PROD)).toBe(TEST);
   });
@@ -44,7 +44,7 @@ describe('toTestUrl (finding #7777)', () => {
   });
 });
 
-describe('guardedTestUrl (finding #7777)', () => {
+describe('guardedTestUrl', () => {
   it('derives wander_test from a prod .env fallback', () => {
     expect(guardedTestUrl(undefined, PROD)).toBe(TEST);
   });

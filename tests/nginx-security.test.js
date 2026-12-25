@@ -3,7 +3,7 @@
  * Pins the committed nginx snippets for Wander's public surfaces.
  *
  * Live `/etc/nginx/sites-enabled/default` is edited to match these files;
- * the snippets are the reviewable source of truth (finding #7059 / #7060).
+ * the snippets are the reviewable source of truth.
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -61,7 +61,7 @@ function cspFrom(headers) {
  *
  * `script-src` does not match `script-src-elem`, and a token is not a
  * substring of a longer one: `https://api.open-meteo.com/wrong` does not
- * count as allowing `https://api.open-meteo.com` (finding #12672).
+ * count as allowing `https://api.open-meteo.com`.
  */
 function cspTokens(csp, directive) {
     const body = (csp.match(new RegExp(`(?:^|;)\\s*${directive}\\s+([^;]*)`)) || [])[1] ?? '';
@@ -137,7 +137,7 @@ function pageResources() {
     return { scripts, styles };
 }
 
-describe('deploy/nginx-osrm-fi.conf (finding #7060)', () => {
+describe('deploy/nginx-osrm-fi.conf', () => {
     const conf = readDeploy('nginx-osrm-fi.conf');
 
     test('applies the wander-API limit_req zone', () => {
@@ -174,7 +174,7 @@ describe('deploy/nginx-osrm-fi.conf (finding #7060)', () => {
     });
 });
 
-describe('deploy/nginx-wander-headers.conf (finding #7059)', () => {
+describe('deploy/nginx-wander-headers.conf', () => {
     // The header/CSP contract is asserted ONCE, against the shared snippet.
     // Prefix match: /wander/api/ is longer than /wander, so these headers apply
     // to the static SPA (and its fallback) — not to the Hono API, which sets
@@ -207,7 +207,7 @@ describe('deploy/nginx-wander-headers.conf (finding #7059)', () => {
         expect(csp).not.toMatch(/default-src[^;]*\*/);
         // Hosts are exact tokens on the directive that serves them. A
         // header-wide regex stays green when the same string sits on img-src
-        // only, or when a longer token merely contains the host (finding #12672).
+        // only, or when a longer token merely contains the host.
         // Leaflet's script and stylesheet are read from index.html below.
         const img = cspTokens(csp, 'img-src');
         const connect = cspTokens(csp, 'connect-src');
@@ -229,7 +229,7 @@ describe('deploy/nginx-wander-headers.conf (finding #7059)', () => {
         expect(cspTokens(csp, 'style-src')).toContain("'unsafe-inline'");
     });
 
-    test('CSP does not allow the Cloudflare beacon (finding #12872)', () => {
+    test('CSP does not allow the Cloudflare beacon', () => {
         // The apex sub_filter injects an unpinned beacon.min.js into every HTML
         // response. This page holds the backup bearer, so the header must not
         // name either beacon host — on any directive, not only script-src.
@@ -254,7 +254,7 @@ describe('deploy/nginx-wander.conf static block', () => {
         expect(directivesOf(block)).not.toMatch(/add_header/);
     });
 
-    test('the static block replaces the inherited beacon sub_filter (finding #12872)', () => {
+    test('the static block replaces the inherited beacon sub_filter', () => {
         // nginx has no `sub_filter off`. A location-level sub_filter replaces
         // the server-level list, which is what injects beacon.min.js. /explorer/
         // rewrites into this location, so one directive covers both prefixes.
@@ -268,7 +268,7 @@ describe('deploy/nginx-wander.conf static block', () => {
     // Cloud-backup links are /<prefix>/<username>#t=<token>. Dropping try_files
     // serves a 404 instead of index.html, so the SPA never reads
     // location.pathname. The committed snippet is the reviewable source of
-    // truth — live nginx is copied from it (finding #7582).
+    // truth — live nginx is copied from it.
     test('/wander falls back to its own index', () => {
         expect(blockFor(conf, '/wander')).toMatch(/^\s*try_files\s+\$uri\s+\$uri\/\s+\/wander\/index\.html;/m);
     });
@@ -320,7 +320,7 @@ describe('deploy/nginx-wander.conf legacy /explorer prefix', () => {
     });
 });
 
-describe('deploy/nginx-junctions.conf (finding #7559)', () => {
+describe('deploy/nginx-junctions.conf', () => {
     const conf = readDeploy('nginx-junctions.conf');
     const logFmt = readDeploy('nginx-junctions-log-format.conf');
 
@@ -346,7 +346,7 @@ describe('deploy/nginx-junctions.conf (finding #7559)', () => {
         expect(conf).toMatch(/client_max_body_size\s+16k;/);
     });
 
-    test('overwrites X-Forwarded-For with $remote_addr so client hops cannot key rate limits (finding #7895)', () => {
+    test('overwrites X-Forwarded-For with $remote_addr so client hops cannot key rate limits', () => {
         const locMatch = conf.match(/location \/api\/junctions\/\s*\{([^}]+)\}/);
         const block = locMatch ? locMatch[1] : '';
         expect(locMatch).not.toBeNull();
@@ -356,7 +356,7 @@ describe('deploy/nginx-junctions.conf (finding #7559)', () => {
     });
 });
 
-describe('deploy/nginx-wander.conf API proxy (finding #7582)', () => {
+describe('deploy/nginx-wander.conf API proxy', () => {
     const conf = readDeploy('nginx-wander.conf');
 
     // One proxy block, not two. /explorer/api/ is permanent, but it reaches
@@ -367,12 +367,12 @@ describe('deploy/nginx-wander.conf API proxy (finding #7582)', () => {
         expect(block).not.toBe('');
         expect(block).toMatch(/^\s*limit_req\s+zone=api\s+burst=10\s+nodelay;/m);
         // The root:www-data unix socket, never loopback TCP: wander-api trusts
-        // X-Real-IP only on that socket (finding #10094).
+        // X-Real-IP only on that socket.
         expect(block).toMatch(/^\s*proxy_pass\s+http:\/\/unix:\/run\/wander-api\.sock:\/api\/;/m);
         expect(directivesOf(block)).not.toMatch(/127\.0\.0\.1|localhost/);
         expect(block).toMatch(/^\s*proxy_set_header\s+X-Real-IP\s+\$remote_addr;/m);
         // Overwrite, do not append — client-supplied XFF hops must not become
-        // the rate-limit key (finding #7895).
+        // the rate-limit key.
         expect(block).toMatch(/^\s*proxy_set_header\s+X-Forwarded-For\s+\$remote_addr;/m);
         expect(directivesOf(block)).not.toMatch(/\$proxy_add_x_forwarded_for/);
     });
@@ -467,7 +467,7 @@ describe('CSP connect-src covers every host the app actually fetches', () => {
         expect(cspTokens(csp, 'connect-src')).toContain("'self'");
     });
 
-    test('a longer host or a path-restricted token does not count (finding #12672)', () => {
+    test('a longer host or a path-restricted token does not count', () => {
         const bad = [
             'connect-src https://routing.openstreetmap.de.invalid',
             'https://api.open-meteo.com/wrong',
@@ -499,7 +499,7 @@ describe('CSP connect-src covers every host the app actually fetches', () => {
     });
 });
 
-describe('CSP script-src and style-src cover every URL index.html loads (finding #12672)', () => {
+describe('CSP script-src and style-src cover every URL index.html loads', () => {
     const csp = cspFrom(readDeploy('nginx-wander-headers.conf'));
     const { scripts, styles } = pageResources();
 
@@ -535,7 +535,7 @@ describe('CSP script-src and style-src cover every URL index.html loads (finding
 });
 
 // Neither upstream can read central-hub's signing secret, so neither may be handed
-// the .mase.fi admin cookie (central-hub findings #15448, #15449).
+// the .mase.fi admin cookie.
 describe('proxied locations withhold hub_session', () => {
     test.each([
         ['nginx-wander.conf', '/wander/api/', '$cookie_without_hub'],

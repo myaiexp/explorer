@@ -10,15 +10,15 @@
  * `vm.compileFunction(src).call(globalThis)` is that evaluation, and it is the
  * ONLY idiom here on purpose. This suite used to carry two — readFileSync +
  * vm.Script in the node-environment files, ?raw + new Function in the jsdom ones
- * — so a load-order fix applied to one style silently missed the other (audit
- * #5443). compileFunction has new Function's semantics — a function scope, so
+ * — so a load-order fix applied to one style silently missed the
+ * other. compileFunction has new Function's semantics — a function scope, so
  * re-evaluating a script with a top-level `const` does not throw; sloppy mode
  * unless the script opts in; `this` is globalThis — and works under both vitest
  * environments, since jsdom tests run in Node's own realm with the window
  * copied onto globalThis. What it adds over new Function is a filename with no
  * textual wrapper: V8 names the script after the real file and its offsets match
  * the file exactly, so v8 coverage and stack traces land on geometry.js:22
- * instead of an anonymous function (finding #10112). Don't go back to new
+ * instead of an anonymous function. Don't go back to new
  * Function — its `(function anonymous(` prefix shifts every coverage offset.
  *
  * Sources arrive through the virtual module from ./root-scripts-plugin.js, not

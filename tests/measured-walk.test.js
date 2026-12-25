@@ -31,8 +31,7 @@ describe('isMeasuredWalk', () => {
         expect(globalThis.isMeasuredWalk(null, LEG, 'round')).toBe(false);
     });
 
-    // Finding #7926's empty-coords stub is a failed route wearing a truthy
-    // object, at both gates this predicate replaces.
+    // An empty-coords stub is a failed route in a truthy object, at both gates this predicate replaces.
     test('an empty-coords leg counts as absent', () => {
         expect(globalThis.isMeasuredWalk({ coords: [], distance: 1, duration: 1 }, LEG, 'round'))
             .toBe(false);

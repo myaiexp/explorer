@@ -9,8 +9,8 @@
  * json() settles.
  *
  * Guards two invariants:
- *   - audit #1268: maxKm is an explicit parameter, NOT read from the DOM.
- *   - finding #7559: start/radius travel in the POST body, never the query
+ *   - maxKm is an explicit parameter, NOT read from the DOM.
+ *   - start/radius travel in the POST body, never the query
  *     string, so nginx access logs cannot persist home-precision coordinates.
  */
 

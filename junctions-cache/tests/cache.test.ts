@@ -163,14 +163,14 @@ describe('wideBboxFromStart', () => {
         expect(b.maxLng).toBeCloseTo(5 / 111 + ROUNDING, 6);
     });
 
-    // Regression guard for the `Math.max(0.05, cos(lat))` floor (audit #3160).
+    // Regression guard for the `Math.max(0.05, cos(lat))` floor.
     // The 89.99° tests above pin exact clamp values; these pin the *property* the
     // floor exists for. Mutation-killing: at 89.95° with startLng 0 (away from the
     // ±180 clamp) the floor caps lngPad at 10/(111·0.05) ≈ 1.8°, whereas dropping
     // the floor would let cos(89.95°)≈0.000873 inflate it to ≈103° — a near-global
     // strip. Asserting the bound therefore fails if the floor is removed (the
     // ±180 clamp can't mask it here, unlike at startLng 179.9).
-    test('cos floor BOUNDS lng padding at high latitude instead of letting it explode (audit #3160)', () => {
+    test('cos floor BOUNDS lng padding at high latitude instead of letting it explode', () => {
         const flooredLngPad = 10 / (111 * 0.05) + ROUNDING;   // ≈ 1.8023° — the cap the floor enforces
         for (const startLat of [89.95, -89.95]) {
             const b = wideBboxFromStart({ startLat, startLng: 0, maxKm: 10 });
@@ -185,7 +185,7 @@ describe('wideBboxFromStart', () => {
         }
     });
 
-    test('exact pole (±90°) yields a finite, in-range bbox — no Infinity from cos→0 (audit #3160)', () => {
+    test('exact pole (±90°) yields a finite, in-range bbox — no Infinity from cos→0', () => {
         // cos(±90°·π/180) ≈ 6e-17 in IEEE754 (never exactly 0), so even unfloored
         // this stays finite — but pin the invariant: every corner is finite and
         // sits inside the valid lat/lng envelope after clamping.
@@ -225,7 +225,7 @@ describe('getJunctions', () => {
         expect(r2).toEqual({ cache: 'coalesced', points: [{ lat: 60.5, lng: 24.5 }], overpassMs: expect.any(Number) });
     });
 
-    test('a rejecting Overpass fetch rejects every concurrent waiter with the same error, then clears inflight (audit #3157)', async () => {
+    test('a rejecting Overpass fetch rejects every concurrent waiter with the same error, then clears inflight', async () => {
         vi.useFakeTimers();
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         const boom = new Error('overpass 504');
@@ -462,7 +462,7 @@ describe('getJunctionsAnchored past the budget box', () => {
     });
 });
 
-// ── filterToBbox — boundary inclusivity (audit #3175) ────────────────────────
+// ── filterToBbox — boundary inclusivity ────────────────────────
 //
 // filterToBbox keeps a point when:
 //   j.lat >= minLat && j.lat <= maxLat && j.lng >= minLng && j.lng <= maxLng
@@ -574,7 +574,7 @@ describe('loadCache', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    // Audit #3173: corrupt individual rows were stored as-is (a later
+    // Corrupt individual rows were stored as-is (a later
     // getJunctions/filterToBbox would crash on them) with no signal. They must
     // be dropped on load AND surfaced via a WARN naming the count.
     test('corrupt individual entries are dropped, not stored, and a WARN names the count', async () => {
@@ -655,7 +655,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
     });
 
-    test('the snapshot is owner-read/write only even when umask would allow 0644 (finding #12871)', async () => {
+    test('the snapshot is owner-read/write only even when umask would allow 0644', async () => {
         vi.useRealTimers();
         const file = tmpCacheFile();
         // The suite default is already 0022. Pin it: a process umask of 0077
@@ -672,7 +672,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         }
     });
 
-    test('a leftover world-readable tmp is tightened before it becomes the snapshot (finding #12871)', async () => {
+    test('a leftover world-readable tmp is tightened before it becomes the snapshot', async () => {
         vi.useRealTimers();
         const file = tmpCacheFile();
         // writeFile's mode is applied only when the file is created. A tmp left
@@ -692,7 +692,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
     });
 });
 
-// ── TTL + max-entry cap — bounded store, no stale serving (audit) ─────────────
+// ── TTL + max-entry cap — bounded store, no stale serving ─────────────
 //
 // Before this fix nothing ever deleted an entry: cachedAt was recorded but never
 // read (stale OSM roads served forever) and distinct keys minted permanent
@@ -732,7 +732,7 @@ describe('TTL on read', () => {
     });
 });
 
-// ── Short TTL for empty results (idea #4016) ─────────────────────────────────
+// ── Short TTL for empty results ─────────────────────────────────
 //
 // An empty answer is a legitimate one for a genuinely bare area, so it is still
 // cached — but it is also what a mid-diff-update or half-loaded Overpass returns,

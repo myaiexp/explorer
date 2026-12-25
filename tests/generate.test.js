@@ -1,6 +1,5 @@
 /**
- * Tests for generate.js — the only entry that picks a *new* destination
- * (audit finding #7066). pick-mode / share-link route to a dest the user
+ * Tests for generate.js — the only entry that picks a *new* destination. pick-mode / share-link route to a dest the user
  * already chose; this file is the form → resolve → screen → build → display
  * → persist pipeline, plus surpriseMe's form scramble.
  *
@@ -153,7 +152,7 @@ describe('min/max distance guards', () => {
   });
 
   // Empty / non-numeric min is "no floor" — parseFloat → NaN → 0. Invalid max
-  // still errors above; a missing budget cannot start a search. Finding #7786.
+  // still errors above; a missing budget cannot start a search.
   test.each([
     ['', '5'],
     ['abc', '5'],
@@ -506,7 +505,7 @@ describe('undefined-legs path (no candidate loop could be built)', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  test('does not persist a truthy outbound with empty coords (finding #7926)', async () => {
+  test('does not persist a truthy outbound with empty coords', async () => {
     buildRouteForDestination.mockResolvedValue({
       dest: DEST, destName: 'Park',
       outbound: { coords: [], duration: 1, distance: 1 }, return: null,
@@ -519,7 +518,7 @@ describe('undefined-legs path (no candidate loop could be built)', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  // Idea #3807: computeRouteTotals substitutes the crow-flies distance for a
+  // computeRouteTotals substitutes the crow-flies distance for a
   // missing return leg, so a round trip that only routed outbound was stored in
   // history and the cloud backup with half its distance fabricated — presented
   // as measured km, and with the missing leg's time dropped from the duration.

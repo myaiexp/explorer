@@ -7,7 +7,7 @@ import { describe, test, expect, vi, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import { ipRateLimit } from '../src/rate-limit.js';
 
-// nginx on loopback — required for XFF to be trusted (audit #1342).
+// nginx on loopback — required for XFF to be trusted.
 const PROXY_ENV = { incoming: { socket: { remoteAddress: '127.0.0.1' } } };
 
 function appWith(limit: number, windowMs?: number) {
@@ -56,7 +56,7 @@ describe('ipRateLimit', () => {
         expect((await reqFrom(app, '10.0.0.2')).status).toBe(200); // 10.0.0.2 untouched
     });
 
-    test('reads only the last X-Forwarded-For hop as the key (finding #7895)', async () => {
+    test('reads only the last X-Forwarded-For hop as the key', async () => {
         const app = appWith(1);
         // nginx appends $remote_addr as the last hop; leftmost hops are client-supplied.
         const h = { 'x-forwarded-for': '203.0.113.7, 10.0.0.1, 10.0.0.2' };
@@ -70,7 +70,7 @@ describe('ipRateLimit', () => {
         expect((await app.request('/x', { headers: h2 }, PROXY_ENV)).status).toBe(200);
     });
 
-    test('prefers X-Real-IP over a spoofable XFF first hop (finding #7895)', async () => {
+    test('prefers X-Real-IP over a spoofable XFF first hop', async () => {
         const app = appWith(1);
         const h = {
             'x-real-ip': '203.0.113.9',
@@ -101,7 +101,7 @@ describe('ipRateLimit', () => {
         ).toBe(429);
     });
 
-    test('TRUSTED_PROXIES override honours XFF from a non-loopback proxy (finding #7754)', async () => {
+    test('TRUSTED_PROXIES override honours XFF from a non-loopback proxy', async () => {
         const prev = process.env.TRUSTED_PROXIES;
         process.env.TRUSTED_PROXIES = '100.117.202.73';
         try {

@@ -144,7 +144,7 @@ describe('wouldExceedStoredBudget', () => {
     expect(wouldExceedStoredBudget(0, MAX_STORED_BYTES + 1, 0)).toBe(false);
   });
 
-  it('uses an explicit budget instead of MAX_STORED_BYTES (finding #12626)', () => {
+  it('uses an explicit budget instead of MAX_STORED_BYTES', () => {
     // Import's route test passes a tiny cap because a live body cannot reach
     // the production quota. The same incoming total is over that cap and under
     // the real one.
@@ -156,9 +156,9 @@ describe('wouldExceedStoredBudget', () => {
 
 // resultRows accepts drizzle array results and node-postgres `{ rows }`. If the
 // adapter shape is missed, bytesFrom returns 0 and GET ?geometry=full skips
-// the 413 (finding #7776). Fake-db is enough — the integration 413 case stays
+// the 413. Fake-db is enough — the integration 413 case stays
 // in account-data-budget.test.ts.
-describe('estimateStoredSnapshotBytes result-shape fallbacks (finding #7776)', () => {
+describe('estimateStoredSnapshotBytes result-shape fallbacks', () => {
   it('reads bytes from an array result', async () => {
     expect(await estimateStoredSnapshotBytes(fakeDb([{ bytes: 4096 }]), 'u')).toBe(4096);
   });

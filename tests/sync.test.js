@@ -54,7 +54,7 @@ describe('WanderSync.init', () => {
     });
 
     test('URL segment + token on a fresh device: declining consent stays anonymous and uploads nothing', async () => {
-        // Security regression (audit): opening someone else's shared link must not
+        // Security regression: opening someone else's shared link must not
         // silently bind a fresh browser to their account. Declining the prompt
         // issues no request, strips the URL, and leaves the browser anonymous so
         // no future mutation can sync to the link owner's account.
@@ -73,7 +73,7 @@ describe('WanderSync.init', () => {
 
     test('corrupt walk_cloud_backup JSON stays anonymous without throwing or fetching', async () => {
         // Truncated or hand-edited consent blob: JSON.parse throws, readConsentRecord
-        // returns null, and init treats the device as anonymous (finding #7927).
+        // returns null, and init treats the device as anonymous.
         // settings.test.js / storage.test.js pin the same '{not json' shape for
         // their keys; without this, a parse throw here would skip first paint.
         const fetchSpy = vi.fn();
@@ -175,7 +175,7 @@ describe('WanderSync.init', () => {
         expect(sentRoutes()).toEqual([]);
         expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
         // …and the device stays bound to the account it already owned. Dropping to
-        // 'anonymous' here (audit #5426) desynced the session from localStorage,
+        // 'anonymous' here desynced the session from localStorage,
         // which still said accepted/rugged-pine-42.
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
@@ -248,7 +248,7 @@ describe('WanderSync.init', () => {
     });
 });
 
-// ── restored backup invisible until reload (audit) ────────────────────────────
+// ── restored backup invisible until reload ────────────────────────────
 // init Case 2's own-device merge rewrites localStorage but historically fired no
 // wander-sync-state-change event, so app.js never re-rendered the merged rows —
 // a restored backup stayed invisible until a manual reload. The merge path now

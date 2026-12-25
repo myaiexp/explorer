@@ -1,5 +1,5 @@
 /**
- * Tests for pick-mode.js — the pick-on-map route-build entry (audit #7069).
+ * Tests for pick-mode.js — the pick-on-map route-build entry.
  *
  * pick-mode bypasses #generateBtn, so rejectIfBuilding must run BEFORE
  * exitPickMode: a click during a build stays armed instead of being swallowed

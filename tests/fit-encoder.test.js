@@ -1,7 +1,6 @@
 // @vitest-environment node
 /**
  * Tests for fit-encoder.js — Garmin FIT course-file binary encoder.
- * Audit finding #1562: this file had zero test coverage.
  *
  * Loading: fit-encoder.js is a non-module browser IIFE. The closure's helpers
  * (ByteWriter, crc16, toSemicircles, …) are on FitEncoder._internals, on the
@@ -9,9 +8,8 @@
  * loadScripts evaluates that exact text with the file's URL, which is what
  * puts the file on the coverage report.
  *
- * Distance uses the canonical globalThis.haversineM from geo-utils.js (audit
- * #1262 / #7313), so geo-utils.js must run in the realm first — exactly as it
- * does in the browser load order; helpers/load.js's SCRIPT_DEPS lists geo-utils
+ * Distance uses the canonical globalThis.haversineM from geo-utils.js, so
+ * geo-utils.js must run in the realm first — exactly as it does in the browser load order; helpers/load.js's SCRIPT_DEPS lists geo-utils
  * as fit-encoder's dependency, so loadScripts('fit-encoder') pulls it in.
  * Cumulative-distance assertions call the same globalThis.haversineM the encoder uses.
  *

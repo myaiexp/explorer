@@ -17,12 +17,12 @@ import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
-// ── #1566 — mergeSection last-write-wins + account-switch wipe ─────────────────
+// ── mergeSection last-write-wins + account-switch wipe ─────────────────
 // The app calls mergeSection only from init Case 2 (URL matches stored accepted
 // username → GET → merge per section by updatedAt). The account-switch path is
 // Case 4/5 (URL present but stored username differs → confirm → wipe + populate).
 
-describe('#1566 mergeSection last-write-wins', () => {
+describe('mergeSection last-write-wins', () => {
     // Drive a single visits row through init Case 2 with a colliding id, varying
     // only the server row's updatedAt relative to the local row's.
     async function initCase2WithServerVisit(serverVisit) {
@@ -62,7 +62,7 @@ describe('#1566 mergeSection last-write-wins', () => {
         expect(merged[0].destName).toBe('local');
     });
 
-    test('geometry-omitted server row does not wipe local polylines (finding #7278)', async () => {
+    test('geometry-omitted server row does not wipe local polylines', async () => {
         // GET /:username returns metadata-only for old walks. Last-write-wins
         // on the whole row would replace local coords with null on every load.
         const coords = [[60, 25], [60.1, 25.1]];
@@ -87,7 +87,7 @@ describe('#1566 mergeSection last-write-wins', () => {
         expect(merged[0].returnRouteCoords).toEqual(ret);
     });
 
-    test('light favorite payload does not wipe local polylines (finding #7558)', async () => {
+    test('light favorite payload does not wipe local polylines', async () => {
         // GET /:username returns bookmark-sized payloads for old favorites
         // (dest coords, no routeCoords). Last-write-wins on the whole row
         // would drop the route this device still has.
@@ -191,7 +191,7 @@ describe('mergeSection with an id that names an Object.prototype member', () => 
     });
 });
 
-// ── account-switch data-loss guard (audit) ────────────────────────────────────
+// ── account-switch data-loss guard ────────────────────────────────────
 // Case 4/5 confirms, then downloads the new account and wipes+populates local
 // storage. The wipe is deferred into loadAccount's success path, so a GET that
 // fails AFTER the user confirmed (network error or non-ok) must leave the
@@ -208,8 +208,7 @@ describe('account switch: a failed download after confirm preserves local data',
         // bound to — the one the surviving local data belongs to. No foreign
         // account is bound, and the stored consent record is untouched. (It used
         // to only null the token, leaving the session 'anonymous' while
-        // localStorage still said accepted — the audit #5426 defect reached
-        // through the failure path instead of the cancel path.)
+        // localStorage still said accepted, the same defect the cancel path had.)
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
@@ -229,16 +228,16 @@ describe('account switch: a failed download after confirm preserves local data',
     });
 });
 
-// ── #2065 — favorites round-trip through cloud sync ────────────────────────────
+// ── Favorites round-trip through cloud sync ────────────────────────────
 // The server stores favorites as {id, username, payload, updatedAt} where payload is
 // the flat favorite blob (unlike visits/history/savedLocations, which have typed
 // columns and come back already-flat). On sync-down the client must UNWRAP payload
 // back to the flat shape the renderer reads (f.destLat, f.destName, …) — writing the
 // raw row verbatim leaves favorites as {id, payload:{…}}, so f.destLat is undefined.
-// The list renderer now skips that row instead of throwing (#7307), but the star
+// The list renderer now skips that row instead of throwing, but the star
 // button still needs the flat shape to match.
 
-describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
+describe('favorites round-trip (sync-down unwraps payload)', () => {
     const serverFavRow = {
         id: 'fav-1',
         username: 'rugged-pine-42',
@@ -272,7 +271,7 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
 
     test('non-favorite sections (visits) keep their flat fields — no payload unwrap', async () => {
         // Visits arrive flat (typed columns), so the payload unwrap must not
-        // touch them. They do go through normalizeVisit (#2735), which is a
+        // touch them. They do go through normalizeVisit, which is a
         // field-level gate and leaves a valid row's values as they are.
         await initSync(boundPage({
             reply: accountBody({
@@ -285,7 +284,7 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
     });
 });
 
-// ── section writes are quota-aware (audit #5397 / #5408) ─────────────────────
+// ── section writes are quota-aware ─────────────────────
 // mergeSection/populateSection used to call localStorage.setItem raw, skipping
 // storage.js's safeSetItem. That made a sync-down — the largest write the app
 // ever makes, since the cloud copy retains the full route geometry storage.js
@@ -406,7 +405,7 @@ describe('isLocalStorageEmpty', () => {
     });
 });
 
-// ── #2735 — trip rows land normalized, never raw ─────────────────────────────
+// ── Trip rows land normalized, never raw ─────────────────────────────
 // visit-shape.js owns what a usable trip row looks like, and importVisits
 // (visits-io.js) gates an uploaded backup file through it. The sync-down path
 // had no such gate: server rows went straight to writeStoredArray. Rows written
@@ -415,7 +414,7 @@ describe('isLocalStorageEmpty', () => {
 // visitRenderParts rejects; other readers still see the stored row, which is
 // why the sync-down gate exists.
 
-describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
+describe('cloud-synced trip rows go through normalizeVisit', () => {
     // boundPage is init Case 2: GET → mergeSection per section. Local storage is empty of trip rows, so what
     // lands in walk_visits / walk_history is exactly the normalized server rows.
 

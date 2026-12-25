@@ -43,7 +43,7 @@ describe('fetchPOIsInRadius — request shape', () => {
         expect(body).toEqual({
             startLat: START.lat, startLng: START.lng, minKm: 1, maxKm: 5, types: ['park'],
         });
-        // Finding #7559: a walker's start is usually their home, and nginx logs
+        // A walker's start is usually their home, and nginx logs
         // the query string. It must stay empty — coords ride in the body.
         expect(url.search).toBe('');
         expect(url.href).not.toContain('62.12');

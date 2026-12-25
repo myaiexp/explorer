@@ -1,4 +1,4 @@
-// Ported from helm's src/db/migrate-guard.test.ts (idea #3965). The refusal
+// Ported from helm's src/db/migrate-guard.test.ts. The refusal
 // copy differs — wander migrates in the server build, not deploy's generic step — so
 // the renderRefusal cases assert wander's own resolution path.
 import { describe, it, expect } from 'vitest';

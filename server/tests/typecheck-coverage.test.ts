@@ -1,4 +1,4 @@
-// What `tsc --noEmit` covers — the gap idea #4045 closed, pinned.
+// What `tsc --noEmit` covers, pinned.
 //
 // The base tsconfig used to include src/**/* alone, so the command a session types
 // before committing checked neither this directory nor scripts/. It reported clean

@@ -34,7 +34,7 @@ async function insertFavoriteWithPayload(
   });
 }
 
-describe('GET /api/:username favorite payload budget (finding #7558)', () => {
+describe('GET /api/:username favorite payload budget', () => {
   test('light keys are bookmark scalars — no route geometry, no catch-all blob', () => {
     expect(FAVORITE_LIGHT_KEYS).toContain('destLat');
     expect(FAVORITE_LIGHT_KEYS).not.toContain('routeCoords');

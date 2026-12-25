@@ -1,7 +1,6 @@
 /**
- * Tests for favorites.js — the star-button add/remove/list CRUD paths, which
- * had zero coverage before this file (audit finding #5400, favorites half),
- * plus name-vs-× clicks through real list-item.js (finding #7579).
+ * Tests for favorites.js — the star-button add/remove/list CRUD paths,
+ * plus name-vs-× clicks through real list-item.js.
  *
  * favorites.js is a non-module script that assigns globalThis.{toggleFavorite,
  * updateFavoriteBtn,deleteFavorite,renderFavoritesSection,sameFavoriteDest}. It
@@ -60,8 +59,8 @@ beforeEach(() => {
   globalThis.maybeRequestConsent = () => {};
   ({ putCalls, deleteCalls, setWriteOk } = installSyncedMirrorStubs());
 
-  // Real list-item.js so name-vs-× clicks exercise the production handlers
-  // (finding #7579). Other collaborators stay stubbed.
+  // Real list-item.js so name-vs-× clicks exercise the production handlers.
+  // Other collaborators stay stubbed.
   loadScripts('list-item', 'visit-shape', 'favorites');
 });
 
@@ -146,7 +145,7 @@ describe('toggleFavorite: new favorites go to the head', () => {
   });
 });
 
-describe('toggleFavorite: hard-quota write failure (audit #5721)', () => {
+describe('toggleFavorite: hard-quota write failure', () => {
   test('a failed put leaves the star inactive and stores nothing', () => {
     setWriteOk(false);
     currentSession = session({ id: 42, destLat: 60.1, destLng: 25.1 });
@@ -263,7 +262,7 @@ describe('renderFavoritesSection: visibility + rebuild', () => {
   });
 
   test('a row without finite dest coords is skipped instead of aborting first paint', () => {
-    // Finding #7307: destLat.toFixed on a missing/non-number dest threw out of
+    // destLat.toFixed on a missing/non-number dest threw out of
     // app.js's top-level init and skipped history, hash restore, and later work.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     localStorage.setItem(FAVORITES_KEY, JSON.stringify([

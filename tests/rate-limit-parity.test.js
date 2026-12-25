@@ -8,10 +8,9 @@
  * Both files carry reciprocal TWIN comments spelling out which parts MUST stay
  * behaviourally identical: the Bucket shape, refill()'s continuous accrual (incl.
  * the no-double-rate-burst property), the forwarding-header parsing (X-Real-IP,
- * else X-Forwarded-For's last hop, only from a trusted proxy — audit #1342 /
- * finding #7895), and the Retry-After deficit math. How a request earns that
- * trust is per-service (wander-api: its unix-socket listener, never loopback,
- * finding #10094; junctions-cache: its TRUSTED_PROXIES peer), so both are driven
+ * else X-Forwarded-For's last hop, only from a trusted proxy), and the Retry-After deficit math. How a request earns that
+ * trust is per-service (wander-api: its unix-socket listener, never loopback;
+ * junctions-cache: its TRUSTED_PROXIES peer), so both are driven
  * here through the one path they share — a TRUSTED_PROXIES peer. There is no shared package to
  * enforce this (separate lockfiles, separate boxes), so this test is the
  * enforcement — the sibling of tests/poi-catalog-parity.test.js.
@@ -148,7 +147,7 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
         expect((await drive(server, SIP)).blocked).toBe(false);
     });
 
-    test('behind a trusted proxy, both key on the LAST X-Forwarded-For hop (finding #7895)', async () => {
+    test('behind a trusted proxy, both key on the LAST X-Forwarded-For hop', async () => {
         const { junctions, server } = makePair();
 
         // Every drive() below comes from TRUSTED_PEER, so XFF is honored.
@@ -188,7 +187,7 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
         expect((await drive(server, undefined, TRUSTED_PEER, mapped)).blocked).toBe(false);
     });
 
-    test('behind a trusted proxy, both prefer X-Real-IP over XFF (finding #7895)', async () => {
+    test('behind a trusted proxy, both prefer X-Real-IP over XFF', async () => {
         const { junctions, server } = makePair();
 
         for (let i = 0; i < 60; i++) {
@@ -207,8 +206,8 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
     test('from an untrusted peer, both ignore X-Forwarded-For and key on the peer', async () => {
         const { junctions, server } = makePair();
 
-        // The bypass audit #1342 closed: a direct caller cycling XFF values used to
-        // mint a fresh bucket per value. Now the peer is the key, so 60 requests
+        // A direct caller cycling XFF values must not mint a fresh bucket per
+        // value. The peer is the key, so 60 requests
         // exhaust it no matter how many distinct XFF strings they carry.
         for (let i = 0; i < 60; i++) {
             await drive(junctions, `10.0.0.${i}`, UNTRUSTED_PEER);

@@ -85,7 +85,7 @@ export async function sendAs(
 
 // Hono `app.request` Env that simulates a request nginx delivered over
 // /run/wander-api.sock — the only path on which lib/client-ip.ts trusts
-// forwarding headers (audit #1342, finding #10094). Without it, client-supplied
+// forwarding headers. Without it, client-supplied
 // XFF / X-Real-IP is ignored and the rate-limit key is 'unknown'.
 export const TRUSTED_PROXY_ENV = { [PROXY_SOCKET_FLAG]: true } as const;
 

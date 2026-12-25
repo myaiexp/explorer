@@ -1,4 +1,4 @@
-// Unit tests for trusted-proxy client IP extraction (audit finding #1342, #10094).
+// Unit tests for trusted-proxy client IP extraction.
 import { describe, it, expect, afterEach } from 'vitest';
 import { Hono, type Context } from 'hono';
 import {
@@ -19,7 +19,7 @@ function appWith(handler: (c: Context) => Response) {
 // nginx over /run/wander-api.sock: index.ts sets the flag, and a unix peer has
 // no remoteAddress.
 const PROXY_SOCKET_ENV = { [PROXY_SOCKET_FLAG]: true };
-// Any local uid connecting to loopback TCP — never trusted (finding #10094).
+// Any local uid connecting to loopback TCP — never trusted.
 const LOOPBACK_ENV = { incoming: { socket: { remoteAddress: '127.0.0.1' } } };
 const PUBLIC_ENV = { incoming: { socket: { remoteAddress: '203.0.113.9' } } };
 
@@ -43,7 +43,7 @@ describe('isPlausibleIp', () => {
 });
 
 describe('isTrustedProxy', () => {
-  it('trusts no TCP peer by default — loopback included (finding #10094)', () => {
+  it('trusts no TCP peer by default — loopback included', () => {
     expect(isTrustedProxy('127.0.0.1')).toBe(false);
     expect(isTrustedProxy('::1')).toBe(false);
     expect(isTrustedProxy('::ffff:127.0.0.1')).toBe(false);
@@ -59,7 +59,7 @@ describe('isTrustedProxy', () => {
 });
 
 describe('clientIp', () => {
-  it('uses the last XFF hop when the peer is a trusted proxy (finding #7895)', async () => {
+  it('uses the last XFF hop when the peer is a trusted proxy', async () => {
     const app = appWith((c) => new Response(clientIp(c)));
     const res = await app.request(
       '/',
@@ -69,7 +69,7 @@ describe('clientIp', () => {
     expect(await res.text()).toBe('10.0.0.1');
   });
 
-  it('buckets an IPv6 client by /64 and leaves an IPv4-mapped address whole (finding #11552)', async () => {
+  it('buckets an IPv6 client by /64 and leaves an IPv4-mapped address whole', async () => {
     const app = appWith((c) => new Response(clientIp(c)));
     const v6 = await app.request(
       '/',
@@ -91,7 +91,7 @@ describe('clientIp', () => {
     expect(await hexMapped.text()).toBe('0:0:0:0:0:ffff:c000:201');
   });
 
-  it('prefers X-Real-IP over a spoofable XFF chain (finding #7895)', async () => {
+  it('prefers X-Real-IP over a spoofable XFF chain', async () => {
     const app = appWith((c) => new Response(clientIp(c)));
     const res = await app.request(
       '/',
@@ -112,7 +112,7 @@ describe('clientIp', () => {
     expect(await res.text()).toBe('unknown');
   });
 
-  it('ignores X-Real-IP / XFF from a loopback peer — any local uid (finding #10094)', async () => {
+  it('ignores X-Real-IP / XFF from a loopback peer — any local uid', async () => {
     const app = appWith((c) => new Response(clientIp(c)));
     for (const fresh of ['198.51.100.1', '198.51.100.2']) {
       const res = await app.request(
@@ -185,7 +185,7 @@ describe('clientIp', () => {
 });
 
 describe('clientIpForStorage', () => {
-  it('records the full IPv6 address, not the rate-limit /64 (finding #11552)', async () => {
+  it('records the full IPv6 address, not the rate-limit /64', async () => {
     const app = appWith((c) => new Response(String(clientIpForStorage(c))));
     const res = await app.request(
       '/',
@@ -205,7 +205,7 @@ describe('clientIpForStorage', () => {
     expect(await res.text()).toBe('203.0.113.5');
   });
 
-  it('records X-Real-IP over a spoofed XFF first hop (finding #7895)', async () => {
+  it('records X-Real-IP over a spoofed XFF first hop', async () => {
     const app = appWith((c) => new Response(String(clientIpForStorage(c))));
     const res = await app.request(
       '/',
@@ -226,7 +226,7 @@ describe('clientIpForStorage', () => {
     expect(await res.text()).toBe('null');
   });
 
-  it('returns null for a loopback peer — any local uid (finding #10094)', async () => {
+  it('returns null for a loopback peer — any local uid', async () => {
     const app = appWith((c) => new Response(String(clientIpForStorage(c))));
     const res = await app.request('/', { headers: { 'x-real-ip': '1.2.3.4' } }, LOOPBACK_ENV);
     expect(await res.text()).toBe('null');

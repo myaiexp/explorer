@@ -305,7 +305,7 @@ describe('outbox contract: a normalized row is one the API will accept', () => {
     });
 });
 
-describe('cloud contract: a client-rejected coord row cannot land (finding #7775)', () => {
+describe('cloud contract: a client-rejected coord row cannot land', () => {
     // Inverse of the outbox contract: a row normalizeVisit drops must also 400
     // at validateTripRow, so an authenticated PUT/import cannot persist coords
     // the client would never render.

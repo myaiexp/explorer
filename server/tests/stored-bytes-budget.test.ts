@@ -126,7 +126,7 @@ describe('stored byte estimate matches postgres', () => {
   });
 });
 
-describe('PUT per-account stored-bytes budget (finding #7756)', () => {
+describe('PUT per-account stored-bytes budget', () => {
   test('rejects a new favorite once stored jsonb is at MAX_STORED_BYTES', async () => {
     const account = await createTestAccount();
     await fillStoredBytes(account.username);
@@ -188,15 +188,15 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
   });
 });
 
-describe('POST /api/:username/import stored-bytes budget (finding #7756)', () => {
-  test('the import body cap cannot outgrow the stored budget (finding #12626)', () => {
+describe('POST /api/:username/import stored-bytes budget', () => {
+  test('the import body cap cannot outgrow the stored budget', () => {
     // A live POST is rejected by bodyLimit before the handler's quota runs,
     // so raising MAX_IMPORT_BODY_BYTES past MAX_STORED_BYTES is the change
     // that would make that quota load-bearing. This fails when the two drift.
     expect(MAX_IMPORT_BODY_BYTES).toBeLessThanOrEqual(MAX_STORED_BYTES);
   });
 
-  test('rejects an import whose incoming jsonb exceeds the stored budget and keeps the seeded row (finding #12626)', async () => {
+  test('rejects an import whose incoming jsonb exceeds the stored budget and keeps the seeded row', async () => {
     const account = await createTestAccount();
     await insertTestVisit(account.username, 'survivor');
 

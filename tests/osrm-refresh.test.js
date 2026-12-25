@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Pins deploy/shelly-osrm/osrm-refresh.sh and the osrm-foot.service contract
- * it feeds (idea #6517).
+ * it feeds.
  *
  * osrm-routed accepts a dataset only when its major.minor matches the binary
  * that built it. The native AUR binary and the weekly dataset moved on separate

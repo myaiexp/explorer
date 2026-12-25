@@ -129,7 +129,7 @@ describe('restoreResult — re-display must not persist', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  // Idea #3807, the restore half. computeRouteTotals substitutes the crow-flies
+  // The restore half. computeRouteTotals substitutes the crow-flies
   // distance for an absent return leg on a round trip, so re-displaying a stored
   // round trip that has an outbound but no return geometry added a straight line
   // ON TOP of a total that already covered the whole walk — the entry grew every
@@ -221,7 +221,7 @@ describe('buildAndDisplay — successful build persists', () => {
     expect(displayRouteCalls[0].poiCategory).toBeNull();
   });
 
-  // Same rule as generate.js's gate (idea #3807): a round trip missing its
+  // Same rule as generate.js's gate: a round trip missing its
   // return leg is a part-fabricated total, so pick-on-map and shared-link
   // restores must not persist it either.
   test('does not persist a round trip whose return leg failed', async () => {
@@ -252,12 +252,12 @@ describe('buildAndDisplay — successful build persists', () => {
     expect(displayRouteCalls[0].poiCategory).toBe('activity');
   });
 
-  // #3663 — buildAndDisplay used to clearMap() before an awaited build. When
+  // buildAndDisplay used to clearMap() before an awaited build. When
   // that build threw (OSRM down, a junction fetch failing), displayRoute was
   // never reached, so the dashed straight-line fallback never ran either: the
   // user was left with a blank map while the result panel and the session still
   // described the route that had just been wiped off it. Nothing is destroyed
-  // until the replacement exists — the principle finding #7303 established for
+  // until the replacement exists — the same rule as
   // the spread reroute, applied to the two "we know where we're going" flows.
   test('a throwing build leaves the previous map view intact', async () => {
     globalThis.buildRouteForMode = async () => { throw new Error('OSRM down'); };
@@ -359,7 +359,7 @@ describe('buildAndDisplay — successful build persists', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  test('does not persist a truthy outbound with empty coords (finding #7926)', async () => {
+  test('does not persist a truthy outbound with empty coords', async () => {
     globalThis.buildRouteForMode = async () => ({
       outbound: { coords: [], duration: 1, distance: 1 }, return: null,
     });

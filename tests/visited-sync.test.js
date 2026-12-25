@@ -1,6 +1,6 @@
 /**
  * Tests for visited.js — toggleVisited's record/undo state machine,
- * updateVisitedCounter, and toggleVisitedLayer (finding #7784). visited.js is a
+ * updateVisitedCounter, and toggleVisitedLayer. visited.js is a
  * non-module script that assigns
  * globalThis.toggleVisited/toggleVisitedLayer/updateVisitedCounter; its free
  * identifiers (getVisits, syncedPut, syncedDelete, getCurrentSession,
@@ -8,12 +8,12 @@
  * the stubs installed on globalThis below — the same collaborators index.html
  * wires up at runtime — once helpers/load.js has evaluated it. snapshotSession
  * is the real pure helper from session.js (loaded with visited), not a
- * hand-copied field list (audit #6233).
+ * hand-copied field list.
  *
  * tests/mark-visited.test.js already pins the DERIVED half of this contract —
  * that the button label is read from session.visitId, never written directly.
  * This file pins the other half: the mutation path that sets/clears visitId
- * and keeps localStorage and the cloud outbox in lockstep (audit finding #5400).
+ * and keeps localStorage and the cloud outbox in lockstep.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -222,7 +222,7 @@ describe('toggleVisited — no session', () => {
   });
 });
 
-describe('toggleVisited — hard-quota write failure (audit #5721 #5711)', () => {
+describe('toggleVisited — hard-quota write failure', () => {
   // syncedPut/syncedDelete return false when writeStoredArray cannot reclaim
   // quota. Session/UI must not advance past a write that never landed — otherwise
   // the visited button lies, the counter/layer disagree, and cloud may receive a
