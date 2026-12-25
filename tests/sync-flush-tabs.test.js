@@ -6,14 +6,13 @@
  */
 
 import { describe, test, expect, vi, afterEach } from 'vitest';
-import { installSyncLifecycle, drainFlushPump, setupAccepted } from './helpers/sync-harness.js';
+import {
+    installSyncLifecycle, drainFlushPump, setupAccepted, OUTBOX_KEY, outbox,
+} from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
-const KEY = 'walk_sync_outbox';
-const queue = () => JSON.parse(localStorage.getItem(KEY) || '[]');
-const queuedIds = () => queue().map(e => e.id);
 const sent = () => global.fetch.mock.calls.map(([url, opts]) => `${opts.method} ${url.split('/').pop()}`);
 
 // Answers every request 204, but parks the first one until release() is called.
@@ -29,7 +28,7 @@ function parkFirstRequest() {
 
 // What another tab does when its own send of the head completes.
 function otherTabRemovesHead() {
-    localStorage.setItem(KEY, JSON.stringify(queue().slice(1)));
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox().slice(1)));
 }
 
 describe('queue changed by another tab while a request is in flight', () => {
@@ -45,13 +44,13 @@ describe('queue changed by another tab while a request is in flight', () => {
         await drainFlushPump();
 
         expect(sent()).toEqual(['PUT x', 'PUT y']);
-        expect(queue()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('entries queued without a queue id by an older version are matched by content', async () => {
         await setupAccepted('rugged-pine-42');
         const release = parkFirstRequest();
-        localStorage.setItem(KEY, JSON.stringify([
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify([
             { section: 'visits', op: 'put', id: 'x', data: { id: 'x' } },
             { section: 'visits', op: 'delete', id: 'y' },
         ]));
@@ -63,7 +62,7 @@ describe('queue changed by another tab while a request is in flight', () => {
         await drainFlushPump();
 
         expect(sent()).toEqual(['PUT x', 'DELETE y']);
-        expect(queue()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('an entry enqueued after the queue was cleared is not removed by the old request', async () => {
@@ -73,13 +72,13 @@ describe('queue changed by another tab while a request is in flight', () => {
         await drainFlushPump();
 
         // Same row, same content: only the queue id tells the two apart.
-        localStorage.removeItem(KEY);
+        localStorage.removeItem(OUTBOX_KEY);
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         release();
         await drainFlushPump();
 
         expect(sent()).toEqual(['PUT x', 'PUT x']);
-        expect(queue()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 });
 
@@ -106,7 +105,7 @@ describe('cross-tab flush lock', () => {
         grant();
         await drainFlushPump();
         expect(sent()).toEqual(['PUT y']);
-        expect(queue()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('holds the lock until the request has been answered', async () => {
@@ -123,7 +122,7 @@ describe('cross-tab flush lock', () => {
         release();
         await drainFlushPump();
         expect(released).toBe(true);
-        expect(queuedIds()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('a refused lock request backs off and retries instead of wedging the pump', async () => {
@@ -140,6 +139,6 @@ describe('cross-tab flush lock', () => {
         expect(global.fetch).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         expect(sent()).toEqual(['PUT x']);
-        expect(queue()).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 });

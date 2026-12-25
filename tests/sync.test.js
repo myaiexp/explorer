@@ -13,6 +13,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, drainFlushPump, setupAnonymous, setupAccepted, serverTrip,
     seedSync, initSync, setLocation, acceptedRecord, accountBody,
+    OUTBOX_KEY, outboxOf, createAccountRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
@@ -248,9 +249,7 @@ describe('WanderSync.init', () => {
             stored: {
                 walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
                 walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_sync_outbox: JSON.stringify([
-                    { section: 'visits', op: 'put', id: 'local-v', data: { id: 'local-v' } },
-                ]),
+                [OUTBOX_KEY]: outboxOf(['visits', 'put', 'local-v', { id: 'local-v' }]),
             },
             routes: { '/wander/api/mossy-fern-7': accountBody() },
         });
@@ -258,7 +257,7 @@ describe('WanderSync.init', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'mossy-fern-7',
         });
-        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
         const urls = global.fetch.mock.calls.map((c) => String(c[0]));
         expect(urls.some((u) => u.includes('/mossy-fern-7/visits/local-v'))).toBe(false);
     });
@@ -347,7 +346,7 @@ describe('WanderSync.mutate gating', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
         expect(fetchSpy).not.toHaveBeenCalled();
-        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
     });
 
     test('no-op when declined', async () => {
@@ -380,7 +379,7 @@ describe('WanderSync.decline', () => {
 describe('WanderSync.deleteAccount', () => {
     test('clears flag, outbox, strips URL, fires state-change', async () => {
         await setupAccepted('rugged-pine-42');
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([{ section: 'visits', op: 'put', id: 'x' }]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'x']));
         mockFetch({ 'DELETE /wander/api/rugged-pine-42': { status: 204 } });
         const replaceSpy = vi.spyOn(history, 'replaceState');
         const eventSpy = vi.fn();
@@ -388,7 +387,7 @@ describe('WanderSync.deleteAccount', () => {
         await expect(window.WanderSync.deleteAccount()).resolves.toBe('deleted');
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
-        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
         expect(eventSpy).toHaveBeenCalled();
         window.removeEventListener('wander-sync-state-change', eventSpy);
@@ -406,13 +405,13 @@ describe('WanderSync.deleteAccount', () => {
         await setupAccepted('rugged-pine-42');
         const visits = JSON.stringify([serverTrip({ id: 'mine' })]);
         localStorage.setItem('walk_visits', visits);
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([{ section: 'visits', op: 'put', id: 'mine' }]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'mine']));
         mockFetch({ 'DELETE /wander/api/rugged-pine-42': { status: 401 } });
         const replaceSpy = vi.spyOn(history, 'replaceState');
         await expect(window.WanderSync.deleteAccount()).resolves.toBe('disconnected');
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
-        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
         expect(localStorage.getItem('walk_visits')).toBe(visits);
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
     });
@@ -454,10 +453,7 @@ describe('WanderSync.deleteAccount', () => {
 describe('WanderSync.requestConsent', () => {
     test('falls back to window.confirm when no WanderSyncUI hook', async () => {
         seedSync({
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const result = await window.WanderSync.requestConsent();

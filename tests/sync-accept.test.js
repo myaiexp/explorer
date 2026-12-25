@@ -7,6 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, serverTrip, drainFlushPump, seedSync,
+    OUTBOX_KEY, createAccountRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
@@ -15,10 +16,7 @@ describe('WanderSync.accept', () => {
     test('generates UUID for legacy saved_locations missing id', async () => {
         seedSync({
             stored: { walk_saved_locations: JSON.stringify([{ label: 'home', value: 'Home St 1' }]) },
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         await window.WanderSync.accept();
         const stored = JSON.parse(localStorage.getItem('walk_saved_locations'));
@@ -31,10 +29,7 @@ describe('WanderSync.accept', () => {
         const eventSpy = vi.fn();
         window.addEventListener('wander-sync-state-change', eventSpy);
         seedSync({
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         await window.WanderSync.accept();
         // The secret token rides in the URL fragment so the link itself is the credential.
@@ -47,10 +42,7 @@ describe('WanderSync.accept', () => {
 
     test('does not write flag if import POST fails', async () => {
         seedSync({
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 500 },
-            },
+            routes: createAccountRoutes({ importReply: { status: 500 } }),
         });
         await expect(window.WanderSync.accept()).rejects.toThrow();
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
@@ -65,8 +57,7 @@ describe('WanderSync.accept', () => {
     test.each([[413], [500], ['OFFLINE']])('import failing with %s deletes the new account', async (failure) => {
         seedSync({
             routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': failure === 'OFFLINE' ? failure : { status: failure },
+                ...createAccountRoutes({ importReply: failure === 'OFFLINE' ? failure : { status: failure } }),
                 ['DELETE ' + DELETE_URL]: { status: 204 },
             },
         });
@@ -83,8 +74,7 @@ describe('WanderSync.accept', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         seedSync({
             routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 413 },
+                ...createAccountRoutes({ importReply: { status: 413 } }),
                 ['DELETE ' + DELETE_URL]: cleanup,
             },
         });
@@ -93,17 +83,14 @@ describe('WanderSync.accept', () => {
     });
 
     test('a failed account creation has nothing to delete', async () => {
-        seedSync({ routes: { 'POST /wander/api/accounts': { status: 429 } } });
+        seedSync({ routes: createAccountRoutes({ createReply: { status: 429 } }) });
         await expect(window.WanderSync.accept()).rejects.toThrow();
         expect(deletes()).toHaveLength(0);
     });
 
     test('an error after the account is recorded does not delete it or drop its token', async () => {
         seedSync({
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
         await expect(window.WanderSync.accept()).rejects.toThrow('SecurityError');
@@ -115,10 +102,7 @@ describe('WanderSync.accept', () => {
         // 5 MiB on a slow mobile uplink takes longer than FETCH_TIMEOUT_MS.
         const timed = vi.spyOn(globalThis, 'fetchWithTimeout');
         seedSync({
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         await window.WanderSync.accept();
         const ms = (part) => timed.mock.calls.find(([url]) => url.endsWith(part))[2];
@@ -142,10 +126,7 @@ describe('WanderSync.accept', () => {
                 walk_saved_locations: JSON.stringify([withId, legacy]),
                 walk_history: JSON.stringify([trip]),
             },
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         await window.WanderSync.accept();
 
@@ -173,10 +154,7 @@ describe('WanderSync.accept', () => {
         const unusable = serverTrip({ id: 'visit-3', destLat: null });
         seedSync({
             stored: { walk_visits: JSON.stringify([good, numeric, unusable]) },
-            routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-                'POST /wander/api/rugged-pine-42/import': { status: 204 },
-            },
+            routes: createAccountRoutes(),
         });
         await expect(window.WanderSync.accept()).resolves.toEqual({ skipped: 1 });
 
@@ -189,7 +167,7 @@ describe('WanderSync.accept', () => {
     test('fails, rather than upload ids this device does not hold, when they cannot be stored', async () => {
         seedSync({
             stored: { walk_visits: JSON.stringify([serverTrip({ id: 5 })]) },
-            routes: { 'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' } },
+            routes: createAccountRoutes(),
         });
         const write = vi.spyOn(globalThis, 'writeStoredArray').mockReturnValue(false);
         await expect(window.WanderSync.accept()).rejects.toThrow(/repaired/);
@@ -207,7 +185,7 @@ describe('changes made while the upload is in flight', () => {
         seedSync({
             stored: { walk_visits: JSON.stringify([serverTrip({ id: 'old' })]) },
             routes: {
-                'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
+                ...createAccountRoutes(),
                 'PUT /wander/api/rugged-pine-42/visits/new': { status: 204 },
                 'DELETE /wander/api/rugged-pine-42/visits/old': { status: 204 },
                 'DELETE /wander/api/rugged-pine-42': { status: 204 },
@@ -250,7 +228,7 @@ describe('changes made while the upload is in flight', () => {
         window.WanderSync.mutate('visits', 'put', 'new', serverTrip({ id: 'new' }));
         await drainFlushPump();
         expect(rowRequests()).toEqual([]);
-        expect(localStorage.getItem('walk_sync_outbox')).toBeNull();
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
     });
 
     test('are still sent when the address bar cannot be updated', async () => {

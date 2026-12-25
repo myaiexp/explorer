@@ -101,6 +101,13 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 
 One page load is `initSync({ path, hash, stored, routes })`: it seeds the URL, localStorage and fetch table, loads the scripts and runs `init()`. `seedSync` takes the same argument and stops before `init()`, for a test that installs a spy or a storage fault in between. Write the seeds with `acceptedRecord(username, token)` and `accountBody({ visits })` (sections not named are empty), so the consent-record and snapshot shapes stay in the harness; spell a body out only when a missing section is the point. `setupAccepted(username)` is the shorthand for an already-synced empty account.
 
+The harness also owns the queue and account-creation shapes:
+
+- `outbox()` is the parsed queue (`[]` when nothing is stored). `outboxOf(['visits', 'put', 'x', row], …)` is the stored string for a seed, each entry given as `WanderSync.mutate`'s arguments; use it as `stored: { [OUTBOX_KEY]: outboxOf(…) }`. Write a raw entry under `OUTBOX_KEY` only when the test is about a legacy or malformed stored value, such as an entry with no queue id.
+- `createAccountRoutes({ username, token, createReply, importReply })` is the pair of routes `accept()` needs, both succeeding by default. Pass it as `routes`, or spread it next to other routes.
+
+Settle the pump with `drainFlushPump()` under real timers: zero-delay reschedules are microtasks, so it sends everything that is due. Under fake timers use `flushMicrotasks()`, which covers one attempt, and `vi.advanceTimersByTimeAsync()` for backoff and `Retry-After` waits, the only pump delays that use a timer.
+
 ## Fetch stubs
 
 `helpers/fetch-stub.js` holds the generic pieces: `jsonResponse(body, {status, headers})` (`ok` derived from `status` and `headers` always a real `Headers`, as on a real Response — sync reads `Retry-After`), `installCannedFetch(reply)` (one reply for every call, or `{ throw: err }`), `requestOf(fetchMock)` (the single request as `{url, init, body}`, body parsed), `abortError()` (the one `AbortError`), and `stalledFetch()` / `stalledFetch('body')` (never settles until `init.signal` aborts — the request itself, or `json()` after a 200). `helpers/osrm-fetch.js` holds the OSRM wire fixtures — `routeBody`, `parseRouteWaypoints`, `echoRoute`, `echoNearest` — so a change to the `/foot/` URL layout or the GeoJSON body lands once, not once per OSRM suite.

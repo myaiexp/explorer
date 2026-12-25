@@ -8,7 +8,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, mockFetch, drainFlushPump,
-    acceptedRecord, accountBody, serverTrip, bearerOf,
+    acceptedRecord, accountBody, serverTrip, bearerOf, OUTBOX_KEY, outboxOf,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -75,7 +75,7 @@ describe('storage event', () => {
     test('binds the tab, fires state-change and drains the queue', async () => {
         await initSync();
         okFetch();
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([{ section: 'visits', op: 'delete', id: 'x' }]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'delete', 'x']));
         const onChange = vi.fn();
         window.addEventListener('wander-sync-state-change', onChange);
         otherTabStores(CREATED);
@@ -279,7 +279,7 @@ describe('switched by another tab during init()', () => {
             if (o.method !== 'GET') return Promise.resolve(jsonResponse({}, { status: 204 }));
             window.WanderSync.mutate('visits', 'delete', 'before');
             otherTabStores(JSON.stringify(OTHER));
-            localStorage.removeItem('walk_sync_outbox');
+            localStorage.removeItem(OUTBOX_KEY);
             window.WanderSync.mutate('visits', 'delete', 'after');
             return Promise.resolve(reply);
         });

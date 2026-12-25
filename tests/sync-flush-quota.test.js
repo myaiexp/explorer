@@ -9,13 +9,14 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import {
     installSyncLifecycle, loadSync, drainFlushPump, setupAccepted, accountBody,
+    OUTBOX_KEY, outbox,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
-const queuedIds = () => JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]').map(e => e.id);
+const queuedIds = () => outbox().map(e => e.id);
 const mutate = (...args) => window.WanderSync.mutate(...args);
 // Local row first, then the mutation — the order sync-helpers.js writes in.
 const localVisits = () => JSON.parse(localStorage.getItem('walk_visits') || '[]');
@@ -187,7 +188,7 @@ describe('a held put does not keep a second copy of the row', () => {
         const server = installServer({ rows: ['old'], cap: 1 });
         put('a', { routeCoords: line });
         await drainFlushPump();
-        expect(localStorage.getItem('walk_sync_outbox').length).toBeLessThan(200);
+        expect(localStorage.getItem(OUTBOX_KEY).length).toBeLessThan(200);
 
         del('old');
         await drainFlushPump();
@@ -199,14 +200,14 @@ describe('a held put does not keep a second copy of the row', () => {
         await setupAccepted('rugged-pine-42');
         const server = installServer({ rows: ['old'], cap: 1 });
         saveVisits([{ id: 'a', routeCoords: line }]);
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify([
             { section: 'visits', op: 'put', id: 'a', data: { id: 'a', routeCoords: line } },
         ]));
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
 
         expect(server.log).toEqual(['PUT a 409']);
-        expect(localStorage.getItem('walk_sync_outbox').length).toBeLessThan(200);
+        expect(localStorage.getItem(OUTBOX_KEY).length).toBeLessThan(200);
     });
 
     test('keeps the payload when the row is not in local storage', async () => {

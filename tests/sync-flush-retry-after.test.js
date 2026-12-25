@@ -6,12 +6,10 @@
  * nothing 1 ms before the expected delay, exactly one more request at it.
  */
 import { describe, test, expect, vi } from 'vitest';
-import { installSyncLifecycle, flushMicrotasks, setupAccepted } from './helpers/sync-harness.js';
+import { installSyncLifecycle, flushMicrotasks, setupAccepted, outbox } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
-
-const outbox = () => JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]');
 
 async function expectRetryAfter(headers, delayMs) {
     vi.useFakeTimers();

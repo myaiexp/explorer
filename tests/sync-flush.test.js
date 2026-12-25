@@ -12,6 +12,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, mockFetchOffline, drainFlushPump, flushMicrotasks,
     setupAccepted, initSync, acceptedRecord,
+    OUTBOX_KEY, outbox, outboxOf,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -33,9 +34,7 @@ describe('outbox resume on startup (audit)', () => {
         await initSync({
             stored: {
                 walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_sync_outbox: JSON.stringify([
-                    { section: 'visits', op: 'put', id: 'uuid-stranded', data: { id: 'uuid-stranded' } },
-                ]),
+                [OUTBOX_KEY]: outboxOf(['visits', 'put', 'uuid-stranded', { id: 'uuid-stranded' }]),
             },
             routes: { 'PUT /wander/api/rugged-pine-42/visits/uuid-stranded': { status: 204 } },
         });
@@ -44,23 +43,21 @@ describe('outbox resume on startup (audit)', () => {
             c => (c[1] && c[1].method) === 'PUT' && c[0] === '/wander/api/rugged-pine-42/visits/uuid-stranded'
         );
         expect(putCall).toBeTruthy();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('a queued row holding text the server cannot store is repaired and sent', async () => {
         await initSync({
             stored: {
                 walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_sync_outbox: JSON.stringify([
-                    { section: 'history', op: 'put', id: 'h1', data: { id: 'h1', destName: 'a\0b' } },
-                ]),
+                [OUTBOX_KEY]: outboxOf(['history', 'put', 'h1', { id: 'h1', destName: 'a\0b' }]),
             },
             routes: { 'PUT /wander/api/rugged-pine-42/history/h1': { status: 204 } },
         });
         await drainFlushPump();
         const put = global.fetch.mock.calls.find(c => c[1] && c[1].method === 'PUT');
         expect(JSON.parse(put[1].body)).toEqual({ id: 'h1', destName: 'ab' });
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('init does NOT flush a stray outbox when not accepted (anonymous)', async () => {
@@ -68,14 +65,12 @@ describe('outbox resume on startup (audit)', () => {
         global.fetch = fetchSpy;
         await initSync({
             stored: {
-                walk_sync_outbox: JSON.stringify([
-                    { section: 'visits', op: 'put', id: 'uuid-x', data: { id: 'uuid-x' } },
-                ]),
+                [OUTBOX_KEY]: outboxOf(['visits', 'put', 'uuid-x', { id: 'uuid-x' }]),
             },
         });
         await drainFlushPump();
         expect(fetchSpy).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
     });
 });
 
@@ -87,7 +82,7 @@ describe('outbox enqueue and per-status handling', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-1': { status: 204 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('outbox persists to localStorage before flush resolves', async () => {
@@ -95,7 +90,7 @@ describe('outbox enqueue and per-status handling', () => {
         mockFetchOffline();
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         // Synchronous check — outbox is written before async flush fires
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
     });
 
     test('does not schedule flush when the outbox write returns false (audit #5721)', async () => {
@@ -105,7 +100,7 @@ describe('outbox enqueue and per-status handling', () => {
         await setupAccepted('rugged-pine-42');
         const realWrite = globalThis.writeStoredArray;
         globalThis.writeStoredArray = (key, arr) => {
-            if (key === 'walk_sync_outbox') return false;
+            if (key === OUTBOX_KEY) return false;
             return realWrite(key, arr);
         };
         try {
@@ -117,7 +112,7 @@ describe('outbox enqueue and per-status handling', () => {
 
             expect(fetchSpy).not.toHaveBeenCalled();
             // Prior durable state is unchanged — the failed write left nothing new.
-            expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+            expect(outbox()).toEqual([]);
         } finally {
             // Direct assignment (not a vi.spy) — restore so later tests don't
             // inherit a permanently-failing outbox writer.
@@ -135,8 +130,8 @@ describe('outbox enqueue and per-status handling', () => {
 
         const realWrite = globalThis.writeStoredArray;
         globalThis.writeStoredArray = (key, arr) => {
-            if (key === 'walk_sync_outbox') {
-                const current = JSON.parse(localStorage.getItem(key) || '[]');
+            if (key === OUTBOX_KEY) {
+                const current = outbox();
                 if (arr.length < current.length) return false;
             }
             return realWrite(key, arr);
@@ -152,7 +147,7 @@ describe('outbox enqueue and per-status handling', () => {
             await flushMicrotasks();
 
             expect(callCount).toBe(1);
-            expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+            expect(outbox()).toHaveLength(1);
 
             // scheduleFlush(0) after the failed shift would have already fired a
             // second PUT during flushMicrotasks. The pump must wait for the
@@ -164,7 +159,7 @@ describe('outbox enqueue and per-status handling', () => {
             await flushMicrotasks();
 
             expect(callCount).toBe(2);
-            expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+            expect(outbox()).toHaveLength(1);
         } finally {
             globalThis.writeStoredArray = realWrite;
         }
@@ -176,7 +171,7 @@ describe('outbox enqueue and per-status handling', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-bad': { status: 400 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-bad', { id: 'uuid-bad' });
         await drainFlushPump();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toHaveLength(0);
+        expect(outbox()).toHaveLength(0);
         expect(warnSpy).toHaveBeenCalled();
     });
 });
@@ -194,7 +189,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         expect(deleteCall).toBeTruthy();
         expect(deleteCall[0]).toBe('/wander/api/rugged-pine-42/visits/uuid-del');
         expect(deleteCall[1].body).toBeUndefined();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('5xx triggers first backoff step (1000ms) then retry succeeds', async () => {
@@ -214,7 +209,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
 
         expect(callCount).toBe(1);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
 
         // BACKOFF_STEPS[0] is exactly 1000ms — retry must NOT fire before then.
         // Mutating the first backoff step (e.g. 1000 → 500) makes this RED.
@@ -225,7 +220,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
 
         expect(callCount).toBe(2);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toHaveLength(0);
+        expect(outbox()).toHaveLength(0);
     });
 
     // apiFetch rejection (network down, fetchWithTimeout AbortError) must
@@ -251,7 +246,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
 
         expect(callCount).toBe(1);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(999);
         expect(callCount).toBe(1);
@@ -260,7 +255,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
 
         expect(callCount).toBe(2);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toHaveLength(0);
+        expect(outbox()).toHaveLength(0);
     });
 
     test('consecutive 5xx escalate the backoff ladder (1000ms → 2000ms), not a constant 1s', async () => {
@@ -308,7 +303,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
         // Both enqueued synchronously before the async flush drains either
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(2);
+        expect(outbox()).toHaveLength(2);
 
         await drainFlushPump();
 
@@ -320,7 +315,7 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
             '/wander/api/rugged-pine-42/visits/uuid-1',
             '/wander/api/rugged-pine-42/visits/uuid-2',
         ]);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('_outbox.whenDrained() resolves once the queue drains (event-based, not polled)', async () => {
@@ -331,11 +326,11 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         });
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(2);
+        expect(outbox()).toHaveLength(2);
         // Awaiting the returned promise must resolve when settleFlushWaiters fires
         // on the fully-drained outbox — no 10 ms polling tick involved.
         await window.WanderSync._outbox.whenDrained();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     test('_outbox.whenDrained() resolves immediately when the outbox is already empty', async () => {
@@ -354,9 +349,7 @@ describe('flush pump recovery and single-flight guard', () => {
     // outbox key (audit #5399).
     test('online event triggers a flush of the pending outbox', async () => {
         await setupAccepted('rugged-pine-42');
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([
-            { section: 'visits', op: 'put', id: 'uuid-on', data: { id: 'uuid-on' } },
-        ]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'uuid-on', { id: 'uuid-on' }]));
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-on': { status: 204 } });
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
@@ -365,7 +358,7 @@ describe('flush pump recovery and single-flight guard', () => {
         const putCalls = global.fetch.mock.calls.filter(c => (c[1] && c[1].method) === 'PUT');
         expect(putCalls).toHaveLength(1);
         expect(putCalls[0][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-on');
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
     });
 
     // Two failed attempts leave the pump waiting out the 2000 ms step. While that
@@ -393,7 +386,7 @@ describe('flush pump recovery and single-flight guard', () => {
 
         expect(global.fetch).toHaveBeenCalledTimes(3);
         expect(global.fetch.mock.calls[2][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-1');
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(2000);
         await flushMicrotasks();
@@ -429,9 +422,7 @@ describe('flush pump recovery and single-flight guard', () => {
     test('a retired instance ignores online events and leaves the outbox alone', async () => {
         await setupAccepted('rugged-pine-42');
         const stale = window.WanderSync;
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([
-            { section: 'visits', op: 'put', id: 'uuid-stale', data: { id: 'uuid-stale' } },
-        ]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'uuid-stale', { id: 'uuid-stale' }]));
         const fetchSpy = vi.fn();
         global.fetch = fetchSpy;
 
@@ -441,7 +432,7 @@ describe('flush pump recovery and single-flight guard', () => {
         await drainFlushPump();
 
         expect(fetchSpy).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
     });
 
     // Two back-to-back mutations must not double-flush the first entry. A
@@ -470,9 +461,7 @@ describe('request path encoding', () => {
         await setupAccepted('rugged-pine-42');
         // Pre-fix path: /wander/api/rugged-pine-42/visits/../../accounts
         // → normalized by fetch to /wander/api/accounts, with the Bearer token.
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([
-            { section: 'visits', op: 'put', id: '../../accounts', data: { id: 'x' } },
-        ]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', '../../accounts', { id: 'x' }]));
         global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
@@ -486,9 +475,7 @@ describe('request path encoding', () => {
 
     test('section and username segments are encoded too', async () => {
         await setupAccepted('rugged-pine-42');
-        localStorage.setItem('walk_sync_outbox', JSON.stringify([
-            { section: 'visits/../favorites', op: 'delete', id: 'uuid-1' },
-        ]));
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits/../favorites', 'delete', 'uuid-1']));
         global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();

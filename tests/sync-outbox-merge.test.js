@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, acceptedRecord,
-    accountBody,
+    accountBody, OUTBOX_KEY, outboxOf,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -47,7 +47,8 @@ const requests = method => global.fetch.mock.calls
     .filter(([, opts = {}]) => (opts.method || 'GET') === method)
     .map(([url]) => url);
 
-// Reload a synced account with `outbox` queued and `account` on the server.
+// Reload a synced account with `outbox` (outboxOf's arguments) queued and `account`
+// on the server.
 async function reload({ outbox, account, local = {} }) {
     const routes = { [ACCOUNT_URL]: accountBody(account) };
     Object.values(ROUTES).forEach((route) => {
@@ -58,7 +59,7 @@ async function reload({ outbox, account, local = {} }) {
         path: '/wander/' + USER,
         stored: {
             walk_cloud_backup: OWN_RECORD,
-            walk_sync_outbox: JSON.stringify(outbox),
+            [OUTBOX_KEY]: outboxOf(...outbox),
             ...local,
         },
         routes,
@@ -68,7 +69,7 @@ async function reload({ outbox, account, local = {} }) {
 describe('Case 2 merge honours queued deletes', () => {
     test.each(Object.keys(SERVER_ROWS))('%s: a queued delete keeps the server row out of localStorage', async (section) => {
         await reload({
-            outbox: [{ section, op: 'delete', id: 'x' }],
+            outbox: [[section, 'delete', 'x']],
             account: { [section]: [SERVER_ROWS[section]] },
         });
         expect(stored(LOCAL_KEYS[section])).toEqual([]);
@@ -82,8 +83,8 @@ describe('Case 2 merge honours queued deletes', () => {
     test('a delete queued after a put wins: the last op on an id decides', async () => {
         await reload({
             outbox: [
-                { section: 'visits', op: 'put', id: 'x', data: { id: 'x' } },
-                { section: 'visits', op: 'delete', id: 'x' },
+                ['visits', 'put', 'x', { id: 'x' }],
+                ['visits', 'delete', 'x'],
             ],
             account: { visits: [SERVER_ROWS.visits] },
         });
@@ -92,7 +93,7 @@ describe('Case 2 merge honours queued deletes', () => {
 
     test('a delete in another section leaves a same-id row alone', async () => {
         await reload({
-            outbox: [{ section: 'favorites', op: 'delete', id: 'x' }],
+            outbox: [['favorites', 'delete', 'x']],
             account: { visits: [SERVER_ROWS.visits] },
         });
         expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
@@ -100,7 +101,7 @@ describe('Case 2 merge honours queued deletes', () => {
 
     test('rows with no queued mutation still merge in', async () => {
         await reload({
-            outbox: [{ section: 'visits', op: 'delete', id: 'other' }],
+            outbox: [['visits', 'delete', 'other']],
             account: { visits: [SERVER_ROWS.visits] },
         });
         expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
@@ -114,7 +115,7 @@ describe('Case 2 merge honours queued puts', () => {
 
     test('a queued put keeps the local row over a newer-stamped server row', async () => {
         await reload({
-            outbox: [{ section: 'visits', op: 'put', id: 'x', data: localVisit }],
+            outbox: [['visits', 'put', 'x', localVisit]],
             account: { visits: [{ ...SERVER_ROWS.visits, destName: 'stale server' }] },
             local: { walk_visits: JSON.stringify([localVisit]) },
         });
@@ -124,8 +125,8 @@ describe('Case 2 merge honours queued puts', () => {
     test('a put queued after a delete wins: the row was re-added locally', async () => {
         await reload({
             outbox: [
-                { section: 'visits', op: 'delete', id: 'x' },
-                { section: 'visits', op: 'put', id: 'x', data: localVisit },
+                ['visits', 'delete', 'x'],
+                ['visits', 'put', 'x', localVisit],
             ],
             account: { visits: [{ ...SERVER_ROWS.visits, destName: 'stale server' }] },
             local: { walk_visits: JSON.stringify([localVisit]) },
@@ -135,7 +136,7 @@ describe('Case 2 merge honours queued puts', () => {
 
     test('a queued put with no local row still takes the server row', async () => {
         await reload({
-            outbox: [{ section: 'visits', op: 'put', id: 'x', data: localVisit }],
+            outbox: [['visits', 'put', 'x', localVisit]],
             account: { visits: [SERVER_ROWS.visits] },
         });
         expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
@@ -172,7 +173,7 @@ describe('the pump waits for the merge', () => {
             path: '/wander/' + USER,
             stored: {
                 walk_cloud_backup: OWN_RECORD,
-                walk_sync_outbox: JSON.stringify([{ section: 'visits', op: 'delete', id: 'x' }]),
+                [OUTBOX_KEY]: outboxOf(['visits', 'delete', 'x']),
             },
             routes: { [ACCOUNT_URL]: { status: 500 }, ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} },
         });

@@ -8,7 +8,7 @@ import { describe, test, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { stubClipboard } from './helpers/clipboard-stub.js';
 import { loadScripts } from './helpers/load.js';
 import {
-    installSyncLifecycle, mockFetch, setupAccepted,
+    installSyncLifecycle, mockFetch, setupAccepted, createAccountRoutes,
 } from './helpers/sync-harness.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
@@ -118,10 +118,7 @@ describe('showConsentToast', () => {
     });
 
     test('Accept success settles accepted and does not persist declined', async () => {
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
+        mockFetch(createAccountRoutes());
         const decline = vi.spyOn(window.WanderSync, 'decline');
         const pending = globalThis.showConsentToast();
         const acceptBtn = button('Accept');
@@ -147,7 +144,7 @@ describe('showConsentToast', () => {
     });
 
     test('Accept failure settles declined without calling WanderSync.decline()', async () => {
-        mockFetch({ 'POST /wander/api/accounts': { status: 500 } });
+        mockFetch(createAccountRoutes({ createReply: { status: 500 } }));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const decline = vi.spyOn(window.WanderSync, 'decline');
         const pending = globalThis.showConsentToast();
@@ -167,8 +164,7 @@ describe('showConsentToast', () => {
 
     test('an upload over the size limit says so instead of promising a retry', async () => {
         mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 413 },
+            ...createAccountRoutes({ importReply: { status: 413 } }),
             'DELETE /wander/api/rugged-pine-42': { status: 204 },
         });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -185,10 +181,7 @@ describe('showConsentToast', () => {
         [2, 'Cloud backup enabled. 2 damaged entries could not be backed up and are on this device only.'],
     ])('says how many rows were left out of the backup (%i)', async (count, message) => {
         localStorage.setItem('walk_visits', JSON.stringify(Array(count).fill({ destName: 'no coordinates' })));
-        mockFetch({
-            'POST /wander/api/accounts': { username: 'rugged-pine-42', token: 'tok-rp42' },
-            'POST /wander/api/rugged-pine-42/import': { status: 204 },
-        });
+        mockFetch(createAccountRoutes());
         const pending = globalThis.showConsentToast();
         button('Accept').click();
         await expect(pending).resolves.toBe('accepted');

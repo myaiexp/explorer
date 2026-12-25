@@ -9,6 +9,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted, accountBody,
+    outbox, createAccountRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -33,7 +34,7 @@ describe('auth hard-stop (audit #6223)', () => {
 
         // Only the head was attempted; both entries remain queued.
         expect(callCount).toBe(1);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(2);
+        expect(outbox()).toHaveLength(2);
         expect(errors).toHaveLength(1);
         expect(errors[0]).toMatch(/authorization failed/i);
         expect(warnSpy).toHaveBeenCalled();
@@ -42,7 +43,7 @@ describe('auth hard-stop (audit #6223)', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-c', { id: 'uuid-c' });
         await drainFlushPump();
         expect(callCount).toBe(1);
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(3);
+        expect(outbox()).toHaveLength(3);
         // Still a single toast — not one per enqueue.
         expect(errors).toHaveLength(1);
     });
@@ -54,7 +55,7 @@ describe('auth hard-stop (audit #6223)', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-f': { status: 403 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-f', { id: 'uuid-f' });
         await drainFlushPump();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
         expect(errors).toHaveLength(1);
     });
 
@@ -79,13 +80,13 @@ describe('auth hard-stop (audit #6223)', () => {
 
         window.WanderSync.mutate('visits', 'put', 'uuid-resume', { id: 'uuid-resume' });
         await drainFlushPump();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox'))).toHaveLength(1);
+        expect(outbox()).toHaveLength(1);
         expect(putAttempts).toBe(1);
 
         // Rebind: init on accepted consent calls resume() and re-arms flush.
         await window.WanderSync.init();
         await drainFlushPump();
-        expect(JSON.parse(localStorage.getItem('walk_sync_outbox') || '[]')).toEqual([]);
+        expect(outbox()).toEqual([]);
         expect(putAttempts).toBe(2);
     });
 
@@ -106,8 +107,7 @@ describe('auth hard-stop (audit #6223)', () => {
         mockFetch({
             'PUT /wander/api/rugged-pine-42/visits/a': { status: 401 },
             'DELETE /wander/api/rugged-pine-42': { status: 401 },
-            'POST /wander/api/accounts': { username: 'quiet-lake-7', token: 'tok-ql7' },
-            'POST /wander/api/quiet-lake-7/import': { status: 204 },
+            ...createAccountRoutes({ username: 'quiet-lake-7', token: 'tok-ql7' }),
             'PUT /wander/api/quiet-lake-7/visits/b': { status: 204 },
         });
         window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });

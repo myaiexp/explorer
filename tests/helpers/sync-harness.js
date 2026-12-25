@@ -86,6 +86,8 @@ export function setLocalStorage(obj) {
 
 // ── fetch stubs ──────────────────────────────────────────────────────────────
 
+const ACCOUNTS_URL = '/wander/api/accounts';
+
 /** The Authorization header a request was sent with, or null. */
 export function bearerOf(init) {
     return new Headers(init?.headers).get('Authorization');
@@ -104,7 +106,7 @@ export function bearerOf(init) {
 export function mockFetch(routes) {
     global.fetch = vi.fn((url, opts = {}) => {
         const method = (opts.method || 'GET').toUpperCase();
-        if (url !== '/wander/api/accounts' && !/^Bearer \S+$/.test(bearerOf(opts) ?? '')) {
+        if (url !== ACCOUNTS_URL && !/^Bearer \S+$/.test(bearerOf(opts) ?? '')) {
             return Promise.resolve(jsonResponse({ error: 'Unauthorized' }, { status: 401 }));
         }
         const keyed = method + ' ' + url;
@@ -128,20 +130,15 @@ export function mockFetchOffline() {
 
 // ── Draining ─────────────────────────────────────────────────────────────────
 
-// Drain the async pipeline so assertions run after sync.js has fully settled.
-// The flush pump handles one entry per setTimeout(0) "tick" — each successful
-// upsert reschedules the next via scheduleFlush(0) — so a fixed handful of awaits
-// is fragile: adding an async hop (or draining one more entry) could let a test
-// resolve before the flush completes and pass vacuously. Instead we yield a
-// generous, bounded number of real-timer macrotask turns; each turn fires one
-// pending setTimeout(0) and drains all microtasks around it, advancing the
-// reschedule chain by exactly one hop. FLUSH_TURNS is far above any realistic
-// chain depth (current max ~2 hops), so the helper stays correct as the pipeline
-// grows.
-// Safe only under real timers — every caller runs without fake timers (the
-// fake-timer tests drive the clock explicitly via advanceTimersByTimeAsync +
-// flushMicrotasks). Named for the job (macrotask pump drain), not "promises" —
-// classic flushPromises means microtask drainage (audit #5722).
+// Real-timer tests: let the flush pump run until it has nothing left to do now.
+// The pump sends one entry at a time, but scheduleFlush(0) queues the next send as
+// a microtask, so one macrotask turn runs the whole chain: every queued entry, its
+// (stubbed, already-resolved) reply and the reschedule after it. The number of turns
+// is therefore not a number of entries. The extra turns are margin for a stub or a
+// pipeline step that itself waits for a macrotask. A backoff or Retry-After wait is a
+// real setTimeout of a second or more and does not elapse here.
+// Under fake timers this never returns: drive the clock with
+// advanceTimersByTimeAsync and use flushMicrotasks.
 const FLUSH_TURNS = 20;
 export async function drainFlushPump() {
     for (let i = 0; i < FLUSH_TURNS; i++) {
@@ -149,13 +146,11 @@ export async function drainFlushPump() {
     }
 }
 
-// Settle one fake-timer flush hop: enqueue → scheduleFlush(0) → setTimeout →
-// flushNext → fetch().then. Depth 3 covers the microtask chain from the
-// scheduled callback through the fetch resolution into the .then that either
-// dequeues or arms the next backoff (audit #5723). One fewer and the first
-// fetch may not have fired yet. Not a substitute for drainFlushPump — that
-// advances real-timer macrotask reschedules; this only drains microtasks after
-// advanceTimersByTimeAsync (or the initial microtask-scheduled flush).
+// Fake-timer tests: run the attempt that is due now and stop before the next timer.
+// Advances n microtasks and never the clock. The default covers one attempt whose
+// reply is already resolved: flushNext sends the request, then the reply's handler
+// removes the entry or arms the backoff timer. It is not a drain: with more entries
+// queued it can stop partway through them. Use drainFlushPump for that.
 export async function flushMicrotasks(n = 3) {
     for (let i = 0; i < n; i++) await Promise.resolve();
 }
@@ -167,9 +162,45 @@ export function acceptedRecord(username, token) {
     return JSON.stringify({ state: 'accepted', username, token });
 }
 
+/** The localStorage key every tab's flush worker reads its queue from. */
+export const OUTBOX_KEY = 'walk_sync_outbox';
+
+/** The queued mutations, oldest first; [] when nothing is stored. */
+export function outbox() {
+    return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+}
+
+/**
+ * The stored walk_sync_outbox value holding these mutations, each written as
+ * WanderSync.mutate's arguments: outboxOf(['visits', 'put', 'x', { id: 'x' }]).
+ * Entries carry a queue id, as append() stores them. A test about an entry from
+ * before queue ids existed writes the raw string itself.
+ */
+export function outboxOf(...mutations) {
+    return JSON.stringify(mutations.map(([section, op, id, data]) => (
+        { queueId: crypto.randomUUID(), section, op, id, data })));
+}
+
 /** A GET /:username body: all four sections, empty unless overridden. */
 export function accountBody(sections) {
     return { visits: [], favorites: [], savedLocations: [], history: [], ...sections };
+}
+
+/**
+ * The mockFetch entries accept() needs: create the account, then import this
+ * device's rows. Pass a reply to make that request fail: a config such as
+ * { status: 413 }, or 'OFFLINE'.
+ */
+export function createAccountRoutes({
+    username = 'rugged-pine-42',
+    token = 'tok-rp42',
+    createReply = { username, token },
+    importReply = { status: 204 },
+} = {}) {
+    return {
+        ['POST ' + ACCOUNTS_URL]: createReply,
+        [`POST /wander/api/${username}/import`]: importReply,
+    };
 }
 
 /**
