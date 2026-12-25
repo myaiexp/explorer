@@ -92,7 +92,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
 | `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), and the toast half in `cloud-backup-ui.test.js` |
 | `sync-delete.js` | no own file — `sync.test.js` (`WanderSync.deleteAccount`), `sync-tabs.test.js` (deleting while another tab changes the consent record) |
-| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
+| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness

@@ -75,28 +75,6 @@ describe('WanderSync.init', () => {
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
     });
 
-    test('URL segment WITHOUT token fragment on a fresh device does NOT auto-load', async () => {
-        // No flag, empty localStorage, bare link (no #t=) → no credential, so the
-        // app cannot fetch the account. It must stay anonymous and issue no request.
-        const fetchSpy = vi.fn();
-        global.fetch = fetchSpy;
-        await initSync({ path: '/wander/rugged-pine-42' });
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(window.WanderSync.getState().state).toBe('anonymous');
-        expect(localStorage.getItem('walk_visits')).toBeNull();
-    });
-
-    test('malformed percent-encoded token fragment does not throw; falls through to no-token path', async () => {
-        // #t=% / #t=%ZZ throw URIError from decodeURIComponent unless caught —
-        // that used to abort WanderSync.init and skip first paint (finding #6222).
-        const fetchSpy = vi.fn();
-        global.fetch = fetchSpy;
-        await expect(initSync({ path: '/wander/rugged-pine-42', hash: '#t=%' })).resolves.toBeUndefined();
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(window.WanderSync.getState().state).toBe('anonymous');
-        expect(window.WanderSync.getState().token).toBeNull();
-    });
-
     test('corrupt walk_cloud_backup JSON stays anonymous without throwing or fetching', async () => {
         // Truncated or hand-edited consent blob: JSON.parse throws, readConsentRecord
         // returns null, and init treats the device as anonymous (finding #7927).
