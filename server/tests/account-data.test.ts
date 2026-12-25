@@ -70,7 +70,7 @@ describe('GET /api/:username', () => {
       destLng: 24.6559,
       destName: 'Forest trail',
       poiCategory: 'nature',
-      tripMode: 'loop',
+      tripMode: 'round',
       distance: 7.5,
       routeCoords: [[60.1699, 24.9384], [60.2055, 24.6559]],
       routeDuration: 5400,

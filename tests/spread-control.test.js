@@ -14,9 +14,9 @@
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { SPREAD, installRouteOptionsStub } from './helpers/route-options-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
-const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
 const OUTBOUND = { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 1200, duration: 700, steps: [] };
 const RETURN = { coords: [[62.2, 25.8], [62.1, 25.7]], distance: 1100, duration: 650, steps: [] };
 
@@ -54,12 +54,7 @@ beforeEach(() => {
 
     ({ errors, warnings } = installToastStubs());
     globalThis.getRouteColor = () => '#ff0000';
-    globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-        tripMode,
-        winterMode: false,
-        maxKm: 5,
-        spread: SPREAD,
-    }));
+    installRouteOptionsStub();
     clearRouteLines = vi.fn();
     globalThis.clearRouteLines = clearRouteLines;
     renderRouteTail = vi.fn(() => ({ totalWalkKm: 2.4 }));
@@ -127,10 +122,7 @@ describe('rerouteWithCurrentSpread', () => {
     test('preserves visitId, forwards the form options, and writes the new legs', async () => {
         const session = baseSession();
         setCurrentSession(session);
-        readRouteBuildOptions.mockReturnValue({
-            tripMode: 'round', winterMode: true,
-            maxKm: 5, spread: SPREAD, avoidBacktracking: true,
-        });
+        installRouteOptionsStub({ winterMode: true, avoidBacktracking: true });
 
         await rerouteWithCurrentSpread();
 

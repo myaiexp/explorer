@@ -8,6 +8,7 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
 import { resolve } from 'path';
 import { loadScripts } from './helpers/load.js';
+import { routeBuildOptions, installRouteOptionsStub } from './helpers/route-options-stub.js';
 
 const FORM_HTML = `
   <input id="spreadSlider" type="range" value="50">
@@ -87,6 +88,25 @@ describe('readRouteBuildOptions', () => {
         expect(readRouteBuildOptions('round').avoidBacktracking).toBe(true);
         document.getElementById('avoidBacktracking').checked = false;
         expect(readRouteBuildOptions('round').avoidBacktracking).toBe(false);
+    });
+});
+
+// Suites that fake the form read take their options from this stub, so it has to
+// return what the real function does.
+describe('helpers/route-options-stub.js', () => {
+    test.each(['round', 'one-way'])('defaults equal the real read of a default form (%s)', (tripMode) => {
+        expect(routeBuildOptions(tripMode)).toStrictEqual(readRouteBuildOptions(tripMode));
+    });
+
+    test('the installed stub applies overrides and echoes the trip mode', () => {
+        installRouteOptionsStub({ degraded: true });
+        expect(readRouteBuildOptions('one-way'))
+            .toStrictEqual(routeBuildOptions('one-way', { degraded: true }));
+        expect(readRouteBuildOptions('one-way').degraded).toBe(true);
+    });
+
+    test('an override that is not a build option throws', () => {
+        expect(() => routeBuildOptions('round', { smartRouting: true })).toThrow(/smartRouting/);
     });
 });
 

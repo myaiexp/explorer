@@ -16,9 +16,8 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { SPREAD, installRouteOptionsStub } from './helpers/route-options-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
-
-const SPREAD = { offsetKm: 1, spreadFactor: 0.5 };
 
 const FORM_HTML = `
   <input type="checkbox" id="winterMode">
@@ -46,12 +45,7 @@ beforeEach(() => {
     return { ...args };
   };
   globalThis.saveToHistory = (session) => { saveToHistoryCalls.push(session); };
-  globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-    tripMode,
-    winterMode: false,
-    maxKm: 5,
-    spread: SPREAD,
-  }));
+  installRouteOptionsStub();
   globalThis.buildRouteForMode = async (...args) => {
     buildRouteCalls.push(args);
     return {
@@ -299,11 +293,12 @@ describe('buildAndDisplay — successful build persists', () => {
   });
 
   test('spreads readRouteBuildOptions into buildRouteForMode', async () => {
-    const blob = {
-      tripMode: 'round', winterMode: true,
-      maxKm: 9, spread: { offsetKm: 2 }, avoidBacktracking: true,
+    // Every option differs from the stub's default, so a dropped one shows.
+    const options = {
+      winterMode: true, maxKm: 9, spread: { ...SPREAD, offsetMult: 0.4 },
+      degraded: true, avoidBacktracking: true,
     };
-    readRouteBuildOptions.mockReturnValue(blob);
+    installRouteOptionsStub(options);
 
     await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
       tripMode: 'round',
@@ -313,7 +308,7 @@ describe('buildAndDisplay — successful build persists', () => {
     });
 
     expect(readRouteBuildOptions).toHaveBeenCalledWith('round');
-    expect(buildRouteCalls[0][4]).toEqual(expect.objectContaining(blob));
+    expect(buildRouteCalls[0][4]).toEqual(expect.objectContaining({ tripMode: 'round', ...options }));
   });
 
   test('one-way helper result is forwarded into buildRouteForMode', async () => {

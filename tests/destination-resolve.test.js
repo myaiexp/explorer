@@ -20,6 +20,7 @@
 
 import { describe, test, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { SPREAD } from './helpers/route-options-stub.js';
 
 beforeAll(() => {
     // loop-quality is loaded for REAL, not faked: findBestLoop ranks candidates
@@ -273,7 +274,7 @@ describe('findBestLoop', () => {
     }
     const opts = (candidatePool) => ({
         candidatePool, dest: candidatePool[0], existingDests: [],
-        maxKm: 5, winterMode: false, spread: { offsetMult: 0.2, viaTs: [] }, onProgress: vi.fn(),
+        maxKm: 5, winterMode: false, spread: SPREAD, onProgress: vi.fn(),
     });
 
     test('early-exit: first sub-threshold overlap stops the retry loop', async () => {
@@ -351,7 +352,7 @@ describe('findBestLoop', () => {
     test('empty pool builds nothing and returns null', async () => {
         const best = await globalThis.findBestLoop(60, 24, {
             candidatePool: [], dest: undefined, existingDests: [],
-            maxKm: 5, winterMode: false, spread: {}, onProgress: vi.fn() });
+            maxKm: 5, winterMode: false, spread: SPREAD, onProgress: vi.fn() });
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         expect(best).toBeNull();
     });
@@ -382,7 +383,7 @@ describe('findBestLoop budget-aware ranking', () => {
     function optsFor(avoidBacktracking) {
         return {
             candidatePool: twoDests, dest: twoDests[0], existingDests: [], maxKm: 5,
-            winterMode: false, spread: { offsetMult: 0.2, viaTs: [] }, onProgress: vi.fn(),
+            winterMode: false, spread: SPREAD, onProgress: vi.fn(),
             avoidBacktracking,
         };
     }
@@ -447,7 +448,7 @@ describe('buildRouteForDestination', () => {
         });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [better], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false, onProgress: vi.fn() });
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false, onProgress: vi.fn() });
         expect(globalThis.buildRouteForMode).not.toHaveBeenCalled();
         expect(built.dest).toBe(better);
         expect(built.destName).toBe('Better');
@@ -458,7 +459,7 @@ describe('buildRouteForDestination', () => {
     test('round-trip with nothing built → undefined legs, null overlap', async () => {
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false, onProgress: vi.fn() });
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false, onProgress: vi.fn() });
         expect(built.dest).toBe(dest);
         expect(built.outbound).toBeUndefined();
         expect(built.return).toBeUndefined();
@@ -471,7 +472,7 @@ describe('buildRouteForDestination', () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'one-way', spread: {}, winterMode: true, onProgress: vi.fn() });
+            maxKm: 5, tripMode: 'one-way', spread: SPREAD, winterMode: true, onProgress: vi.fn() });
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({ tripMode: 'one-way', winterMode: false }));
@@ -487,7 +488,7 @@ describe('buildRouteForDestination', () => {
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
             onProgress: vi.fn(), degraded: true });
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
@@ -504,7 +505,7 @@ describe('buildRouteForDestination', () => {
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
             onProgress: vi.fn(), degraded: true, avoidBacktracking: true });
         expect(globalThis.buildRouteForMode).toHaveBeenCalledWith(60, 24, 61, 25, expect.objectContaining({
             degraded: true, avoidBacktracking: true }));
@@ -517,7 +518,7 @@ describe('buildRouteForDestination', () => {
         });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
             onProgress: vi.fn(), avoidBacktracking: true });
         expect(globalThis.buildJunctionLoop.mock.calls[0][4].avoidBacktracking).toBe(true);
     });
@@ -532,7 +533,7 @@ describe('buildRouteForDestination', () => {
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
         await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: pool, dest: pool[0], destName: 'a', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
             onProgress: vi.fn(), degraded: true });
         // findBestLoop would call buildJunctionLoop up to MAX_RETRY_ATTEMPTS (3)
         // times for this pool; degraded must never enter that loop at all.
@@ -546,7 +547,7 @@ describe('buildRouteForDestination', () => {
         });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: {}, winterMode: false,
+            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
             onProgress: vi.fn(), degraded: false });
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
         expect(globalThis.buildRouteForMode).not.toHaveBeenCalled();
@@ -557,7 +558,7 @@ describe('buildRouteForDestination', () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
         const built = await globalThis.buildRouteForDestination(60, 24, {
             candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'one-way', spread: {}, winterMode: true,
+            maxKm: 5, tripMode: 'one-way', spread: SPREAD, winterMode: true,
             onProgress: vi.fn(), degraded: true });
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];

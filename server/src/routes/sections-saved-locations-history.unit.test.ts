@@ -73,7 +73,7 @@ describe('history PUT', () => {
     const app = sectionsRoutes(db);
     const res = await app.request(
       '/alice/history/h1',
-      jsonReq('PUT', validTrip({ tripMode: 'loop', startLabel: 'Home' }))
+      jsonReq('PUT', validTrip({ tripMode: 'round', startLabel: 'Home' }))
     );
     expect(res.status).toBe(204);
     expect(ops[0].table).toBe(schema.history);
@@ -82,7 +82,7 @@ describe('history PUT', () => {
       id: 'h1',
       username: 'alice',
       date: '2026-06-02T10:00:00Z',
-      tripMode: 'loop',
+      tripMode: 'round',
       startLabel: 'Home',
       distance: 1234,
     });

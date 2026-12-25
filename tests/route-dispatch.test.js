@@ -13,6 +13,7 @@
 
 import { describe, test, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { SPREAD } from './helpers/route-options-stub.js';
 
 beforeAll(() => {
     loadScripts('route-dispatch');
@@ -164,7 +165,6 @@ describe('avoidBacktracking reaches every loop builder', () => {
     // between the #avoidBacktracking checkbox and the loop geometry for a spread
     // reroute, a pick-on-map build and a shared-link restore. Every test above
     // expects the default false; these pin the true path on each branch.
-    const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
 
     test('healthy round trip → buildJunctionLoop receives it', async () => {
         await globalThis.buildRouteForMode(60, 24, 61, 25, {

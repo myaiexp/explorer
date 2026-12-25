@@ -93,7 +93,7 @@ describe('visits optional fields round-trip', () => {
       startLabel: 'Home dock',
       destName: 'Hidden Lake',
       poiCategory: 'nature',
-      tripMode: 'loop',
+      tripMode: 'round',
       routeCoords,
       routeDuration: 1800,
       returnRouteCoords,
@@ -107,7 +107,7 @@ describe('visits optional fields round-trip', () => {
     expect(visit.startLabel).toBe('Home dock');
     expect(visit.destName).toBe('Hidden Lake');
     expect(visit.poiCategory).toBe('nature');
-    expect(visit.tripMode).toBe('loop');
+    expect(visit.tripMode).toBe('round');
     expect(visit.routeCoords).toEqual(routeCoords); // jsonb array preserved
     expect(visit.routeDuration).toBe(1800);
     expect(visit.returnRouteCoords).toEqual(returnRouteCoords);

@@ -77,7 +77,11 @@ describe('exportVisits', () => {
     });
 
     test('the file holds every stored visit, unchanged and in order', async () => {
-        const visits = [walk(), walk({ destName: 'Park', tripMode: 'oneway' }), walk({ returnRouteCoords: null })];
+        const oneWay = walk({
+            destName: 'Park', tripMode: 'one-way',
+            returnRouteCoords: null, returnRouteDistance: null, returnRouteDuration: null,
+        });
+        const visits = [walk(), oneWay, walk({ returnRouteCoords: null })];
         writeStoredArray(VISITS_KEY, visits);
         globalThis.exportVisits();
         expect(JSON.parse(await lastBlob.text())).toEqual(visits);

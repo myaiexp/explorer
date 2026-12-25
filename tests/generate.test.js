@@ -14,6 +14,7 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { SPREAD, routeBuildOptions, installRouteOptionsStub } from './helpers/route-options-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 const DEST = { lat: 61, lng: 25, name: 'Park' };
@@ -37,7 +38,6 @@ const FORM_HTML = `
   <div id="loading"><p></p></div>
 `;
 
-const SPREAD = { offsetMult: 0.5, viaTs: [0.25, 0.5, 0.75] };
 const OUTBOUND = { coords: [[60, 24], [61, 25]], distance: 3000, duration: 2000 };
 const RETURN = { coords: [[61, 25], [60, 24]], distance: 3000, duration: 2000 };
 
@@ -72,12 +72,7 @@ beforeEach(() => {
   globalThis.clearMap = () => { clearMapCalls++; };
   globalThis.saveSettings = () => { saveSettingsCalls++; };
   globalThis.getVisits = () => [{ destLat: 62, destLng: 26 }];
-  globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-    tripMode,
-    winterMode: false,
-    maxKm: parseFloat(document.getElementById('maxDistance').value),
-    spread: SPREAD,
-  }));
+  installRouteOptionsStub({ maxKm: 5.2 });
   globalThis.OVERLAP_BAD_THRESHOLD = 0.4;
   globalThis.POI_TYPES = [{ key: 'park' }, { key: 'cafe' }];
 
@@ -228,11 +223,7 @@ describe('straight-line scale', () => {
   test('avoid-backtracking round-trips divide by the wider 3.4 instead', async () => {
     document.getElementById('roundTrip').checked = true;
     document.getElementById('oneWay').checked = false;
-    readRouteBuildOptions.mockReturnValue({
-      tripMode: 'round', winterMode: false, spread: SPREAD,
-      maxKm: parseFloat(document.getElementById('maxDistance').value),
-      avoidBacktracking: true,
-    });
+    installRouteOptionsStub({ maxKm: 5.2, avoidBacktracking: true });
 
     await generate();
 
@@ -244,11 +235,7 @@ describe('straight-line scale', () => {
   test('one-way ignores it — there is no envelope to widen', async () => {
     document.getElementById('roundTrip').checked = false;
     document.getElementById('oneWay').checked = true;
-    readRouteBuildOptions.mockReturnValue({
-      tripMode: 'one-way', winterMode: false, spread: SPREAD,
-      maxKm: parseFloat(document.getElementById('maxDistance').value),
-      avoidBacktracking: true,
-    });
+    installRouteOptionsStub({ maxKm: 5.2, avoidBacktracking: true });
 
     await generate();
 
@@ -259,10 +246,7 @@ describe('straight-line scale', () => {
 
 describe('pipeline wiring', () => {
   test('happy path displays, persists, and forwards dests / modes / spread', async () => {
-    readRouteBuildOptions.mockReturnValue({
-      tripMode: 'round', winterMode: true,
-      maxKm: 5.2, spread: SPREAD,
-    });
+    installRouteOptionsStub({ maxKm: 5.2, winterMode: true });
 
     await generate();
 
@@ -307,10 +291,7 @@ describe('pipeline wiring', () => {
   });
 
   test('winterMode from the helper reaches dest-pool and buildRouteForDestination', async () => {
-    readRouteBuildOptions.mockReturnValue({
-      tripMode: 'round', winterMode: true,
-      maxKm: 5.2, spread: SPREAD,
-    });
+    installRouteOptionsStub({ maxKm: 5.2, winterMode: true });
 
     await generate();
 
@@ -327,10 +308,7 @@ describe('pipeline wiring', () => {
   // buildRouteForDestination too — dropping it would shrink the walk while the
   // loop kept the legacy geometry.
   test('avoidBacktracking from the helper reaches buildRouteForDestination', async () => {
-    readRouteBuildOptions.mockReturnValue({
-      tripMode: 'round', winterMode: false,
-      maxKm: 5.2, spread: SPREAD, avoidBacktracking: true,
-    });
+    installRouteOptionsStub({ maxKm: 5.2, avoidBacktracking: true });
 
     await generate();
 
@@ -639,15 +617,7 @@ describe('surpriseMe', () => {
 });
 
 describe('degraded routing (self-hosted OSRM unreachable)', () => {
-  function degradedOptions() {
-    globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-      tripMode,
-      winterMode: false,
-      maxKm: parseFloat(document.getElementById('maxDistance').value),
-      spread: SPREAD,
-      degraded: true,
-    }));
-  }
+  const degradedOptions = () => installRouteOptionsStub({ maxKm: 5.2, degraded: true });
 
   test('threads degraded into the route build', async () => {
     degradedOptions();
@@ -770,14 +740,8 @@ describe('the build that discovers the outage', () => {
     // falls back mid-flight, so the build IS degraded by the time it finishes.
     // It is also the slowest one (it pays the self-hosted timeout first), so
     // it is precisely the build that needs explaining.
-    let call = 0;
-    globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-      tripMode,
-      winterMode: false,
-      maxKm: parseFloat(document.getElementById('maxDistance').value),
-      spread: SPREAD,
-      degraded: call++ > 0,
-    }));
+    installRouteOptionsStub({ maxKm: 5.2, degraded: true })
+      .mockImplementationOnce((tripMode) => routeBuildOptions(tripMode, { maxKm: 5.2 }));
 
     await generate();
 
@@ -785,14 +749,8 @@ describe('the build that discovers the outage', () => {
   });
 
   test('passes degraded: false to that first build, as read before the latch tripped', async () => {
-    let call = 0;
-    globalThis.readRouteBuildOptions = vi.fn((tripMode) => ({
-      tripMode,
-      winterMode: false,
-      maxKm: parseFloat(document.getElementById('maxDistance').value),
-      spread: SPREAD,
-      degraded: call++ > 0,
-    }));
+    installRouteOptionsStub({ maxKm: 5.2, degraded: true })
+      .mockImplementationOnce((tripMode) => routeBuildOptions(tripMode, { maxKm: 5.2 }));
 
     await generate();
 

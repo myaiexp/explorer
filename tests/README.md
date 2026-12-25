@@ -111,6 +111,7 @@ A suite that routes by URL keeps its own installer, named for what it keys on: `
 
 - `helpers/storage-faults.js` — `failSetItem(predicate, makeError)` makes the selected `localStorage` writes throw (a `quotaError()` by default) and passes the rest through.
 - `helpers/toast-stubs.js` — `installToastStubs()` replaces `showError`, `showWarning` and `showSuccess` for the current test and returns what each received as `{ errors, warnings, successes }`. It restores the globals itself after the test, so a suite never assigns or deletes them; only `toast.test.js` and the on-screen-text cases in `generate.test.js` load the real `toast.js`.
+- `helpers/route-options-stub.js` — `installRouteOptionsStub(over)` fakes `readRouteBuildOptions` with a default form's options plus `over`; `routeBuildOptions(tripMode, over)` is the bare object and `SPREAD` its spread. `route-options.test.js` compares the defaults with the real function.
 - `helpers/clipboard-stub.js` — `stubClipboard(writeText)`; jsdom has no `navigator.clipboard`.
 - `helpers/source-const.js` — `numberConst(src, name)` reads a numeric constant out of source text for the parity suites.
 - `helpers/index-html.js` — `INDEX_HTML`, the real page as text; `helpers/loaded-scripts.js` — `loadedScripts()`, the source of every root script it loads.

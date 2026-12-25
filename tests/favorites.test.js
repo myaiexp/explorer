@@ -35,7 +35,7 @@ function session(overrides) {
     date: '2026-01-01T00:00:00.000Z',
     startLat: 60, startLng: 25, startLabel: 'Home',
     destLat: 60.1, destLng: 25.1, destName: 'Park',
-    tripMode: 'round-trip', distance: 3,
+    tripMode: 'round', distance: 3,
     ...overrides,
   };
 }
