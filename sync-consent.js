@@ -39,9 +39,9 @@
         // Rows changed while this tab had no account to queue them for, as
         // section → Set of ids. Another tab's accept() uploads the rows as they were
         // when it began, and no later merge uploads local-only rows, so a change made
-        // here during that upload reaches the cloud only by being replayed. In memory
-        // only: closing this tab before that account is stored loses the replay, and
-        // the change stays on this device.
+        // here during that upload has to be queued. That accept() queues what it finds
+        // changed in storage when it binds, even by a tab closed since. This covers what
+        // it cannot see: a change made later, while this tab was busy and not following.
         var _missed = new Map();
 
         function read() {
@@ -55,6 +55,12 @@
 
         function write(record) {
             localStorage.setItem(BACKUP_KEY, JSON.stringify(record));
+        }
+
+        // For a record whose account already holds every row on this device: when
+        // storage is full, trims old routes to make room. False when that is not enough.
+        function writeMakingRoom(record) {
+            return globalThis.safeSetItem(BACKUP_KEY, JSON.stringify(record));
         }
 
         function clear() {
@@ -144,6 +150,7 @@
         return {
             read: read,
             write: write,
+            writeMakingRoom: writeMakingRoom,
             clear: clear,
             account: account,
             boundElsewhere: boundElsewhere,

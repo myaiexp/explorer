@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * Tests for sync-repair.js — SyncRepair.prepareRows(section, rows), which makes a
- * stored section acceptable to POST /import. The server rejects the whole import
+ * stored section acceptable to POST /import, and settleRows(section, sent, rows),
+ * which gives the stored rows the uploaded ids and finds what changed since. The server rejects the whole import
  * over one bad row, so every uploaded row is checked against the real server
  * validators here, not against a copy of their rules.
  */
@@ -23,7 +24,16 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 beforeAll(() => { loadScripts('sync-repair'); });
 
-const prepare = (section, rows) => globalThis.SyncRepair.prepareRows(section, rows);
+const prepareRows = (section, rows) => globalThis.SyncRepair.prepareRows(section, rows);
+const settleRows = (section, sent, rows) => globalThis.SyncRepair.settleRows(section, sent, rows);
+
+// Upload rows and settle them unchanged: there is never anything more to send.
+function prepare(section, rows) {
+    const { upload, sent, skipped } = prepareRows(section, rows);
+    const { local, changed, puts, deletes } = settleRows(section, sent, rows);
+    expect({ puts, deletes }).toEqual({ puts: [], deletes: [] });
+    return { upload, skipped, local, changed };
+}
 
 function trip(over) {
     return {
@@ -174,5 +184,60 @@ describe('row contents', () => {
         expect(out.upload).toMatchObject([repaired]);
         expect(out).toMatchObject({ local: [row], changed: false, skipped: 0 });
         expectServerAccepts(section, out.upload);
+    });
+});
+
+describe('settleRows after a change', () => {
+    const place = (value, over) => ({ label: 'x', value, ...over });
+    // `edit` gets a copy of the rows and returns what is stored by the end of the upload.
+    function change(rows, edit, section = 'savedLocations') {
+        const { sent } = prepareRows(section, rows);
+        const now = edit(rows.map((row) => ({ ...row })));
+        return { ids: sent.map((row) => row.id), now, ...settleRows(section, sent, now) };
+    }
+
+    test('an added row is put, a removed one deleted, and nothing else is touched', () => {
+        const out = change([place('A', { id: 'a' }), place('B', { id: 'b' })],
+            ([a]) => [a, place('C', { id: 'c' })]);
+        expect(out).toMatchObject({ puts: ['c'], deletes: ['b'], changed: false });
+        expect(out.local).toEqual(out.now);
+    });
+
+    test('an edited row keeps its id, numeric or not', () => {
+        const out = change([place('A', { id: 'a' }), place('B', { id: 7 })],
+            (rows) => rows.map((row) => ({ ...row, label: 'edited' })));
+        expect(out).toMatchObject({ puts: ['a', '7'], deletes: [] });
+        expect(out.local.map((row) => row.id)).toEqual(['a', '7']);
+    });
+
+    test('an edited row that never had an id replaces the uploaded one', () => {
+        const out = change([place('A')], ([a]) => [{ ...a, label: 'edited' }]);
+        expect(out.deletes).toEqual(out.ids);
+        expect(out.puts).toEqual([out.local[0].id]);
+        expect(out.local[0].id).toMatch(UUID);
+        expect(out.local[0].id).not.toBe(out.ids[0]);
+    });
+
+    test('of two rows sharing an id, editing the first leaves the second its own', () => {
+        const out = change([place('A', { id: 'a' }), place('B', { id: 'a' })],
+            ([a, b]) => [{ ...a, label: 'edited' }, b]);
+        expect(out.local.map((row) => row.id)).toEqual(['a', out.ids[1]]);
+        expect(out).toMatchObject({ puts: ['a'], deletes: [] });
+    });
+
+    test('removing one of two identical rows deletes one', () => {
+        const out = change([place('A', { id: 'a' }), place('A', { id: 'a' })], ([a]) => [a]);
+        expect(out).toMatchObject({ puts: [], deletes: [out.ids[1]], local: [{ id: 'a' }] });
+    });
+
+    test('a removed row that was never uploaded is not deleted from the cloud', () => {
+        expect(change([place(null, { id: 'bad' })], () => [])).toMatchObject({ puts: [], deletes: [] });
+    });
+
+    test('only a visit may lose its geometry without that being a change', () => {
+        const drawn = trip({ routeCoords: [[62, 25], [63, 26]] });
+        const trim = ([row]) => [{ ...row, routeCoords: null }];
+        expect(change([drawn], trim, 'visits')).toMatchObject({ puts: [], changed: false });
+        expect(change([drawn], trim, 'history')).toMatchObject({ puts: ['v1'] });
     });
 });
