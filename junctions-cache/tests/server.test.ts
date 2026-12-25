@@ -238,6 +238,7 @@ describe('GET /junctions — query-string anchors refused', () => {
 // only prove the middleware is actually attached to the live routes. All requests
 // from a captured app.fetch share one bucket (no X-Forwarded-For ⇒ key "unknown"),
 // so exhausting the /junctions budget (60/min) yields a 429 on the 61st call.
+// The /logs limit is in logs-route.test.ts, the POST routes' in their own suites.
 
 describe('per-IP rate limiting', () => {
     test('/junctions 429s once the per-IP budget is exhausted (cache hits still count)', async () => {
@@ -250,5 +251,13 @@ describe('per-IP rate limiting', () => {
         expect(statuses.slice(0, 60).every(s => s === 200)).toBe(true); // budget = 60
         expect(statuses[60]).toBe(429);                                  // 61st blocked
         expect(fetchMock).toHaveBeenCalledTimes(1);                      // only the first miss fetched
+    });
+
+    // Date is frozen by the fake timers, so a slow run cannot earn a token back.
+    test('/health 429s on the 121st request in a minute', async () => {
+        const { fetch } = await loadServer();
+        const statuses: number[] = [];
+        for (let i = 0; i < 121; i++) statuses.push((await get(fetch, '/health')).status);
+        expect(statuses).toEqual([...Array(120).fill(200), 429]);
     });
 });

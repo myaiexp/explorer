@@ -175,6 +175,25 @@ describe('pipeline wiring', () => {
     expect(document.getElementById('notification').classList.contains('active')).toBe(false);
   });
 
+  // The form stays editable while geocoding is pending. The build has to use the
+  // budget that passed validation, not whatever the field holds afterwards.
+  test('a distance edited during geocoding does not change the budget being built', async () => {
+    installRouteOptionsStub({ maxKm: 99 });
+    resolveStart.mockImplementation(async () => {
+      document.getElementById('minDistance').value = '50';
+      document.getElementById('maxDistance').value = '99';
+      return { startLat: 60, startLng: 24, locationInput: 'Home' };
+    });
+
+    await generate();
+
+    expect(resolveOpts().straightMin).toBeCloseTo(1 / 2.6);
+    expect(resolveOpts().straightMax).toBeCloseTo(5.2 / 2.6);
+    expect(buildRouteForDestination).toHaveBeenCalledWith(60, 24, expect.objectContaining({
+      maxKm: 5.2,
+    }));
+  });
+
   test('clearMap runs before displayRoute, so the new route is not wiped', async () => {
     const order = [];
     const { clearMap: fakeClear, displayRoute: fakeDisplay } = globalThis;

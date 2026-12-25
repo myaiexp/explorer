@@ -94,14 +94,20 @@ describe('outbox flush DELETE / backoff / drain', () => {
         expect(outbox()).toHaveLength(0);
     });
 
-    test('consecutive 5xx escalate the backoff ladder (1000ms → 2000ms), not a constant 1s', async () => {
+    test('consecutive 5xx climb the whole backoff ladder and stay at the 60 s cap', async () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
-        // Server is persistently down — every attempt 500s.
+        // The second 60000 is the cap: the ladder has no step past it.
+        const waits = [1000, 2000, 4000, 8000, 16000, 60000, 60000];
+
+        // Every attempt 500s. A missing delay makes the pump retry in microtasks
+        // forever, which no test timeout can interrupt, so the server stops
+        // answering once the ladder is climbed.
         let callCount = 0;
         global.fetch = vi.fn(() => {
             callCount++;
+            if (callCount > waits.length + 1) { return new Promise(() => {}); }
             return Promise.resolve(jsonResponse({}, { status: 500 }));
         });
 
@@ -109,24 +115,15 @@ describe('outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
         expect(callCount).toBe(1);
 
-        // BACKOFF_STEPS[0] = 1000ms — the second attempt waits exactly that long.
-        await vi.advanceTimersByTimeAsync(999);
-        expect(callCount).toBe(1);
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-        expect(callCount).toBe(2);
-
-        // The second 5xx must ESCALATE to BACKOFF_STEPS[1] = 2000ms. Under the
-        // reset bug (_backoffMs zeroed at the top of .then) the ladder stayed at
-        // 1000ms, so a third attempt would fire here at +1000ms — assert it does
-        // NOT, and only fires at +2000ms.
-        await vi.advanceTimersByTimeAsync(1000);
-        expect(callCount).toBe(2);   // RED under the bug: would already be 3
-        await vi.advanceTimersByTimeAsync(999);
-        expect(callCount).toBe(2);
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-        expect(callCount).toBe(3);
+        for (const [i, wait] of waits.entries()) {
+            const label = `wait ${i + 1} (${wait} ms)`;
+            await vi.advanceTimersByTimeAsync(wait - 1);
+            expect(callCount, `${label}: sent early`).toBe(i + 1);
+            await vi.advanceTimersByTimeAsync(1);
+            await flushMicrotasks();
+            expect(callCount, `${label}: one retry when due`).toBe(i + 2);
+        }
+        expect(outbox()).toHaveLength(1);
     });
 
     test('two queued entries drain in order via post-flush reschedule', async () => {

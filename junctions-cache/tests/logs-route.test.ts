@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Integration tests for GET /logs (src/app.ts), driven through createApp():
-// n-param parsing and the LOGS_TOKEN bearer gate. log.js is mocked so the tests
+// n-param parsing, the LOGS_TOKEN bearer gate and the per-IP limit. log.js is mocked so the tests
 // can assert what getRecentLogs receives.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -108,5 +108,25 @@ describe('GET /logs — LOGS_TOKEN auth gate', () => {
         expect(status).toBe(200);
         expect(getRecentLogs).toHaveBeenCalledWith(5);
         expect(body).toEqual({ logs: [{ ts: 't', level: 'INFO', fields: {} }] });
+    });
+});
+
+// ── GET /logs — per-IP limit ──────────────────────────────────────────────────
+// The limiter runs before the token check, so it is what slows guessing of
+// LOGS_TOKEN. Date is frozen by the fake timers: a slow run earns no token back.
+
+describe('GET /logs — per-IP rate limit', () => {
+    test('refused requests spend the budget: the 31st in a minute → 429, right token or not', async () => {
+        process.env.LOGS_TOKEN = 'sekret';
+        const { fetch, getRecentLogs } = await loadServer();
+        const statuses: number[] = [];
+        for (let i = 0; i < 30; i++) {
+            statuses.push((await getWith(fetch, '/logs', { Authorization: `Bearer guess-${i}` })).status);
+        }
+        expect(statuses).toEqual(Array(30).fill(401));
+
+        const { status } = await getWith(fetch, '/logs', { Authorization: 'Bearer sekret' });
+        expect(status).toBe(429);
+        expect(getRecentLogs).not.toHaveBeenCalled();
     });
 });

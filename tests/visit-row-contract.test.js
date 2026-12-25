@@ -49,7 +49,8 @@ describe('outbox contract: a normalized row is one the API will accept', () => {
     test('every field normalizeVisit emits is server-acceptable', () => {
         for (const input of dirty) {
             const row = globalThis.normalizeVisit(input, NOW);
-            if (!row) continue;
+            // Every row above is repairable, so a null here is a walk lost.
+            expect(row, JSON.stringify(input).slice(0, 200)).not.toBeNull();
             const id = row.id ?? '00000000-0000-4000-8000-000000000000';
             expect(parseRowId(id)).toEqual({ id });
             expect(isIsoDate(row.date)).toBe(true);
