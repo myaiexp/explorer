@@ -12,10 +12,9 @@
 // boxes (this ships to shelly, that to the VPS), each with its own lockfile and
 // `--frozen-lockfile` deploy and its own per-package `tsc` rootDir, so there is
 // no workspace to share a package through. MIRROR any fix to the shared core in
-// BOTH files: the Bucket shape, refill()'s continuous accrual (incl. the
-// no-double-rate-burst property), the forwarding-header parsing (X-Real-IP, then
-// the last XFF hop), the Retry-After deficit math, the idle-≥-2-windows
-// staleness rule, and the cap on insert (evict stale, then refuse the new key).
+// BOTH files: the forwarding-header parsing (X-Real-IP, then the last XFF hop),
+// the Retry-After deficit math, and everything in bucket-map.ts, which has its own
+// twin (accrual, staleness, the cap on insert, the per-/48 cap).
 // Do NOT sync the per-service policy, which is intentionally different:
 // MAX_BUCKETS (10k here vs 50k there), the extra periodic sweeper there,
 // factory-owned vs module-level maps, and how a request earns trust for its
@@ -23,11 +22,7 @@
 // unix-socket listener there, which trusts no TCP peer at all.
 
 import type { Context, Next } from 'hono';
-
-interface Bucket {
-    tokens: number;
-    lastRefill: number;
-}
+import { BucketMap } from './bucket-map.js';
 
 const MINUTE = 60_000;
 // Hard ceiling per limiter. Far above any realistic active-client count, but
@@ -116,55 +111,30 @@ function clientAddress(c: Context): string {
         : (peer ?? 'unknown');
 }
 
-/** Key for the per-minute request limits: the IPv4 address or the IPv6 /64. */
+/** Key for the per-minute request limits: the IPv4 address or the IPv6 /64. Past
+ *  64 active /64s in one /48, the rest share a bucket on clientNetwork(). */
 export function clientIp(c: Context): string {
     return ipv6BucketKey(clientAddress(c));
 }
 
 /**
- * Key for the share of the Overpass slots and queue: like clientIp, but the IPv6
- * /48, because one customer can hold that many /64s and a handful of them would
- * fill the queue for everyone.
+ * Key for the share of the Overpass slots and queue, and for the request bucket a
+ * /48 shares once it has many active /64s: like clientIp, but the IPv6 /48, because
+ * one customer can hold 65,536 /64s. A handful of them would fill the Overpass
+ * queue for everyone, and 10,000 would fill a limiter's bucket map.
  */
 export function clientNetwork(c: Context): string {
     return ipv6BucketKey(clientAddress(c), 3);
 }
 
-// Continuously accrue tokens at limit/windowMs per ms, capped at limit. Unlike a
-// fixed window this never grants a full reset at a boundary, so a client cannot
-// drain the bucket and immediately drain it again (the classic double-rate burst).
-function refill(b: Bucket, limit: number, windowMs: number, now: number): void {
-    const elapsed = now - b.lastRefill;
-    if (elapsed <= 0) return;
-    b.tokens = Math.min(limit, b.tokens + (elapsed / windowMs) * limit);
-    b.lastRefill = now;
-}
-
-// Build an independent IP-keyed limiter middleware: `limit` requests per
-// `windowMs` per client IP. Each call owns its own bucket map, so endpoints get
-// separate budgets.
+// Build an independent limiter middleware: `limit` requests per `windowMs` per
+// client IP (IPv6: per /64, up to the per-/48 cap in bucket-map.ts). Each call owns
+// its own bucket map, so endpoints get separate budgets.
 export function ipRateLimit(limit: number, windowMs: number = MINUTE, maxBuckets: number = MAX_BUCKETS) {
-    const buckets = new Map<string, Bucket>();
+    const buckets = new BucketMap();
     return async (c: Context, next: Next): Promise<Response | void> => {
-        const now = Date.now();
-        const ip = clientIp(c);
-        let b = buckets.get(ip);
-        if (!b) {
-            if (buckets.size >= maxBuckets) {
-                // Evict buckets idle ≥ 2 windows (fully refilled ⇒ indistinguishable
-                // from never-seen) before admitting a new key.
-                for (const [k, bk] of buckets) {
-                    if (now - bk.lastRefill >= windowMs * 2) buckets.delete(k);
-                }
-                if (buckets.size >= maxBuckets) {
-                    return c.json({ error: 'Rate limit exceeded' }, 429);
-                }
-            }
-            b = { tokens: limit, lastRefill: now };
-            buckets.set(ip, b);
-        } else {
-            refill(b, limit, windowMs, now);
-        }
+        const b = buckets.claim(clientIp(c), clientNetwork(c), limit, windowMs, maxBuckets, Date.now());
+        if (!b) return c.json({ error: 'Rate limit exceeded' }, 429);
         if (b.tokens < 1) {
             const deficit = 1 - b.tokens;
             const secs = Math.max(1, Math.ceil((deficit / limit) * windowMs / 1000));

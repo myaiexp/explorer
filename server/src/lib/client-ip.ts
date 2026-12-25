@@ -151,8 +151,10 @@ export function clientIp(c: Context): string {
 }
 
 /**
- * Key for limits on what is stored (writes, accounts): like clientIp, but the IPv6
- * /48, because one customer can hold that many /64s. The same grouping as accounts.ip_source in schema.ts.
+ * Key for limits on what is stored (writes, accounts), and for the read budget a
+ * /48 shares once it has many active /64s: like clientIp, but the IPv6 /48, because
+ * one customer can hold that many /64s. The same grouping as accounts.ip_source in
+ * schema.ts.
  */
 export function clientNetwork(c: Context): string {
   return ipv6BucketKey(clientAddress(c), 3);

@@ -1,5 +1,6 @@
-// Writes and account creation are limited per IPv6 /48, so stepping through /64s gains nothing
-import { beforeEach, describe, expect, test } from 'vitest';
+// What stepping through the /64s of one IPv6 /48 gains: nothing for writes and account
+// creation, and at most 64 separate budgets for reads
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Hono } from 'hono';
 import {
   accountCreationRateLimit,
@@ -15,6 +16,7 @@ app.post('/accounts', accountCreationRateLimit(), (c) => c.body(null, 201));
 app.get('/read', readRateLimit(), (c) => c.body(null, 200));
 
 beforeEach(() => resetRateLimiter());
+afterEach(() => vi.useRealTimers());
 
 async function refusedOf(count: number, method: string, path: string, ip: (i: number) => string) {
   let refused = 0;
@@ -38,7 +40,25 @@ describe('one /64 per request inside one /48', () => {
     expect(await refusedOf(400, 'PUT', '/write', sameNetwork)).toBeGreaterThan(50);
   });
 
-  test('does not share the read limit, which stores nothing', async () => {
-    expect(await refusedOf(100, 'GET', '/read', sameNetwork)).toBe(0);
+  test('leaves each of the first 64 its own read limit; the rest share one', async () => {
+    vi.useFakeTimers();
+    expect(await refusedOf(64, 'GET', '/read', sameNetwork)).toBe(0);
+    expect(await refusedOf(61, 'GET', '/read', (i) => sameNetwork(64 + i))).toBe(1);
+    expect(await refusedOf(59, 'GET', '/read', () => sameNetwork(0))).toBe(0);
+    expect(await refusedOf(1, 'GET', '/read', () => '2001:db8:2:1::1')).toBe(0);
+  });
+
+  test('cannot fill the read map and lock out an unrelated client', async () => {
+    resetRateLimiter(100);
+    await refusedOf(200, 'GET', '/read', sameNetwork);
+    expect(await refusedOf(1, 'GET', '/read', () => '203.0.113.7')).toBe(0);
+  });
+
+  test('gets its own read limits again once its earlier /64s are idle', async () => {
+    vi.useFakeTimers();
+    await refusedOf(64, 'GET', '/read', sameNetwork);
+    vi.advanceTimersByTime(120_000);
+    // One shared budget would refuse the 61st of these; two own budgets refuse none.
+    expect(await refusedOf(80, 'GET', '/read', (i) => sameNetwork(64 + (i % 2)))).toBe(0);
   });
 });

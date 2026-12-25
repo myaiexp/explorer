@@ -64,7 +64,8 @@ Every read/write requires `Authorization: Bearer <token>` (or the
 `POST /api/accounts` is rate-limited at 10 creations/hour per network.
 
 "Network" here is the IPv4 address or the IPv6 /48, since one customer can hold a
-whole /48; read limits use the /64. The address is nginx's `X-Real-IP` only for
+whole /48; read limits use the /64, and past 64 active /64s in one
+/48 the rest share one read budget (`src/lib/bucket-map.ts`). The address is nginx's `X-Real-IP` only for
 requests that arrived on the
 proxy socket (`src/lib/client-ip.ts`). Every other connection — loopback TCP
 included, since any local uid can reach it — is keyed on its own peer address

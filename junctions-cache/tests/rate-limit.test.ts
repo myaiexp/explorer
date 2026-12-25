@@ -153,3 +153,58 @@ describe('ipRateLimit', () => {
         expect((await reqFrom(app, '9.9.9.9')).status).toBe(200);
     });
 });
+
+describe('one IPv6 /48 stepping through its /64s', () => {
+    const inNetwork = (i: number) => `2001:db8:1:${i.toString(16)}::1`;
+
+    function cappedApp(limit: number, maxBuckets?: number) {
+        const app = new Hono();
+        app.get('/x', ipRateLimit(limit, 60_000, maxBuckets), c => c.text('ok'));
+        return app;
+    }
+
+    test('cannot fill the bucket map and lock out an unrelated client', async () => {
+        const app = cappedApp(60, 100);
+        for (let i = 0; i < 200; i++) await reqFrom(app, inNetwork(i));
+        expect((await reqFrom(app, '203.0.113.7')).status).toBe(200);
+    });
+
+    test('gets 64 own budgets, then one shared by every further /64', async () => {
+        vi.useFakeTimers();
+        const app = cappedApp(2);
+        for (let i = 0; i < 64; i++) {
+            expect((await reqFrom(app, inNetwork(i))).status).toBe(200);
+        }
+        expect((await reqFrom(app, inNetwork(64))).status).toBe(200);
+        expect((await reqFrom(app, inNetwork(65))).status).toBe(200);
+        const refused = await reqFrom(app, inNetwork(66));
+        expect(refused.status).toBe(429);
+        expect(refused.headers.get('Retry-After')).toBe('30');
+        // A /64 that already has its own budget keeps it, and another /48 is unaffected.
+        expect((await reqFrom(app, inNetwork(0))).status).toBe(200);
+        expect((await reqFrom(app, '2001:db8:2:1::1')).status).toBe(200);
+    });
+
+    test('gets own budgets again once its earlier /64s are idle, though the map is not full', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(0);
+        const app = cappedApp(1);
+        for (let i = 0; i < 65; i++) await reqFrom(app, inNetwork(i));
+        expect((await reqFrom(app, inNetwork(65))).status).toBe(429);
+        vi.setSystemTime(120_000);
+        expect((await reqFrom(app, inNetwork(66))).status).toBe(200);
+        expect((await reqFrom(app, inNetwork(67))).status).toBe(200);
+    });
+
+    test('an idle bucket is evicted even when an older one is still in use', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(0);
+        const app = cappedApp(5, 2);
+        await reqFrom(app, '1.1.1.1');
+        await reqFrom(app, '1.1.1.2');
+        vi.setSystemTime(60_000);
+        await reqFrom(app, '1.1.1.1');
+        vi.setSystemTime(120_000);
+        expect((await reqFrom(app, '1.1.1.3')).status).toBe(200);
+    });
+});

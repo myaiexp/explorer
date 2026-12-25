@@ -6,8 +6,8 @@
  *   - junctions-cache/src/rate-limit.ts        (shelly microservice)
  *
  * Both files carry reciprocal TWIN comments spelling out which parts MUST stay
- * behaviourally identical: the Bucket shape, refill()'s continuous accrual (incl.
- * the no-double-rate-burst property), the forwarding-header parsing (X-Real-IP,
+ * behaviourally identical: bucket-map.ts beside each (continuous accrual, incl. the
+ * no-double-rate-burst property, and the per-/48 cap), the forwarding-header parsing (X-Real-IP,
  * else X-Forwarded-For's last hop, only from a trusted proxy), and the Retry-After deficit math. How a request earns that
  * trust is per-service (wander-api: its unix-socket listener, never loopback;
  * junctions-cache: its TRUSTED_PROXIES peer), so both are driven
@@ -185,6 +185,19 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
         // Dotted IPv4-mapped stays the full address, so it is not the /64 above.
         expect((await drive(junctions, undefined, TRUSTED_PEER, mapped)).blocked).toBe(false);
         expect((await drive(server, undefined, TRUSTED_PEER, mapped)).blocked).toBe(false);
+    });
+
+    test('both give one /48 the same number of own /64 budgets, then one shared budget', async () => {
+        const { junctions, server } = makePair();
+        const outcomes = { junctions: [], server: [] };
+        for (let i = 0; i < 130; i++) {
+            const ip = `2001:db8:1:${i.toString(16)}::1`;
+            outcomes.junctions.push(await drive(junctions, undefined, TRUSTED_PEER, ip));
+            outcomes.server.push(await drive(server, undefined, TRUSTED_PEER, ip));
+        }
+        // 64 own budgets + 60 shared requests, then refused with the same Retry-After.
+        expect(outcomes.junctions.findIndex((o) => o.blocked)).toBe(124);
+        expect(outcomes.server).toEqual(outcomes.junctions);
     });
 
     test('behind a trusted proxy, both prefer X-Real-IP over XFF', async () => {

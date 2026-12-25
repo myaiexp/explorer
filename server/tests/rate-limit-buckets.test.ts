@@ -263,9 +263,9 @@ describe('sweepStaleBuckets — bounded memory', () => {
 });
 
 // The cap used to be applied only by the 5-minute sweeper, so a
-// flood of fresh keys grew each map without bound in between. consume() now
+// flood of fresh keys grew each map without bound in between. BucketMap.claim()
 // enforces it on insert, the same way junctions-cache does.
-describe('consume — cap enforced on insert', () => {
+describe('BucketMap.claim — cap enforced on insert', () => {
   test('a new key past the cap is refused; keys already tracked keep working', async () => {
     resetRateLimiter(2);
     // One username throughout, so only the IP write map approaches the cap.
