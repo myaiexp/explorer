@@ -6,11 +6,13 @@
 // bbox return different things — roads and junctions share an `exclude` preset
 // but run `out center` versus `out body; >; out skel qt;`, so a shared key would
 // serve junction points as road candidates:
-//   bbox-keyed (legacy):  "minLat,minLng,maxLat,maxLng|exclude"
-//   start-anchored:       "s|lat,lng|maxKm|exclude"
-//   anchored corridor:    "c|minLat,minLng,maxLat,maxLng|exclude"
-// The bbox path serves GET and bbox-only POST; anchored clients POST
-// startLat/startLng/maxKm in the JSON body.
+//   start-anchored:  "s|lat,lng|maxKm|exclude"
+//   one bbox alone:  "c|minLat,minLng,maxLat,maxLng|exclude"
+// The second serves GET, bbox-only POST, and an anchored POST whose bbox leaves
+// the budget box; anchored clients POST startLat/startLng/maxKm in the JSON body.
+//
+// A query holds no more precision than its key. Keys reach the snapshot on disk,
+// and queries reach a third party while the local Overpass is down.
 
 import type { Anchor } from './lib/parse-request.js';
 import type { Bbox, ExcludePreset } from './overpass.js';
@@ -25,18 +27,11 @@ import { readFresh, setEntry, prune, bumpAndSave, type CachedPoint } from './cac
 export { loadCache, cacheSize } from './cache-store.js';
 export type { CachedPoint, Entry } from './cache-store.js';
 
-const QUANTIZE_DECIMALS = 4;        // ~11m at the equator (legacy bbox path)
 const START_QUANTIZE_DECIMALS = 3;  // ~111m — coarse enough to merge nearby starts
+// The furthest that rounding moves a coordinate, in degrees.
+const START_ROUNDING_DEG = 0.5 / 10 ** START_QUANTIZE_DECIMALS;
 
 const inflight = new Map<string, Promise<CachedPoint[]>>();
-
-function quantizeCoord(n: number): string {
-    return n.toFixed(QUANTIZE_DECIMALS);
-}
-
-function keyFor(bbox: Bbox, exclude: ExcludePreset): string {
-    return `${quantizeCoord(bbox.minLat)},${quantizeCoord(bbox.minLng)},${quantizeCoord(bbox.maxLat)},${quantizeCoord(bbox.maxLng)}|${exclude}`;
-}
 
 // Anchored key fragment shared by every start-anchored query kind. The caller
 // supplies the kind prefix and the query-specific discriminator (exclude preset,
@@ -54,16 +49,24 @@ function startKeyFor(anchor: Anchor, exclude: ExcludePreset): string {
 }
 
 // Wide bbox that covers every possible destination within maxKm of start.
-// Slightly conservative on lng padding (uses cos at the start lat).
+//
+// Built from the start as the key rounds it, then padded by what the rounding may
+// have moved it. Rounding the edges of a box around the exact start would not do:
+// opposite edges each narrow the start down, and together they can place it to
+// within metres.
 export function wideBboxFromStart(anchor: Anchor): Bbox {
+    const lat = Number(anchor.startLat.toFixed(START_QUANTIZE_DECIMALS));
+    const lng = Number(anchor.startLng.toFixed(START_QUANTIZE_DECIMALS));
     const km = Math.ceil(anchor.maxKm);
-    const latPad = km / 111;
-    const lngPad = km / (111 * Math.max(0.05, Math.cos(anchor.startLat * Math.PI / 180)));
+    // Longitude degrees are shortest at the start's most poleward possible latitude.
+    const polewardLat = Math.abs(lat) + START_ROUNDING_DEG;
+    const latPad = km / 111 + START_ROUNDING_DEG;
+    const lngPad = km / (111 * Math.max(0.05, Math.cos(polewardLat * Math.PI / 180))) + START_ROUNDING_DEG;
     return {
-        minLat: Math.max(-90, anchor.startLat - latPad),
-        minLng: Math.max(-180, anchor.startLng - lngPad),
-        maxLat: Math.min(90, anchor.startLat + latPad),
-        maxLng: Math.min(180, anchor.startLng + lngPad)
+        minLat: Math.max(-90, lat - latPad),
+        minLng: Math.max(-180, lng - lngPad),
+        maxLat: Math.min(90, lat + latPad),
+        maxLng: Math.min(180, lng + lngPad)
     };
 }
 
@@ -73,8 +76,7 @@ function containsBbox(outer: Bbox, inner: Bbox): boolean {
 }
 
 // Rounded outward, so the result always covers `bbox`. The precision is the start
-// key's: a corridor's edges are the start plus a computable pad, and keys are
-// written to the snapshot on disk.
+// key's: a corridor's edges are the start plus a computable pad.
 function coarsenOutward(bbox: Bbox): Bbox {
     const scale = 10 ** START_QUANTIZE_DECIMALS;
     return {
@@ -119,7 +121,7 @@ export function overpassMsOf(result: LookupResult): number | undefined {
 // Shared hit / inflight-join / Overpass-miss protocol. Key derivation and the
 // result projection (identity vs filterToBbox) stay in the wrappers so a TTL,
 // inflight, or persist fix cannot fork between bbox and anchored modes.
-// `client` is the rate-limit key (clientIp) a miss is charged to; hits and
+// `client` is the clientNetwork() key a miss is charged to; hits and
 // inflight joins cost Overpass nothing, so they are never charged.
 export async function lookupOrFetch(
     client: string,
@@ -153,8 +155,20 @@ export async function lookupOrFetch(
     }
 }
 
+// `requested` fetched on its own, rounded outward. The points are the whole
+// rounded box's, so callers filter them.
+function lookupBbox(client: string, requested: Bbox, exclude: ExcludePreset): Promise<LookupResult> {
+    const corridor = coarsenOutward(requested);
+    return lookupOrFetch(
+        client,
+        corridorKeyFor(corridor, exclude),
+        () => fetchJunctionsFromOverpass(corridor, exclude)
+    );
+}
+
 export async function getJunctions(client: string, bbox: Bbox, exclude: ExcludePreset): Promise<LookupResult> {
-    return lookupOrFetch(client, keyFor(bbox, exclude), () => fetchJunctionsFromOverpass(bbox, exclude));
+    const result = await lookupBbox(client, bbox, exclude);
+    return { ...result, points: filterToBbox(result.points, bbox) };
 }
 
 // The area holds more roads than one Overpass answer may carry. Asking for the
@@ -187,13 +201,8 @@ export async function getJunctionsAnchored(
 
     const wide = wideBboxFromStart(anchor);
     if (!containsBbox(wide, requested)) {
-        const corridor = coarsenOutward(requested);
         try {
-            return project(await lookupOrFetch(
-                client,
-                corridorKeyFor(corridor, exclude),
-                () => fetchJunctionsFromOverpass(corridor, exclude)
-            ));
+            return project(await lookupBbox(client, requested, exclude));
         } catch (e) {
             if (!isAreaTooBig(e)) throw e;
             log('WARN', { event: 'corridor_too_big', maxKm: anchor.maxKm, exclude, err: (e as Error).message });
