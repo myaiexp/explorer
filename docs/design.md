@@ -94,6 +94,7 @@ Stacking scale (must stay in this order — a restyle that drops the top bar bac
 | -------------- | ------- | ------------------------------------------ |
 | Overflow menu  | 200     | `position: absolute` inside the top bar    |
 | Consent toast  | 1000    | fixed bottom; sits below the top bar       |
+| Notification   | 1050    | in `.map-area`; above Leaflet's controls   |
 | Top bar        | 1100    | covers map controls along the top edge     |
 | Modal overlay  | 10000   | FIT export / prefs; above everything else  |
 
@@ -435,13 +436,15 @@ Pulsing dot + message:
 
 ### Notifications (Error, Success, Warning)
 
-`.notification` is hidden until `.active` is added, then slides in. The stylesheet carries the error look:
+`.notification` is hidden until `.active` is added, then slides in over the top of the map, which never scrolls. Its backgrounds are opaque (a 15 % tint mixed into `--surface`) so it reads on map tiles, and taps pass through it to the map. The stylesheet carries the error look:
 
 ```css
 .notification {
     display: none;
+    position: absolute; top: 10px; left: 66px; right: 66px; z-index: 1050;
+    width: fit-content; max-width: 420px; margin-inline: auto; pointer-events: none;
     padding: 8px 10px; border-radius: var(--radius); font-size: 13px;
-    background: rgba(239,68,68,0.15);
+    background: rgb(67, 42, 42);
     color: #fca5a5;
     border: 1px solid rgba(239,68,68,0.3);
 }
@@ -452,9 +455,9 @@ Pulsing dot + message:
 
 | Variant | Text      | Background                 | Border                    | Shown for |
 | ------- | --------- | -------------------------- | ------------------------- | --------- |
-| Error   | `#fca5a5` | `rgba(239, 68, 68, 0.15)`  | `rgba(239, 68, 68, 0.3)`  | 5 s       |
-| Success | `#86efac` | `rgba(34, 197, 94, 0.15)`  | `rgba(34, 197, 94, 0.3)`  | 4 s       |
-| Warning | `#fcd34d` | `rgba(245, 158, 11, 0.15)` | `rgba(245, 158, 11, 0.3)` | 5 s       |
+| Error   | `#fca5a5` | `rgb(67, 42, 42)`           | `rgba(239, 68, 68, 0.3)`  | 5 s       |
+| Success | `#86efac` | `rgb(37, 61, 46)`           | `rgba(34, 197, 94, 0.3)`  | 4 s       |
+| Warning | `#fcd34d` | `rgb(68, 55, 33)`           | `rgba(245, 158, 11, 0.3)` | 5 s       |
 
 ### Scrollbar
 

@@ -16,6 +16,7 @@
  */
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { INDEX_HTML } from './helpers/index-html.js';
 
 beforeAll(() => {
     loadScripts('toast');
@@ -100,7 +101,7 @@ describe('showSuccess', () => {
         globalThis.showSuccess('yay');
         expect(fakeEl.textContent).toBe('yay');
         expect(finalStyle(fakeEl, 'color')).toBe('#86efac');
-        expect(finalStyle(fakeEl, 'background')).toBe('rgba(34, 197, 94, 0.15)');
+        expect(finalStyle(fakeEl, 'background')).toBe('rgb(37, 61, 46)');
         expect(finalStyle(fakeEl, 'borderColor')).toBe('rgba(34, 197, 94, 0.3)');
         expect(fakeEl._active()).toBe(true);
     });
@@ -121,7 +122,7 @@ describe('showSuccess', () => {
         vi.advanceTimersByTime(4000);
         expect(fakeEl._writes).toEqual([
             ['color', '#86efac'],
-            ['background', 'rgba(34, 197, 94, 0.15)'],
+            ['background', 'rgb(37, 61, 46)'],
             ['borderColor', 'rgba(34, 197, 94, 0.3)'],
             ['color', ''],
             ['background', ''],
@@ -136,7 +137,7 @@ describe('showWarning', () => {
         globalThis.showWarning('careful');
         expect(fakeEl.textContent).toBe('careful');
         expect(finalStyle(fakeEl, 'color')).toBe('#fcd34d');
-        expect(finalStyle(fakeEl, 'background')).toBe('rgba(245, 158, 11, 0.15)');
+        expect(finalStyle(fakeEl, 'background')).toBe('rgb(68, 55, 33)');
         expect(finalStyle(fakeEl, 'borderColor')).toBe('rgba(245, 158, 11, 0.3)');
         expect(fakeEl._active()).toBe(true);
     });
@@ -157,7 +158,7 @@ describe('showWarning', () => {
         vi.advanceTimersByTime(5000);
         expect(fakeEl._writes).toEqual([
             ['color', '#fcd34d'],
-            ['background', 'rgba(245, 158, 11, 0.15)'],
+            ['background', 'rgb(68, 55, 33)'],
             ['borderColor', 'rgba(245, 158, 11, 0.3)'],
             ['color', ''],
             ['background', ''],
@@ -182,14 +183,14 @@ describe('showToast', () => {
     test('explicit success variant matches the showSuccess palette', () => {
         globalThis.showToast('s', { variant: 'success' });
         expect(finalStyle(fakeEl, 'color')).toBe('#86efac');
-        expect(finalStyle(fakeEl, 'background')).toBe('rgba(34, 197, 94, 0.15)');
+        expect(finalStyle(fakeEl, 'background')).toBe('rgb(37, 61, 46)');
         expect(finalStyle(fakeEl, 'borderColor')).toBe('rgba(34, 197, 94, 0.3)');
     });
 
     test('explicit warning variant matches the showWarning palette', () => {
         globalThis.showToast('w', { variant: 'warning' });
         expect(finalStyle(fakeEl, 'color')).toBe('#fcd34d');
-        expect(finalStyle(fakeEl, 'background')).toBe('rgba(245, 158, 11, 0.15)');
+        expect(finalStyle(fakeEl, 'background')).toBe('rgb(68, 55, 33)');
         expect(finalStyle(fakeEl, 'borderColor')).toBe('rgba(245, 158, 11, 0.3)');
     });
 });
@@ -212,7 +213,7 @@ describe('a toast shown while another is still up', () => {
         globalThis.showWarning('b');
         vi.advanceTimersByTime(1000);                   // a's 4000ms mark
         expect(fakeEl.style.color).toBe('#fcd34d');
-        expect(fakeEl.style.background).toBe('rgba(245, 158, 11, 0.15)');
+        expect(fakeEl.style.background).toBe('rgb(68, 55, 33)');
         expect(fakeEl.style.borderColor).toBe('rgba(245, 158, 11, 0.3)');
     });
 
@@ -222,5 +223,18 @@ describe('a toast shown while another is still up', () => {
         expect(fakeEl.style.color).toBe('');
         expect(fakeEl.style.background).toBe('');
         expect(fakeEl.style.borderColor).toBe('');
+    });
+});
+
+// The panel scrolls and is 45vh tall on a phone, so a toast inside it is off screen
+// for a build started from the Generate button. The map area never scrolls.
+describe('where the toast sits on the page', () => {
+    test('over the map, outside every scrolling container', () => {
+        const page = new DOMParser().parseFromString(INDEX_HTML, 'text/html');
+        const toast = page.getElementById('notification');
+        expect(toast.closest('.panel')).toBeNull();
+        expect(toast.parentElement.className).toBe('map-area');
+        // Leaflet owns #map's children.
+        expect(toast.closest('#map')).toBeNull();
     });
 });
