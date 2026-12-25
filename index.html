@@ -50,6 +50,10 @@
             <div class="map-area">
                 <div id="map"></div>
                 <div class="notification" id="notification"></div>
+                <div class="loading" id="loading">
+                    <div class="loading-pulse"></div>
+                    <p>Finding your random destination…</p>
+                </div>
             </div>
 
             <!-- Controls panel -->
@@ -146,11 +150,6 @@
                     </label>
 
                     <button type="button" class="btn-ghost btn-full" id="pickDestBtn">Pick on map</button>
-
-                    <div class="loading" id="loading">
-                        <div class="loading-pulse"></div>
-                        <p>Finding your random destination...</p>
-                    </div>
 
                     <!-- Result card (inside panel) -->
                     <div class="result-card" id="resultPanel">

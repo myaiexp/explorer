@@ -95,6 +95,7 @@ Stacking scale (must stay in this order — a restyle that drops the top bar bac
 | Overflow menu  | 200     | `position: absolute` inside the top bar    |
 | Consent toast  | 1000    | fixed bottom; sits below the top bar       |
 | Notification   | 1050    | in `.map-area`; above Leaflet's controls   |
+| Loading        | 1050    | in `.map-area`, along its bottom edge      |
 | Top bar        | 1100    | covers map controls along the top edge     |
 | Modal overlay  | 10000   | FIT export / prefs; above everything else  |
 
@@ -420,7 +421,7 @@ The preferences modal (`#prefsModal`, z-index 10000 with the FIT modal) hosts a 
 
 ### Loading State
 
-Pulsing dot + message:
+`.loading` is a pulsing dot and the build's progress message on a `--surface` card over the bottom of the map. It stays out of the panel, which scrolls: on a phone it would be below the fold there. Taps pass through it. The dot:
 
 ```css
 .loading-pulse {

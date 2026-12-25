@@ -15,6 +15,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
+import { INDEX_HTML } from './helpers/index-html.js';
 
 let warnings;
 
@@ -95,5 +96,18 @@ describe('withLoading mutex', () => {
     expect(document.querySelector('#loading p').textContent).toBe('Snapping to roads…');
     first.resolve();
     await a;
+  });
+});
+
+// Inside the scrolling panel the caption sits after the form, below the fold on a
+// phone, so nothing a build reports there is ever read. The map area never scrolls.
+describe('where the spinner sits on the page', () => {
+  test('over the map, outside every scrolling container', () => {
+    const page = new DOMParser().parseFromString(INDEX_HTML, 'text/html');
+    const loading = page.getElementById('loading');
+    expect(loading.closest('.panel')).toBeNull();
+    expect(loading.parentElement.className).toBe('map-area');
+    // Leaflet owns #map's children.
+    expect(loading.closest('#map')).toBeNull();
   });
 });
