@@ -17,6 +17,7 @@ import {
     usePublic,
     installFetch,
     urlCalls,
+    retryWaits,
     installFetchLifecycle,
 } from './helpers/overpass-fetch.js';
 
@@ -25,11 +26,6 @@ import {
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
 const statusCalls = (m: ReturnType<typeof vi.fn>): number => urlCalls(m, STATUS_URL);
-
-const retryWaits = (): number[] =>
-    (log as unknown as ReturnType<typeof vi.fn>).mock.calls
-        .filter((c) => c[1] && c[1].event === 'overpass_retry')
-        .map((c) => c[1].wait_sec as number);
 
 installFetchLifecycle();
 
@@ -107,7 +103,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(3);
         // The slot concept is public-only: never probed, never slept on.
         expect(statusCalls(fetchMock)).toBe(0);
-        expect(retryWaits()).toEqual([0, 0]);
+        expect(retryWaits(log)).toEqual([0, 0]);
         // Two public back-offs would have burned 84 s of wall clock here.
         expect(Date.now() - t0).toBeLessThan(15_000);
         expect(isLocalDown()).toBe(false);
@@ -124,7 +120,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         await vi.runAllTimersAsync();
         expect(await p).toHaveLength(1);
         expect(statusCalls(fetchMock)).toBe(1);
-        expect(retryWaits()).toEqual([10]);        // 8 + 2
+        expect(retryWaits(log)).toEqual([10]);        // 8 + 2
         expect(Date.now() - t0).toBeGreaterThanOrEqual(10_000);
     });
 
@@ -144,7 +140,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         await vi.runAllTimersAsync();
         expect(await p).toHaveLength(1);
         expect(statusCalls(fetchMock)).toBe(0);
-        expect(retryWaits()).toEqual([0]);
+        expect(retryWaits(log)).toEqual([0]);
         expect(Date.now() - t0).toBeLessThan(15_000);
     });
 
@@ -160,7 +156,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         expect(await p).toHaveLength(1);
         // Attempt 1 (the handover) skips it; attempt 2 follows a public 429.
         expect(statusCalls(fetchMock)).toBe(1);
-        expect(retryWaits()).toEqual([0, 10]);
+        expect(retryWaits(log)).toEqual([0, 10]);
     });
 
     test('a fallback that also fails surfaces the public failure, latch still set', async () => {
@@ -222,7 +218,7 @@ describe('getStatusWaitSec (via overpass_retry wait_sec, public path)', () => {
         const p = fetchJunctionsFromOverpass(BBOX, 'default');
         await vi.runAllTimersAsync();
         await p;
-        return retryWaits()[0];
+        return retryWaits(log)[0];
     }
 
     test('parses "in N seconds" from the status body and adds 2', async () => {

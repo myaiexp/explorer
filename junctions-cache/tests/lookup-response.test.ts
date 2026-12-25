@@ -5,7 +5,8 @@
 // return and name the array `candidates`.
 
 import { describe, test, expect, vi, type Mock } from 'vitest';
-import { cacheOutcomes, installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
+import { cacheOutcomes, installIsolatedLifecycle, post } from './helpers/isolated-app.js';
+import { loadServer } from './helpers/lookup-routes.js';
 import { POOL_CAP } from '../src/lib/pool.js';
 import type { OverpassElement } from '../src/overpass.js';
 
@@ -15,18 +16,6 @@ vi.mock('../src/overpass.js', async importOriginal => ({
     fetchJunctionsFromOverpass: vi.fn(),
 }));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
-
-async function loadServer() {
-    return loadIsolatedServer(async () => {
-        const overpass = await import('../src/overpass.js');
-        const logMod = await import('../src/log.js');
-        return {
-            queryMock: overpass.runOverpassQuery as unknown as Mock,
-            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
-            logMock: logMod.log as unknown as Mock,
-        };
-    }, 'jrespond-');
-}
 
 installIsolatedLifecycle({ fakeTimers: true });
 

@@ -22,15 +22,13 @@ import {
     STATUS_URL,
 } from '../src/overpass-target.js';
 import { log } from '../src/log.js';
+import { okJson, QUERY, retryWaits } from './helpers/overpass-fetch.js';
 
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
-const QUERY = '[out:json][timeout:15];node(1);out;';
 const ATTEMPT_MS = 30_000;
 const STATUS_PROBE_MS = 5_000;
 const ONE_NODE = { elements: [{ type: 'node', id: 7, lat: 60.1, lon: 24.1 }] };
-
-const okJson = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
 // A body that sends one chunk and then nothing, ending only when its request
 // aborts — which is how undici ends a response body.
@@ -42,11 +40,6 @@ function stalledBody(signal: AbortSignal): ReadableStream<Uint8Array> {
         },
     });
 }
-
-const retryWaits = (): number[] =>
-    (log as unknown as ReturnType<typeof vi.fn>).mock.calls
-        .filter((c) => c[1] && c[1].event === 'overpass_retry')
-        .map((c) => c[1].wait_sec as number);
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -168,7 +161,7 @@ describe('attempt deadline on the retry path', () => {
         const answer = runOverpassQuery(QUERY);
         await vi.advanceTimersByTimeAsync(STATUS_PROBE_MS + 15_000);
 
-        expect(retryWaits()).toEqual([15]);
+        expect(retryWaits(log)).toEqual([15]);
         await expect(answer).resolves.toEqual(ONE_NODE.elements);
     });
 

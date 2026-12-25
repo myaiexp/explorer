@@ -35,6 +35,14 @@ function sampleEntry(over = {}) {
   };
 }
 
+const STRAIGHT_KM = 2.5;
+
+/** The totals the panel would show: the real computeRouteTotals over the legs handed to displayRoute. */
+function shownTotals() {
+  const { outbound, ret, tripMode } = displayRouteCalls[0];
+  return computeRouteTotals(outbound, ret, STRAIGHT_KM, tripMode);
+}
+
 describe('restoreResult — re-display must not persist', () => {
   test('calls displayRoute once and never saveToHistory', () => {
     restoreResult(sampleEntry());
@@ -85,25 +93,20 @@ describe('restoreResult — re-display must not persist', () => {
     expect(saveToHistoryCalls).toHaveLength(0);
   });
 
-  // The restore half. computeRouteTotals substitutes the crow-flies
-  // distance for an absent return leg on a round trip, so re-displaying a stored
-  // round trip that has an outbound but no return geometry added a straight line
-  // ON TOP of a total that already covered the whole walk — the entry grew every
-  // time it was opened. A zero-distance return stub says "measured, contributes
-  // nothing" and leaves the stored total alone.
-  test('a round-trip entry with no return geometry does not re-add the straight line', () => {
+  // Without per-leg distances the outbound carries the whole stored total, so a
+  // null return leg would make computeRouteTotals add a straight line on top and
+  // the entry would grow every time it was opened.
+  test('a legacy round trip with no return geometry does not re-add the straight line', () => {
     restoreResult(sampleEntry({
+      distance: 6,
+      routeDistance: undefined,
       returnRouteCoords: null,
       returnRouteDistance: undefined,
       returnRouteDuration: undefined,
     }));
 
-    const args = displayRouteCalls[0];
-    expect(args.outbound.distance).toBe(3000);
-    expect(args.ret).not.toBeNull();
-    expect(args.ret.distance).toBe(0);
-    expect(args.ret.duration).toBe(0);
-    expect(args.ret.coords).toEqual([]);
+    expect(displayRouteCalls[0].ret).toEqual({ coords: [], distance: 0, duration: 0 });
+    expect(shownTotals()).toMatchObject({ totalWalkKm: 6, estimated: false });
   });
 
   test('a one-way entry with no return geometry keeps a null return leg', () => {
@@ -128,6 +131,62 @@ describe('restoreResult — re-display must not persist', () => {
     expect(displayRouteCalls[0].outbound).toBeNull();
     expect(displayRouteCalls[0].ret).toBeNull();
     expect(saveToHistoryCalls).toHaveLength(0);
+  });
+});
+
+// A round trip with a leg that failed to route can still be starred. Its stored
+// distance is the routed leg plus the crow-flies stand-in, shown as an estimate,
+// and reopening the favorite has to show that same estimate.
+describe('restoreResult — a favorite with a leg missing', () => {
+  test('a failed return leg is estimated again, not counted as zero', () => {
+    restoreResult(sampleEntry({
+      distance: 3 + STRAIGHT_KM,
+      returnRouteCoords: null,
+      returnRouteDistance: null,
+      returnRouteDuration: null,
+    }));
+
+    expect(shownTotals()).toMatchObject({
+      outKm: 3, retKm: STRAIGHT_KM, totalWalkKm: 3 + STRAIGHT_KM, estimated: true,
+    });
+  });
+
+  test('a failed outbound leg keeps the measured return', () => {
+    restoreResult(sampleEntry({
+      distance: STRAIGHT_KM + 3,
+      routeCoords: null,
+      routeDistance: null,
+      routeDuration: null,
+    }));
+
+    expect(shownTotals()).toMatchObject({
+      outKm: STRAIGHT_KM, retKm: 3, totalWalkKm: STRAIGHT_KM + 3, estimated: true,
+    });
+  });
+
+  test('a return leg measured but stored without geometry still counts its distance', () => {
+    restoreResult(sampleEntry({ distance: 7, returnRouteDistance: 4, returnRouteCoords: null }));
+
+    expect(displayRouteCalls[0].ret.coords).toEqual([]);
+    expect(shownTotals()).toMatchObject({
+      totalWalkKm: 7, totalDuration: 4000, estimated: false,
+    });
+  });
+
+  // The outbound already carries the whole total here, so adding the return's own
+  // distance would count that leg twice.
+  test('an entry with only the return distance stored does not count it twice', () => {
+    restoreResult(sampleEntry({ distance: 6, routeDistance: null, returnRouteDistance: 3 }));
+
+    expect(shownTotals()).toMatchObject({ totalWalkKm: 6, estimated: false });
+  });
+
+  // Both polylines can be trimmed to free storage. Nothing is drawn but the dashed
+  // line, and the badge calls the total a straight line, so it has to be one.
+  test('an entry with neither geometry stays a straight-line double', () => {
+    restoreResult(sampleEntry({ routeCoords: null, returnRouteCoords: null }));
+
+    expect(shownTotals()).toMatchObject({ totalWalkKm: 2 * STRAIGHT_KM, estimated: true });
   });
 });
 

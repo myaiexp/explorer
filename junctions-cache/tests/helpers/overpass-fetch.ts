@@ -9,6 +9,7 @@ import {
     FALLBACK_URL,
     STATUS_URL,
 } from '../../src/overpass-target.js';
+import type { log } from '../../src/log.js';
 
 export const BBOX = { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 };
 export const QUERY = '[out:json][timeout:15];node(1);out;';
@@ -64,6 +65,14 @@ export function installFetch(opts: {
 
 export const urlCalls = (m: ReturnType<typeof vi.fn>, url: string = LOCAL_URL): number =>
     m.mock.calls.filter((c) => c[0] === url).length;
+
+// The wait before each retry, in order. `mockedLog` is the suite's vi.mock of
+// log.js: the wait shows up only in the overpass_retry line.
+export const retryWaits = (mockedLog: typeof log): unknown[] =>
+    vi.mocked(mockedLog).mock.calls
+        .map(([, fields]) => fields)
+        .filter((fields) => fields.event === 'overpass_retry')
+        .map((fields) => fields.wait_sec);
 
 // Fake timers skip the retry back-off sleeps, and _resetLatch() keeps the
 // module-level latch from leaking between tests.
