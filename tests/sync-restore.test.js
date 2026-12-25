@@ -4,7 +4,7 @@
  * Two ways in: setItem throws while putting the snapshot back (restoreSections
  * returns false and the data-loss toast fires), and the sections land but the
  * consent record cannot be written. The section-overflow switch whose restore
- * succeeds is in sync-sections.test.js.
+ * succeeds is in sync-apply-failure.test.js.
  */
 import { describe, test, expect, vi } from 'vitest';
 import {
@@ -27,7 +27,7 @@ describe('restoreSections failure', () => {
 
     test('account switch: restore setItem throw surfaces the data-loss toast', async () => {
         // Same Case 4/5 setup as the successful-rollback test in
-        // sync-sections.test.js, but every section write throws — apply fails
+        // sync-apply-failure.test.js, but every section write throws — apply fails
         // (so the wipe must roll back) AND restoreSections's raw setItem fails
         // too. That is the remaining data-loss path.
         vi.spyOn(window, 'confirm').mockReturnValue(true);

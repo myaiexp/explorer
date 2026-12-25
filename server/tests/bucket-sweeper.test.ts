@@ -3,36 +3,15 @@
 // Tests keep calling sweepStaleBuckets() directly; the one case that starts
 // the interval stops it afterwards so it is not left running.
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Hono } from 'hono';
-import { PROXY_SOCKET_FLAG } from '../src/lib/client-ip.js';
 import {
-  ipWriteRateLimit,
-  usernameWriteRateLimit,
   resetRateLimiter,
   sweepStaleBuckets,
   startBucketSweeper,
   stopBucketSweeper,
 } from '../src/middleware/rate-limit.js';
+import { write } from './rate-limit-harness.js';
 
 const WINDOW_MS = 60_000;
-const app = new Hono();
-app.put(
-  '/:username/write',
-  ipWriteRateLimit(),
-  usernameWriteRateLimit(),
-  (c) => c.body(null, 204),
-);
-const PROXY_ENV = { [PROXY_SOCKET_FLAG]: true };
-
-// async, not a bare `Promise<Response>` return type: app.request is overloaded to
-// `Response | Promise<Response>`, which does not assign to the narrower annotation.
-async function write(username: string, ip: string): Promise<Response> {
-  return app.request(
-    `/${username}/write`,
-    { method: 'PUT', headers: { 'x-forwarded-for': ip } },
-    PROXY_ENV,
-  );
-}
 
 describe('startBucketSweeper', () => {
   beforeEach(() => {

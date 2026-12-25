@@ -27,7 +27,7 @@ export function installFavoritesStubs(getCurrentSession) {
   globalThis.getFavorites = () => JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
   globalThis.getCurrentSession = getCurrentSession;
   // snapshotSession normally stamps a fresh crypto.randomUUID() id + date; the
-  // fixture sessions above already carry the fields we need, so a shallow
+  // suites' fixture sessions already carry the fields we need, so a shallow
   // copy is faithful (same simplification history.test.js makes).
   globalThis.snapshotSession = (s) => ({ ...s });
   const restored = [];

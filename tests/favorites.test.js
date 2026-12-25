@@ -13,7 +13,7 @@ let currentSession;
 
 // Minimal session fixture: destLat/destLng drive sameFavoriteDest; id/date
 // stand in for what the real snapshotSession would stamp via crypto.randomUUID
-// + new Date().toISOString() (stubbed below to a shallow copy).
+// + new Date().toISOString() (stubbed in helpers/favorites-stubs.js to a shallow copy).
 function session(overrides) {
   return {
     id: 's1',

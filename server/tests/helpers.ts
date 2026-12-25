@@ -5,7 +5,6 @@ import { createDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { schema } from '../src/db.js';
 import { resetRateLimiter } from '../src/middleware/rate-limit.js';
-import { PROXY_SOCKET_FLAG } from '../src/lib/client-ip.js';
 import { resolveTestDatabaseUrl } from './test-db.js';
 
 // Guarded test DB URL — resolveTestDatabaseUrl() throws unless the db name ends
@@ -13,6 +12,7 @@ import { resolveTestDatabaseUrl } from './test-db.js';
 export const db = createDb(resolveTestDatabaseUrl());
 export const app: Hono = createApp(db);
 export { resetRateLimiter };
+export { TRUSTED_PROXY_ENV } from './rate-limit-harness.js';
 
 export async function truncateAll(): Promise<void> {
   // Delete in child-first order to avoid FK constraint violations
@@ -82,12 +82,6 @@ export async function sendAs(
     opts.env,
   );
 }
-
-// Hono `app.request` Env that simulates a request nginx delivered over
-// /run/wander-api.sock — the only path on which lib/client-ip.ts trusts
-// forwarding headers. Without it, client-supplied
-// XFF / X-Real-IP is ignored and the rate-limit key is 'unknown'.
-export const TRUSTED_PROXY_ENV = { [PROXY_SOCKET_FLAG]: true } as const;
 
 export const VISIT_BODY = {
   date: '2026-04-27T10:00:00Z',

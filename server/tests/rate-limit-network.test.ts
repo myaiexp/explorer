@@ -8,7 +8,7 @@ import {
   readRateLimit,
   resetRateLimiter,
 } from '../src/middleware/rate-limit.js';
-import { TRUSTED_PROXY_ENV } from './helpers.js';
+import { TRUSTED_PROXY_ENV } from './rate-limit-harness.js';
 
 const app = new Hono();
 app.put('/write', ipWriteRateLimit(), (c) => c.body(null, 204));

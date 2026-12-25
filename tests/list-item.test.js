@@ -4,7 +4,7 @@
  * favorites lists.
  *
  * The click paths through real renderers stay in history.test.js and
- * favorites.test.js; this file pins the display rules that now live once.
+ * favorites-list.test.js; this file pins the display rules that now live once.
  * SCRIPT_DEPS pulls visit-shape (destCoordsOrNull) in for real.
  */
 

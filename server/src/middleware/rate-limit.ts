@@ -71,7 +71,7 @@ let sweepTimer: ReturnType<typeof setInterval> | undefined;
 
 // Start periodic eviction of stale rate-limit buckets. Idempotent; the timer is
 // unref'd so it never keeps the process alive. Called once from the server entry
-// point (pinned by tests/bucket-sweeper.test.ts). Tests drive sweepStaleBuckets()
+// point (pinned by tests/entry.test.ts). Tests drive sweepStaleBuckets()
 // directly; if a test starts the interval it must call stopBucketSweeper() so
 // the timer is not left running.
 export function startBucketSweeper(intervalMs = 5 * MINUTE): void {

@@ -2,10 +2,10 @@
 /**
  * Tests for net.js — fetchWithTimeout's 20s default hang-breaker.
  *
- * elevation.test.js is the only other stall/AbortSignal coverage, and it
- * passes ELEVATION_TIMEOUT_MS (10s) explicitly. OSRM, Nominatim, and sync
- * apiFetch rely on this default; a broken FETCH_TIMEOUT_MS (undefined/0) or
- * a wrapper that stops passing signal would not fail those suites.
+ * elevation.test.js and overpass.test.js also stall fetch, but their modules
+ * pass their own timeouts (10s and 60s). OSRM, Nominatim, and sync apiFetch
+ * rely on this default, and none of their suites waits it out, so a broken
+ * FETCH_TIMEOUT_MS (undefined/0) would not fail them.
  */
 import { describe, test, expect, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';

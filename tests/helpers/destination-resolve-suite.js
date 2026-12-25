@@ -19,8 +19,8 @@ import { loadScripts } from './load.js';
 
 // POI catalog fake — two keys so poi vs any_poi key/label logic is exercised.
 // The `filter` values are kept deliberately: the catalog still carries them (to
-// describe the dropdown), and the assertions below prove they are NOT what
-// reaches fetchPOIsInRadius. The service takes catalog keys only.
+// describe the dropdown), and destination-resolve.test.js proves they are NOT
+// what reaches fetchPOIsInRadius. The service takes catalog keys only.
 const POI_TYPES = [
     { label: 'park', key: 'park', filter: '["leisure"="park"]' },
     { label: 'cafe', key: 'cafe', filter: '["amenity"="cafe"]' },
@@ -30,10 +30,10 @@ const POI_TYPES = [
 export function installDestinationResolveSuite() {
     beforeAll(() => {
         // loop-quality is loaded for REAL, not faked: findBestLoop ranks candidates
-        // with its loopScore, so a stub would rank nothing and the ranking tests
-        // below would pass against a fiction. It is pure (no DOM, no network) and
-        // supplies OVERLAP_BAD_THRESHOLD too — beforeEach re-pins that to the same
-        // 0.4 so the threshold a test reasons about stays visible in the test file.
+        // with its loopScore, so a stub would rank nothing and the ranking tests in
+        // best-loop.test.js would pass against a fiction. It is pure (no DOM, no
+        // network) and supplies OVERLAP_BAD_THRESHOLD too — beforeEach re-pins that
+        // to the same 0.4 so the threshold the tests reason about is written here.
         loadScripts('loop-quality', 'destination-resolve');
     });
 

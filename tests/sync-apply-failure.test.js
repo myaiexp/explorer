@@ -20,7 +20,7 @@ installSyncLifecycle();
 // fails AFTER the user confirmed (network error or non-ok) must leave the
 // device's existing walks/favourites/history exactly as they were — a single
 // transient failure must never be permanent data loss. Sibling of the
-// success-path wipe test above; this pins the failure path.
+// success-path wipe test in sync-sections.test.js; this pins the failure path.
 
 describe('account switch: a failed download after confirm preserves local data', () => {
 

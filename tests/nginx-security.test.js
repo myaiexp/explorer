@@ -47,7 +47,8 @@ describe('deploy/nginx-wander-headers.conf', () => {
         // Hosts are exact tokens on the directive that serves them. A
         // header-wide regex stays green when the same string sits on img-src
         // only, or when a longer token merely contains the host.
-        // Leaflet's script and stylesheet are read from index.html below.
+        // Leaflet's script and stylesheet are checked from index.html in
+        // csp-coverage.test.js.
         const img = cspTokens(csp, 'img-src');
         const connect = cspTokens(csp, 'connect-src');
         expect(img).toContain('https://*.tile.openstreetmap.org');
@@ -160,7 +161,7 @@ describe('deploy/nginx-wander.conf legacy /explorer prefix', () => {
 });
 
 describe('CSP img-src covers every tile host map-view.js can request', () => {
-    // Sibling of the connect-src scan below, and of the same failure shape:
+    // Sibling of the connect-src scan in csp-coverage.test.js, same failure shape:
     // a tile host the CSP does not list is refused with only a console
     // violation — the map turns grey and nothing throws. `{s}` is the sharp
     // case: `https://*.tile.openstreetmap.org` matches `a.tile...` but NOT

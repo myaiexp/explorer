@@ -4,8 +4,8 @@
 // from text by ./load.js, never imported — so it finds nothing for geometry.js
 // and exits 0. This reads the edges the suite actually has, per file under
 // tests/:
-//   - loadScripts('x', …) names, expanded through SCRIPT_DEPS (loading osrm
-//     runs geometry.js, so a geometry change reaches osrm's suite);
+//   - loadScripts('x', …) names, expanded through SCRIPT_DEPS (loading
+//     loop-builders runs geometry.js, so a geometry change reaches its suites);
 //   - readScript('x') names — text only, so no SCRIPT_DEPS expansion;
 //   - any string literal naming an existing repo file or directory
 //     ('storage.js', 'deploy/check-unit-drift.sh', resolve(ROOT, 'deploy'));

@@ -153,7 +153,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
 
     // 429/504 are the public instance's own signals (slot exhaustion, gateway
     // timeout), so these pacing/exhaustion tests run against the fallback. The
-    // local equivalents live in the local-first block below.
+    // local equivalents live in overpass-fallback.test.ts.
     test('retries after a 429 and succeeds on the next attempt', async () => {
         usePublic();
         const fetchMock = installFetch({
@@ -242,7 +242,8 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
 
     // 5xx other than 504 still get the retry budget (transient upstream). Run on
     // the public target: on local a 5xx additionally trips the latch and moves
-    // attempt 2 to the fallback (covered below), which would hide the budget.
+    // attempt 2 to the fallback (covered in overpass-fallback.test.ts), which
+    // would hide the budget.
     test('a 500 is retried up to the attempt cap', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [errStatus(500)], statusBody: '' });
