@@ -13,39 +13,19 @@
  * tests/osrm.test.js pins tryRoute/tryNearest/screeningTableFn's parsing, and
  * the loop-builder suites the builders, against a single (self-hosted-only)
  * backend, and only
- * incidentally exercises the "does it latch" split. This file is the one
- * that actually distinguishes the two backends and drives the fallback
- * itself: the latch (isSelfHostedDown/resetOsrmFallbackState), when it does
- * and doesn't trip, and the public throttle's pacing.
- *
- * Loading: helpers/load.js's SCRIPT_DEPS already lists osrm's real edges
- * (net, geo-utils), so loadScripts('osrm') evaluates
- * the production module in this realm, same as osrm.test.js.
+ * incidentally exercises the "does it latch" split. The fallback suites are
+ * the ones that actually distinguish the two backends and drive the fallback
+ * itself. This file covers route and nearest: the latch
+ * (isSelfHostedDown/resetOsrmFallbackState), when it does and doesn't trip,
+ * that both endpoints share it, and the public throttle's pacing.
  */
-import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { loadScripts } from './helpers/load.js';
+
+import { describe, test, expect, vi } from 'vitest';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { echoNearest, echoRoute, installOsrmBackendFetch } from './helpers/osrm-fetch.js';
+import { installOsrmFallbackSuite, ROUTE_SUFFIX, VIA, NEAREST_SUFFIX } from './helpers/osrm-fallback-suite.js';
 
-beforeAll(() => {
-    loadScripts('osrm');
-});
-
-beforeEach(() => {
-    globalThis.resetOsrmFallbackState();
-});
-
-afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-});
-
-const START = { lat: 60, lng: 24 };
-const C0 = { lat: 60.05, lng: 24.05 };
-const ROUTE_SUFFIX = '24,60;24.1,60.1?overview=full&geometries=geojson&steps=true&continue_straight=true';
-const VIA = { lat: 60, lng: 24 };
-const NEAREST_SUFFIX = `${VIA.lng},${VIA.lat}?number=1`;
+installOsrmFallbackSuite();
 
 // ── tryRoute: self-hosted healthy / down / recovering ────────────────────────
 
@@ -259,109 +239,5 @@ describe('the self-hosted-down latch is shared across route/nearest/table', () =
         await p2;
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(String(fetch.mock.calls[0][0])).toBe(`${globalThis.OSRM_PUBLIC_NEAREST}/${NEAREST_SUFFIX}`);
-    });
-});
-
-// ── screeningTableFn: same fallback, but keeps throwing ─────────────────────
-
-describe('OSRM public fallback — table (screeningTableFn)', () => {
-    test('the table helper falls back to public and still throws if both fail', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse({}, { status: 503 }),
-            public: () => jsonResponse({}, { status: 503 }),
-        });
-        // screenCandidates (screening.js) has no try/catch around tableFn —
-        // the catch is one level up in destination-resolve.js — so this must
-        // keep rejecting rather than resolving to a swallowed null/[].
-        await expect(globalThis.screeningTableFn(START, [C0]))
-            .rejects.toThrow('osrm table http 503');
-        expect(fetch).toHaveBeenCalledTimes(2);
-        expect(globalThis.isSelfHostedDown()).toBe(true);
-    });
-
-    test('the table helper falls back to public and resolves if public succeeds', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse({}, { status: 500 }),
-            public: () => jsonResponse({
-                code: 'Ok',
-                destinations: [{ distance: 0 }, { distance: 5 }],
-                distances: [[0, 20]],
-            }),
-        });
-        await expect(globalThis.screeningTableFn(START, [C0]))
-            .resolves.toEqual([{ snapM: 5, routeM: 20 }]);
-        expect(fetch).toHaveBeenCalledTimes(2);
-        expect(globalThis.isSelfHostedDown()).toBe(true);
-    });
-
-    test('while latched, the table helper skips self-hosted entirely', async () => {
-        vi.useFakeTimers();
-        installOsrmBackendFetch({
-            selfHosted: () => { throw new Error('down'); },
-            public: () => jsonResponse({
-                code: 'Ok',
-                destinations: [{ distance: 0 }, { distance: 5 }],
-                distances: [[0, 20]],
-            }),
-        });
-        await globalThis.screeningTableFn(START, [C0]);
-        expect(globalThis.isSelfHostedDown()).toBe(true);
-
-        const fetch = installOsrmBackendFetch({
-            public: () => jsonResponse({
-                code: 'Ok',
-                destinations: [{ distance: 0 }, { distance: 5 }],
-                distances: [[0, 20]],
-            }),
-        });
-        const p2 = globalThis.screeningTableFn(START, [C0]);
-        await vi.advanceTimersByTimeAsync(globalThis.PUBLIC_MIN_GAP_MS);
-        await p2;
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect(String(fetch.mock.calls[0][0]).startsWith(globalThis.OSRM_PUBLIC_TABLE)).toBe(true);
-    });
-
-    // osrm-routed answers "no path" with HTTP 400 and { code: 'NoTable' }, not
-    // a transport failure. Treating that as an outage latches self-hosted down
-    // for five minutes and spends a public request on a question the engine
-    // already answered.
-    test('a 400 NoTable is the engine answering: one fetch, no latch, no public', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse({ code: 'NoTable' }, { status: 400 }),
-        });
-        await expect(globalThis.screeningTableFn(START, [C0])).rejects.toThrow(/NoTable/);
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect(globalThis.isSelfHostedDown()).toBe(false);
-    });
-});
-
-describe('OSRM business codes are not an outage', () => {
-    test('a 400 NoRoute returns null, does not latch, and never asks public', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse({ code: 'NoRoute', routes: [] }, { status: 400 }),
-        });
-        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeNull();
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect(globalThis.isSelfHostedDown()).toBe(false);
-    });
-
-    test('a 400 NoSegment from nearest returns null without latching', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse({ code: 'NoSegment' }, { status: 400 }),
-        });
-        await expect(globalThis.tryNearest(NEAREST_SUFFIX)).resolves.toBeNull();
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect(globalThis.isSelfHostedDown()).toBe(false);
-    });
-
-    test('a 400 whose body is not an OSRM code still latches and falls back', async () => {
-        const fetch = installOsrmBackendFetch({
-            selfHosted: () => jsonResponse('bad gateway', { status: 400 }),
-            public: (u) => echoRoute(u),
-        });
-        const out = await globalThis.tryRoute(ROUTE_SUFFIX);
-        expect(out).toBeTruthy();
-        expect(fetch).toHaveBeenCalledTimes(2);
-        expect(globalThis.isSelfHostedDown()).toBe(true);
     });
 });

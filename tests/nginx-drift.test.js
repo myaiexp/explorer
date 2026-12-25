@@ -5,7 +5,7 @@
  *
  * check-unit-drift.sh closed the gap for systemd units. The nginx snippets have
  * the same shape and the same gap: deploy/nginx-*.conf are the reviewable source
- * of truth that tests/nginx-security.test.js reads, while the live vhost is
+ * of truth that the nginx-*.test.js suites read, while the live vhost is
  * hand-edited to match and nothing compares the two. The class check on
  * 2026-09-01 found nginx-wander.conf HAD drifted — live carried
  * https://tile.openstreetmap.org in the CSP img-src that the repo copy lacked.

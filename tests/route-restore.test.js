@@ -1,63 +1,19 @@
 // @vitest-environment jsdom
 /**
- * Tests for route-restore.js — restoreResult (re-display history/favorite) and
- * buildAndDisplay (pick-on-map / share-link build path).
+ * Tests for route-restore.js's restoreResult (re-display history/favorite).
  *
  * The contract that must not regress: restoreResult is a pure re-display and
  * must NEVER call saveToHistory. displayRoute used to persist on every list
- * click, duplicating history rows and cloud outbox mutations. buildAndDisplay
- * is the opposite path — a successful build does persist.
- *
- * route-restore.js resolves clearMap / buildRouteForMode / displayRoute /
- * readRouteBuildOptions / saveToHistory as free globals at call time; this
- * suite stubs them. loading.js is real, so restoreResult meets the production
- * mutex.
+ * click, duplicating history rows and cloud outbox mutations.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { loadScripts } from './helpers/load.js';
-import { SPREAD, installRouteOptionsStub } from './helpers/route-options-stub.js';
-import { installToastStubs } from './helpers/toast-stubs.js';
+import { describe, test, expect } from 'vitest';
+import {
+  installRouteRestoreSuite,
+  clearMapCalls, displayRouteCalls, saveToHistoryCalls, warnings,
+} from './helpers/route-restore-suite.js';
 
-const FORM_HTML = `
-  <input type="checkbox" id="winterMode">
-  <input id="maxDistance" value="5">
-  <div id="loading"><p></p></div>
-  <button id="generateBtn"></button>`;
-
-let clearMapCalls;
-let displayRouteCalls;
-let saveToHistoryCalls;
-let buildRouteCalls;
-let warnings;
-
-beforeEach(() => {
-  document.body.innerHTML = FORM_HTML;
-  clearMapCalls = 0;
-  displayRouteCalls = [];
-  saveToHistoryCalls = [];
-  buildRouteCalls = [];
-
-  ({ warnings } = installToastStubs());
-  globalThis.clearMap = () => { clearMapCalls++; };
-  globalThis.displayRoute = (args) => {
-    displayRouteCalls.push(args);
-    return { ...args };
-  };
-  globalThis.saveToHistory = (session) => { saveToHistoryCalls.push(session); };
-  installRouteOptionsStub();
-  globalThis.buildRouteForMode = async (...args) => {
-    buildRouteCalls.push(args);
-    return {
-      outbound: { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 3000, duration: 2000 },
-      return: { coords: [[62.2, 25.8], [62.1, 25.7]], distance: 3000, duration: 2000 },
-    };
-  };
-
-  // measured-walk.js for real: buildAndDisplay's persist gate is its isMeasuredWalk,
-  // a pure predicate with no collaborators of its own to clobber.
-  loadScripts('measured-walk', 'session', 'loading', 'route-restore');
-});
+installRouteRestoreSuite();
 
 function sampleEntry(over = {}) {
   return {
@@ -196,182 +152,5 @@ describe('restoreResult — while a build is running', () => {
     expect(warnings).toHaveLength(1);
     expect(clearMapCalls).toBe(1);
     expect(displayRouteCalls).toHaveLength(1);
-  });
-});
-
-describe('buildAndDisplay — successful build persists', () => {
-  test('clears, builds, displays, and saveToHistory after a successful build', async () => {
-    const onProgress = vi.fn();
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'Jyväskylä',
-      destName: 'Harju',
-      onProgress,
-      loadingMessage: 'Building…',
-      buildingMessage: 'Routing…',
-    });
-
-    expect(clearMapCalls).toBe(1);
-    expect(onProgress).toHaveBeenCalledWith('Building…');
-    expect(buildRouteCalls).toHaveLength(1);
-    expect(displayRouteCalls).toHaveLength(1);
-    expect(saveToHistoryCalls).toHaveLength(1);
-    // Pick-on-map / share-link have no category of their own; passing null
-    // (not omitting the field) is what stops displayRoute inheriting the form.
-    expect(displayRouteCalls[0].poiCategory).toBeNull();
-  });
-
-  // Same rule as generate.js's gate: a round trip missing its
-  // return leg is a part-fabricated total, so pick-on-map and shared-link
-  // restores must not persist it either.
-  test('does not persist a round trip whose return leg failed', async () => {
-    globalThis.buildRouteForMode = async (...args) => {
-      buildRouteCalls.push(args);
-      return {
-        outbound: { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 3000, duration: 2000 },
-        return: null,
-      };
-    };
-
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round', locationInput: 'x', destName: 'y', onProgress: () => {},
-    });
-
-    expect(displayRouteCalls).toHaveLength(1);
-    expect(saveToHistoryCalls).toHaveLength(0);
-  });
-
-  test('forwards an explicit poiCategory option through to displayRoute', async () => {
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      poiCategory: 'activity',
-      onProgress: () => {},
-    });
-    expect(displayRouteCalls[0].poiCategory).toBe('activity');
-  });
-
-  // buildAndDisplay used to clearMap() before an awaited build. When
-  // that build threw (OSRM down, a junction fetch failing), displayRoute was
-  // never reached, so the dashed straight-line fallback never ran either: the
-  // user was left with a blank map while the result panel and the session still
-  // described the route that had just been wiped off it. Nothing is destroyed
-  // until the replacement exists — the same rule as
-  // the spread reroute, applied to the two "we know where we're going" flows.
-  test('a throwing build leaves the previous map view intact', async () => {
-    globalThis.buildRouteForMode = async () => { throw new Error('OSRM down'); };
-
-    await expect(buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    })).rejects.toThrow('OSRM down');
-
-    expect(clearMapCalls).toBe(0);
-    expect(displayRouteCalls).toHaveLength(0);
-    expect(saveToHistoryCalls).toHaveLength(0);
-  });
-
-  test('clearMap runs before displayRoute, so the old view is replaced not stacked', async () => {
-    // displayRoute adds markers/circles/polylines on top rather than replacing
-    // them, so deferring the clear must not defer it past the draw.
-    const order = [];
-    globalThis.clearMap = () => { clearMapCalls++; order.push('clear'); };
-    const realDisplay = globalThis.displayRoute;
-    globalThis.displayRoute = (args) => { order.push('display'); return realDisplay(args); };
-
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    });
-
-    expect(order).toEqual(['clear', 'display']);
-  });
-
-  test('spreads readRouteBuildOptions into buildRouteForMode', async () => {
-    // Every option differs from the stub's default, so a dropped one shows.
-    const options = {
-      winterMode: true, maxKm: 9, spread: { ...SPREAD, offsetMult: 0.4 },
-      degraded: true, avoidBacktracking: true,
-    };
-    installRouteOptionsStub(options);
-
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    });
-
-    expect(readRouteBuildOptions).toHaveBeenCalledWith('round');
-    expect(buildRouteCalls[0][4]).toEqual(expect.objectContaining({ tripMode: 'round', ...options }));
-  });
-
-  test('one-way helper result is forwarded into buildRouteForMode', async () => {
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'one-way',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    });
-
-    expect(readRouteBuildOptions).toHaveBeenCalledWith('one-way');
-    const opts = buildRouteCalls[0][4];
-    expect(opts.tripMode).toBe('one-way');
-    expect(opts.winterMode).toBe(false);
-    expect(opts.spread).toBe(SPREAD);
-    expect(saveToHistoryCalls).toHaveLength(1);
-  });
-
-  test('does not call saveToHistory when the build throws', async () => {
-    globalThis.buildRouteForMode = async () => {
-      throw new Error('OSRM down');
-    };
-
-    await expect(buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    })).rejects.toThrow('OSRM down');
-
-    expect(displayRouteCalls).toHaveLength(0);
-    expect(saveToHistoryCalls).toHaveLength(0);
-  });
-
-  test('does not persist a fake walk when the build returns no outbound leg', async () => {
-    globalThis.buildRouteForMode = async () => ({
-      outbound: undefined, return: undefined,
-    });
-
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    });
-
-    expect(displayRouteCalls).toHaveLength(1);
-    expect(saveToHistoryCalls).toHaveLength(0);
-  });
-
-  test('does not persist a truthy outbound with empty coords', async () => {
-    globalThis.buildRouteForMode = async () => ({
-      outbound: { coords: [], duration: 1, distance: 1 }, return: null,
-    });
-
-    await buildAndDisplay(62.1, 25.7, 62.2, 25.8, {
-      tripMode: 'round',
-      locationInput: 'x',
-      destName: 'y',
-      onProgress: () => {},
-    });
-
-    expect(displayRouteCalls).toHaveLength(1);
-    expect(saveToHistoryCalls).toHaveLength(0);
   });
 });

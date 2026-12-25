@@ -2,22 +2,13 @@
  * Tests for saved-locations.js — named start-location CRUD plus the
  * syncedPut/syncedDelete write-gating that visits/favorites/history already
  * pin.
- *
- * saved-locations.js is a non-module script that assigns
- * globalThis.{toggleSaveLocation,selectSavedLocation,deleteSavedLocation,
- * renderSavedLocations,updateSaveLocationBtn}. Collaborators
- * (getSavedLocations, syncedPut/syncedDelete, maybeRequestConsent,
- * showError/showSuccess, saveSettings) resolve as globals at call time, so
- * we install stubs then load it via helpers/load.js. buildDeleteButton is the
- * real one: SCRIPT_DEPS pulls list-item in front of it.
  */
 
-import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { loadScripts } from './helpers/load.js';
-import { installSyncedMirrorStubs } from './helpers/synced-mirror.js';
-import { installToastStubs } from './helpers/toast-stubs.js';
+import { describe, test, expect, beforeEach } from 'vitest';
+import {
+  SAVED_LOCATIONS_KEY, stored, starFill, installSavedLocationsStubs,
+} from './helpers/saved-locations-stubs.js';
 
-const SAVED_LOCATIONS_KEY = 'walk_saved_locations';
 let putCalls;
 let deleteCalls;
 let setWriteOk;
@@ -26,36 +17,14 @@ let successes;
 let consentCalls;
 let saveSettingsCalls;
 
-function stored() {
-  return JSON.parse(localStorage.getItem(SAVED_LOCATIONS_KEY) || '[]');
-}
-
 beforeEach(() => {
-  localStorage.clear();
   consentCalls = 0;
   saveSettingsCalls = 0;
-
-  document.body.innerHTML =
-    '<input id="location" value="">' +
-    '<button id="saveLocationBtn"><svg fill="none"></svg></button>' +
-    '<div id="savedLocations"></div>';
-
-  globalThis.SAVED_LOCATIONS_KEY = SAVED_LOCATIONS_KEY;
-  globalThis.getSavedLocations = () =>
-    JSON.parse(localStorage.getItem(SAVED_LOCATIONS_KEY) || '[]');
-  ({ errors, successes } = installToastStubs());
-  globalThis.maybeRequestConsent = () => { consentCalls++; };
-  globalThis.saveSettings = () => { saveSettingsCalls++; };
-  globalThis.prompt = vi.fn(() => 'Home');
-  vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('sl-new');
-  ({ putCalls, deleteCalls, setWriteOk } = installSyncedMirrorStubs());
-
-  loadScripts('saved-locations');
+  ({ putCalls, deleteCalls, setWriteOk, errors, successes } = installSavedLocationsStubs({
+    onConsent: () => { consentCalls++; },
+    onSaveSettings: () => { saveSettingsCalls++; },
+  }));
 });
-
-function starFill() {
-  return document.querySelector('#saveLocationBtn svg').getAttribute('fill');
-}
 
 describe('toggleSaveLocation: empty input', () => {
   test('errors and writes nothing when the input is blank', () => {
@@ -256,66 +225,5 @@ describe('deleteSavedLocation', () => {
     expect(stored()).toEqual([{ id: 'keep', label: 'Keep', value: 'stay' }]);
     expect(deleteCalls).toHaveLength(0);
     expect(document.getElementById('savedLocations').children).toHaveLength(1);
-  });
-});
-
-describe('a malformed stored row', () => {
-  const HOME = { id: 'a', label: 'Home', value: 'Jyväskylä' };
-  // Rows no saved location can be drawn or matched from: not an object, or no address.
-  const JUNK = [null, 7, 'Jyväskylä', ['Jyväskylä'], { id: 'x', label: 'No value' }, { id: 'y', label: 'N', value: 5 }];
-  let warn;
-
-  beforeEach(() => {
-    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    localStorage.setItem(SAVED_LOCATIONS_KEY, JSON.stringify([...JUNK, HOME]));
-  });
-  afterEach(() => { warn.mockRestore(); });
-
-  const labels = () =>
-    [...document.querySelectorAll('.saved-location-label')].map((el) => el.textContent);
-
-  test('is skipped with one warning while the good row still renders', () => {
-    expect(() => window.renderSavedLocations()).not.toThrow();
-
-    expect(labels()).toEqual(['Home']);
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/skipped 6/));
-  });
-
-  test('does not stop the star from finding the good row', () => {
-    document.getElementById('location').value = 'Jyväskylä';
-
-    expect(() => window.updateSaveLocationBtn()).not.toThrow();
-
-    expect(starFill()).toBe('#fbbf24');
-  });
-
-  test('is left in storage when the good row is removed by the star', () => {
-    document.getElementById('location').value = 'Jyväskylä';
-
-    window.toggleSaveLocation();
-
-    expect(stored()).toEqual(JUNK);
-    expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'a' }]);
-  });
-
-  test('does not shift select or delete onto the wrong row', () => {
-    window.renderSavedLocations();
-
-    document.querySelector('.saved-location-item').click();
-    expect(document.getElementById('location').value).toBe('Jyväskylä');
-
-    document.querySelector('.saved-location-item .history-delete').click();
-    expect(stored()).toEqual(JUNK);
-    expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'a' }]);
-  });
-
-  test('with an address but no label is shown by its address', () => {
-    localStorage.setItem(SAVED_LOCATIONS_KEY, JSON.stringify([{ id: 'b', value: 'Tampere' }]));
-
-    window.renderSavedLocations();
-
-    expect(labels()).toEqual(['Tampere']);
-    expect(warn).not.toHaveBeenCalled();
   });
 });

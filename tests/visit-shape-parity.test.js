@@ -25,8 +25,8 @@
  * Repair policy is deliberately NOT identical — the client truncates over-long
  * labels, stringifies legacy numeric ids, and nulls a bad polyline rather than
  * dropping the walk; the server 400s the same inputs. Those repairs are what
- * keep the outbox from ever holding a row the API would reject, and the
- * round-trip property at the bottom pins that. Empty coord arrays are also
+ * keep the outbox from ever holding a row the API would reject, and
+ * tests/visit-row-contract.test.js pins that. Empty coord arrays are also
  * excluded from the identical-vector: the client nulls them, the server accepts
  * them, and neither path 400s a persisted row.
  */
@@ -45,15 +45,12 @@ import {
     ISO_DATE,
     parseRowId,
     isIsoDate,
-    tooLong,
 } from '../server/src/lib/validate-fields.ts';
 import { MAX_ROUTE_COORDS, assertRouteCoords } from '../server/src/lib/route-coords.ts';
-import {
-    validateFavoriteRow, validateTripRow, validateVisitRow,
-} from '../server/src/lib/validate-rows.ts';
+import { validateFavoriteRow, validateTripRow } from '../server/src/lib/validate-rows.ts';
+import { NOW, baseRow } from './helpers/visit-row.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const NOW = '1999-01-01T00:00:00.000Z';
 
 let jsSrc;
 let fieldsSrc;
@@ -70,19 +67,6 @@ function regexConst(src, name) {
     const m = src.match(new RegExp(`(?:const|export const) ${name} =\\s+/(.+)/;`));
     if (!m) throw new Error(`${name} regex literal not found — did the format change?`);
     return m[1];
-}
-
-function baseRow(over = {}) {
-    return {
-        id: 'v1',
-        date: '2026-07-01T08:30:00.000Z',
-        startLat: 62.24,
-        startLng: 25.75,
-        destLat: 62.28,
-        destLng: 25.8,
-        distance: 4.2,
-        ...over,
-    };
 }
 
 function clientKeepsId(id) {
@@ -256,52 +240,6 @@ describe('shared text vectors', () => {
         const row = { n: 1.5, t: true, z: null, coords: [[62.2, 25.7]], o: {} };
         expect(globalThis.storableJson(row)).toEqual(row);
         expect(globalThis.storableJson(undefined)).toBeUndefined();
-    });
-});
-
-describe('outbox contract: a normalized row is one the API will accept', () => {
-    // The data-loss case the TWIN comments exist for: import repairs locally,
-    // queues the result, and the PUT/import 400s if the repairs didn't land
-    // inside the server caps. Drive dirty rows through normalizeVisit and
-    // assert every surviving field passes the server validators.
-    const dirty = [
-        baseRow(),
-        baseRow({ id: 17 }),
-        baseRow({ id: '..' }),
-        baseRow({ startLabel: 'x'.repeat(MAX_LABEL_LEN + 1) }),
-        baseRow({ destName: 'y'.repeat(MAX_NAME_LEN + 1) }),
-        baseRow({ tripMode: 'z'.repeat(MAX_LABEL_LEN + 1) }),
-        baseRow({ poiCategory: 'p'.repeat(MAX_LABEL_LEN + 1) }),
-        baseRow({ startLabel: 'a\0b' }),
-        baseRow({ destName: '\0' }),
-        baseRow({ tripMode: 'round\0' }),
-        baseRow({ poiCategory: '\0cafe' }),
-        baseRow({ date: 'last tuesday' }),
-        baseRow({ routeCoords: 'nope' }),
-        baseRow({ routeCoords: Array.from({ length: MAX_ROUTE_COORDS + 1 }, () => [62.2, 25.7]) }),
-        baseRow({
-            startLat: '62.24', startLng: '25.75',
-            destLat: '62.28', destLng: '25.8', distance: '4.2',
-        }),
-    ];
-
-    test('every field normalizeVisit emits is server-acceptable', () => {
-        for (const input of dirty) {
-            const row = globalThis.normalizeVisit(input, NOW);
-            if (!row) continue;
-            const id = row.id ?? '00000000-0000-4000-8000-000000000000';
-            expect(parseRowId(id)).toEqual({ id });
-            expect(isIsoDate(row.date)).toBe(true);
-            expect(tooLong(row.startLabel, MAX_LABEL_LEN)).toBe(false);
-            expect(tooLong(row.destName, MAX_NAME_LEN)).toBe(false);
-            expect(tooLong(row.tripMode, MAX_LABEL_LEN)).toBe(false);
-            expect(tooLong(row.poiCategory, MAX_LABEL_LEN)).toBe(false);
-            expect(() => assertRouteCoords(row.routeCoords, 'routeCoords')).not.toThrow();
-            expect(() => assertRouteCoords(row.returnRouteCoords, 'returnRouteCoords')).not.toThrow();
-            // Full row gate — scalar coords + distance, not just the blob.
-            const result = validateVisitRow(id, 'alice', row);
-            expect(result, 'error' in result ? result.error : '').toHaveProperty('row');
-        }
     });
 });
 

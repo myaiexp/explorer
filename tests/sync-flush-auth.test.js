@@ -4,7 +4,7 @@
  * Entry-level 4xx (400) still drops the head; 401/403 must keep the durable
  * queue, toast once, and freeze the pump until the device is bound to an
  * account again.
- * Sibling of sync-flush.test.js (enqueue / backoff / drain / path encoding).
+ * Siblings: sync-flush.test.js (enqueue, path encoding) and sync-flush-backoff.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';

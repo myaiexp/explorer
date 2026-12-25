@@ -1,15 +1,25 @@
 // @vitest-environment node
-// POST /pois + POST /roads — the candidate-pool endpoints. Covers the wire
-// contract (annulus + POOL_CAP, name presence, cache/total/count), the cache-key
-// scheme (per-kind namespacing, re-sampling on a hit) and the shared guards
-// (query-string anchor, body cap, unknown POI key, Overpass failure, rate limit).
+// POST /pois — the candidate-pool endpoint. Covers the wire contract (annulus +
+// POOL_CAP, name presence, cache/total/count), the cache-key scheme (per-kind
+// namespacing, re-sampling on a hit) and the shared guards (query-string anchor,
+// body cap, unknown POI key, Overpass failure, rate limit on both pool
+// endpoints). POST /roads is in roads-route.test.ts.
 
-import { describe, test, expect, vi, type Mock } from 'vitest';
-import { installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
+import { describe, test, expect, vi } from 'vitest';
+import { installIsolatedLifecycle, post } from './helpers/isolated-app.js';
 import { POI_FILTERS } from '../src/poi-catalog.js';
 import { POOL_CAP, haversineKm } from '../src/lib/pool.js';
 import { MAX_POST_BYTES } from '../src/lib/post-body.js';
-import { HIGHWAY_EXCLUDE, type OverpassElement } from '../src/overpass.js';
+import {
+    ANCHOR,
+    START,
+    firstQuery,
+    loadServer,
+    node,
+    northOf,
+    spread,
+    way,
+} from './helpers/pool-routes-fixtures.js';
 
 // Both fetchers are faked: the pool routes go through runOverpassQuery, the
 // junctions route through fetchJunctionsFromOverpass, and the cache-namespacing
@@ -21,48 +31,9 @@ vi.mock('../src/overpass.js', async importOriginal => ({
 }));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
-async function loadServer() {
-    return loadIsolatedServer(async () => {
-        const overpass = await import('../src/overpass.js');
-        return {
-            queryMock: overpass.runOverpassQuery as unknown as Mock,
-            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
-        };
-    }, 'jpool-');
-}
-
 installIsolatedLifecycle({ fakeTimers: true });
 
-// The Overpass query string the route built for its (single) outbound call.
-function firstQuery(queryMock: Mock): string {
-    return queryMock.mock.calls[0]![0] as string;
-}
-
-const START = { startLat: 60.2, startLng: 24.2 };
-const ANCHOR = { ...START, minKm: 1, maxKm: 5 };
 const POI_BODY = { ...ANCHOR, types: ['park'] };
-
-// km north of the start — the annulus is measured from it.
-function northOf(km: number) {
-    return { lat: START.startLat + km / 111, lng: START.startLng };
-}
-function node(km: number, name?: string): OverpassElement {
-    const p = northOf(km);
-    return { type: 'node', id: Math.round(km * 1000), lat: p.lat, lon: p.lng, ...(name ? { tags: { name } } : {}) };
-}
-function way(km: number): OverpassElement {
-    const p = northOf(km);
-    return { type: 'way', id: Math.round(km * 1000) + 1, center: { lat: p.lat, lon: p.lng } };
-}
-function spread(
-    count: number,
-    minKm: number,
-    maxKm: number,
-    build: (km: number) => OverpassElement = node,
-): OverpassElement[] {
-    const step = (maxKm - minKm) / (count + 1);
-    return Array.from({ length: count }, (_, i) => build(minKm + step * (i + 1)));
-}
 
 describe('POST /pois', () => {
     test('returns candidates filtered to the annulus and capped at POOL_CAP', async () => {
@@ -208,71 +179,6 @@ describe('POST /pois', () => {
         const { status, body } = await post(fetch, '/pois?startLat=60.2', POI_BODY);
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
-        expect(queryMock).not.toHaveBeenCalled();
-    });
-});
-
-describe('POST /roads', () => {
-    test('returns way centroids in the annulus, capped at POOL_CAP', async () => {
-        const { fetch, queryMock } = await loadServer();
-        queryMock.mockResolvedValue([...spread(50, 1.5, 4.5, way), way(8), node(2)]);
-        const { status, body } = await post(fetch, '/roads', ANCHOR);
-        expect(status).toBe(200);
-        // Nodes are not road candidates, and the 8 km way is past maxKm.
-        expect(body.total).toBe(50);
-        expect(body.count).toBe(POOL_CAP);
-        for (const p of body.candidates) {
-            const d = haversineKm(START.startLat, START.startLng, p.lat, p.lng);
-            expect(d).toBeGreaterThanOrEqual(1);
-            expect(d).toBeLessThanOrEqual(5);
-        }
-    });
-
-    test('the winter exclude preset reaches the query', async () => {
-        const { fetch, queryMock } = await loadServer();
-        queryMock.mockResolvedValue([]);
-        await post(fetch, '/roads', { ...ANCHOR, exclude: 'winter' });
-        const query = firstQuery(queryMock);
-        expect(query).toContain(`["highway"!~"${HIGHWAY_EXCLUDE.winter}"]`);
-    });
-
-    test('an Overpass failure → 502 with the busy message', async () => {
-        const { fetch, queryMock } = await loadServer();
-        queryMock.mockRejectedValue(new Error('overpass exhausted'));
-        const { status, body } = await post(fetch, '/roads', ANCHOR);
-        expect(status).toBe(502);
-        expect(body.error).toBe('POI search is busy. Please try again.');
-    });
-
-    test('startLat on the query string → 400 (coords belong in the body)', async () => {
-        const { fetch, queryMock } = await loadServer();
-        const { status, body } = await post(fetch, '/roads?startLat=60.2', ANCHOR);
-        expect(status).toBe(400);
-        expect(body.error).toMatch(/POST body/);
-        expect(queryMock).not.toHaveBeenCalled();
-    });
-
-    test('invalid JSON → 400 and no Overpass call', async () => {
-        const { fetch, queryMock } = await loadServer();
-        const { status, body } = await post(fetch, '/roads', null, { raw: '{' });
-        expect(status).toBe(400);
-        expect(body.error).toMatch(/invalid JSON/);
-        expect(queryMock).not.toHaveBeenCalled();
-    });
-
-    test('an out-of-range startLat → 400 and no Overpass call', async () => {
-        const { fetch, queryMock } = await loadServer();
-        const { status, body } = await post(fetch, '/roads', { ...ANCHOR, startLat: 99 });
-        expect(status).toBe(400);
-        expect(body.error).toMatch(/out of range/);
-        expect(queryMock).not.toHaveBeenCalled();
-    });
-
-    test('an unknown exclude preset → 400 and no Overpass call', async () => {
-        const { fetch, queryMock } = await loadServer();
-        const { status, body } = await post(fetch, '/roads', { ...ANCHOR, exclude: 'summer' });
-        expect(status).toBe(400);
-        expect(body.error).toMatch(/exclude must be/);
         expect(queryMock).not.toHaveBeenCalled();
     });
 });

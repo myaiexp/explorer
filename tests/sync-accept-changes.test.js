@@ -9,8 +9,8 @@
 import { beforeEach, describe, test, expect, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import {
-    installSyncLifecycle, serverTrip, drainFlushPump, seedSync,
-    OUTBOX_KEY, createAccountRoutes,
+    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, OUTBOX_KEY,
+    createAccountRoutes, sentRequests, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { quotaError } from './helpers/storage-faults.js';
@@ -18,8 +18,7 @@ import { quotaError } from './helpers/storage-faults.js';
 installSyncLifecycle();
 beforeEach(() => { loadScripts('sync-helpers'); });
 
-const ACCOUNT = '/wander/api/rugged-pine-42';
-const stored = (key) => JSON.parse(localStorage.getItem(key));
+const API = '/wander/api/rugged-pine-42';
 const store = (key, rows) => localStorage.setItem(key, JSON.stringify(rows));
 
 // Start accept() and stop it at the import request.
@@ -36,7 +35,7 @@ async function acceptUntilImport(sections) {
             sent = JSON.parse(opts.body);
             return new Promise((resolve) => { respond = (status) => resolve(jsonResponse({}, { status })); });
         }
-        return url.startsWith(ACCOUNT) ? Promise.resolve(jsonResponse({}, { status: 204 })) : answer(url, opts);
+        return url.startsWith(API) ? Promise.resolve(jsonResponse({}, { status: 204 })) : answer(url, opts);
     });
     const accepting = window.WanderSync.accept();
     await vi.waitFor(() => expect(respond).toBeDefined());
@@ -44,9 +43,9 @@ async function acceptUntilImport(sections) {
 }
 
 // The requests about single rows, as [method, section/id, body].
-const rowRequests = () => global.fetch.mock.calls
-    .filter(([url]) => url.startsWith(ACCOUNT + '/') && !url.endsWith('/import'))
-    .map(([url, o]) => [o.method, url.slice(ACCOUNT.length + 1), o.body && JSON.parse(o.body)]);
+const rowRequests = () => sentRequests()
+    .filter(({ path }) => path.startsWith(API + '/') && !path.endsWith('/import'))
+    .map(({ method, path, body }) => [method, path.slice(API.length + 1), body]);
 
 async function finish({ accepting, respond }) {
     respond(204);
@@ -117,7 +116,7 @@ describe('changes made while the upload is in flight', () => {
         globalThis.syncedDelete('walk_saved_locations', [work], 'savedLocations', home.value);
         await finish(upload);
         expect(rowRequests()).toEqual([['DELETE', 'saved-locations/' + homeId, undefined]]);
-        expect(stored('walk_saved_locations')).toEqual([{ ...work, id: workId }]);
+        expect(storedSection('walk_saved_locations')).toEqual([{ ...work, id: workId }]);
     });
 
     test('are dropped when the import fails, so no later account receives them', async () => {
@@ -175,7 +174,7 @@ describe('with localStorage full', () => {
         });
         fillStorage();
         await expect(window.WanderSync.accept()).rejects.toThrow('POST /import failed: 500');
-        expect(stored('walk_visits')).toEqual(walks);
+        expect(storedSection('walk_visits')).toEqual(walks);
     });
 
     test('a successful one makes room by trimming old routes the cloud now holds', async () => {
@@ -184,9 +183,9 @@ describe('with localStorage full', () => {
         await expect(finish(upload)).resolves.toEqual({ skipped: 0 });
         expect(withRoute(upload.sent.visits)).toBe(60);
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42' });
-        expect(stored('walk_cloud_backup')).toMatchObject({ username: 'rugged-pine-42', token: 'tok-rp42' });
-        expect(stored('walk_visits').map((v) => v.id)).toEqual(upload.sent.visits.map((v) => v.id));
-        expect(withRoute(stored('walk_visits'))).toBe(50);
+        expect(consentRecord()).toMatchObject({ username: 'rugged-pine-42', token: 'tok-rp42' });
+        expect(storedSection('walk_visits').map((v) => v.id)).toEqual(upload.sent.visits.map((v) => v.id));
+        expect(withRoute(storedSection('walk_visits'))).toBe(50);
         expect(rowRequests()).toEqual([]);
     });
 
@@ -197,7 +196,7 @@ describe('with localStorage full', () => {
         store('walk_visits', [...walks, late]);
         fillStorage();
         await finish(upload);
-        expect(stored('walk_visits').find((v) => v.id === 'late').routeCoords).toBeNull();
+        expect(storedSection('walk_visits').find((v) => v.id === 'late').routeCoords).toBeNull();
         expect(rowRequests()).toEqual([['PUT', 'visits/late', late]]);
     });
 
@@ -214,10 +213,10 @@ describe('with localStorage full', () => {
         fillStorage(room);
         respond(204);
         await expect(accepting).rejects.toThrow(/storage is full/i);
-        expect(stored('walk_visits')).toEqual(few);
-        expect(stored('walk_saved_locations')).toEqual(places);
-        expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
+        expect(storedSection('walk_visits')).toEqual(few);
+        expect(storedSection('walk_saved_locations')).toEqual(places);
+        expect(consentRecord()).toBeNull();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', token: null });
-        expect(global.fetch.mock.calls.at(-1)).toMatchObject([ACCOUNT, { method: 'DELETE' }]);
+        expect(sentRequests().at(-1)).toMatchObject({ method: 'DELETE', path: API });
     });
 });

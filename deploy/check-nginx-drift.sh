@@ -4,8 +4,8 @@
 #
 # WHY: this is check-unit-drift.sh's argument applied to the other
 # half of the deployment. deploy/nginx-*.conf are the reviewable source of truth
-# — tests/nginx-security.test.js reads them and asserts the CSP, the rate limits
-# and the XFF overwrite — while the live vhost is hand-edited to match and
+# — tests/nginx-security.test.js and tests/nginx-proxy.test.js read them and assert
+# the CSP, the rate limits and the XFF overwrite — while the live vhost is hand-edited to match and
 # nothing compared the two. On 2026-09-01 nginx-wander.conf HAD drifted: live
 # carried https://tile.openstreetmap.org in the CSP img-src that the repo copy
 # lacked. Harmless in that instance, but the repo was not the truth it claims to

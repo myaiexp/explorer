@@ -1,74 +1,31 @@
 /**
- * Tests for visits-io.js's import path — applyImportedVisits' merge contract plus
- * importVisits' FileReader/error plumbing.
+ * Tests for what visits-io.js's applyImportedVisits lets into storage and the
+ * outbox: the merge contract, malformed rows, and failures.
  *
- * visit-shape.js and visits-io.js are non-module browser scripts; helpers/load.js
- * evaluates them in index.html's order so their free identifiers resolve to the
- * stubs installed on globalThis.
- *
- * These pin two audit fixes:
- *  - Unvalidated rows used to be written to localStorage and queued for upload
- *    before anything looked at them; a row missing distance/startLat then threw in
- *    renderVisitedLayer, which also runs at app.js's top level — so every later
- *    page load aborted part-way through init with no in-app recovery.
- *  - One try block wrapped parse, persist, sync, consent, toast and both
- *    re-renders, so ANY failure was reported as "invalid JSON file" and swallowed
- *    with no console trace, hiding that a partial import had already happened.
+ * These pin an audit fix: unvalidated rows used to be written to localStorage
+ * and queued for upload before anything looked at them; a row missing
+ * distance/startLat then threw in renderVisitedLayer, which also runs at
+ * app.js's top level — so every later page load aborted part-way through init
+ * with no in-app recovery.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { loadScripts } from './helpers/load.js';
-import { installToastStubs } from './helpers/toast-stubs.js';
+import { describe, test, expect, beforeEach } from 'vitest';
+import {
+  VISITS_KEY, NO_TOASTS, validRow, stored, installVisitsImportStubs,
+} from './helpers/visits-import-stubs.js';
 
-const VISITS_KEY = 'walk_visits';
-const NO_TOASTS = { errors: [], warnings: [], successes: [] };
 let mutations;
 let toasts;
 let renders;
 
 beforeEach(() => {
-  localStorage.clear();
   mutations = [];
   renders = 0;
-
-  globalThis.VISITS_KEY = VISITS_KEY;
-  globalThis.getVisits = () => JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-  // Real persist — the whole point is observing what actually lands in storage.
-  globalThis.writeStoredArray = (key, arr) => {
-    localStorage.setItem(key, JSON.stringify(arr));
-    return true;
-  };
-  globalThis.WanderSync = {
-    mutate: (section, op, id, data) => mutations.push({ section, op, id, data }),
-  };
-  globalThis.maybeRequestConsent = vi.fn();
-  toasts = installToastStubs();
-  globalThis.updateVisitedCounter = vi.fn();
-  globalThis.renderVisitedLayer = () => { renders++; };
-
-  // visits-io depends on visit-shape (SCRIPT_DEPS), same order as before.
-  loadScripts('visits-io');
+  toasts = installVisitsImportStubs({
+    onMutate: (m) => mutations.push(m),
+    onRender: () => { renders++; },
+  });
 });
-
-function validRow(over = {}) {
-  return {
-    id: 'v1',
-    date: '2026-07-01T08:30:00.000Z',
-    startLat: 62.24,
-    startLng: 25.75,
-    startLabel: 'Jyväskylä',
-    destLat: 62.28,
-    destLng: 25.8,
-    destName: 'Harju',
-    tripMode: 'round',
-    distance: 4.2,
-    ...over,
-  };
-}
-
-function stored() {
-  return JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-}
 
 const puts = () => mutations.filter((m) => m.op === 'put');
 
@@ -223,33 +180,6 @@ describe('applyImportedVisits — malformed rows never reach storage', () => {
   });
 });
 
-describe('applyImportedVisits — one honest toast', () => {
-  test('a clean import reports the added count as a success', () => {
-    applyImportedVisits([validRow(), validRow({ id: 'v2' })]);
-    expect(toasts).toEqual({ ...NO_TOASTS, successes: ['Added 2 new visits.'] });
-  });
-
-  test('singular wording for a single visit', () => {
-    applyImportedVisits([validRow()]);
-    expect(toasts.successes).toEqual(['Added 1 new visit.']);
-  });
-
-  test('skipped rows are reported in the SAME toast as the added count', () => {
-    // #notification holds one message (toast.js), so a second toast would
-    // overwrite the count the user actually wanted to see.
-    applyImportedVisits([validRow(), validRow({ id: 'bad', destLat: 'x' })]);
-
-    expect(toasts).toEqual({
-      ...NO_TOASTS, warnings: ['Added 1 new visit. Skipped 1 malformed entry.'],
-    });
-  });
-
-  test('plural wording for multiple skipped entries', () => {
-    applyImportedVisits([validRow({ startLat: null }), validRow({ id: 'b', distance: 'far' })]);
-    expect(toasts.warnings).toEqual(['Added 0 new visits. Skipped 2 malformed entries.']);
-  });
-});
-
 describe('applyImportedVisits — failures are not relabeled', () => {
   test('a render throw propagates instead of masquerading as a bad file', () => {
     // The old single try block caught this and showed "invalid JSON file.",
@@ -281,63 +211,6 @@ describe('applyImportedVisits — writeStoredArray failure', () => {
     expect(globalThis.maybeRequestConsent).not.toHaveBeenCalled();
     expect(globalThis.updateVisitedCounter).not.toHaveBeenCalled();
     expect(renders).toBe(0);
-    expect(stored()).toEqual([]);
-  });
-});
-
-describe('importVisits — file plumbing', () => {
-  // importVisits only reads event.target.files[0] and writes event.target.value,
-  // so a plain object is a faithful stand-in for the <input type=file> event.
-  function fakeEvent(text) {
-    return {
-      target: {
-        files: [new File([text], 'walks.json', { type: 'application/json' })],
-        value: 'C:\\fakepath\\walks.json',
-      },
-    };
-  }
-
-  async function importText(text) {
-    const event = fakeEvent(text);
-    importVisits(event);
-    // FileReader resolves off the event loop.
-    await vi.waitFor(() => expect(Object.values(toasts).flat().length + renders).toBeGreaterThan(0));
-    return event;
-  }
-
-  test('a well-formed file imports through to storage', async () => {
-    const event = await importText(JSON.stringify([validRow()]));
-
-    expect(stored().map((v) => v.id)).toEqual(['v1']);
-    expect(toasts).toEqual({ ...NO_TOASTS, successes: ['Added 1 new visit.'] });
-    // The picker is reset so re-selecting the same file fires another change.
-    expect(event.target.value).toBe('');
-  });
-
-  test('unparseable JSON reports a bad file and persists nothing', async () => {
-    const event = await importText('{not json');
-
-    expect(toasts).toEqual({ ...NO_TOASTS, errors: ['Failed to import: invalid JSON file.'] });
-    expect(stored()).toEqual([]);
-    expect(mutations).toHaveLength(0);
-    expect(event.target.value).toBe('');
-  });
-
-  test('valid JSON that is not an array gets its own message', async () => {
-    // Distinct from the parse failure: the file parsed fine, it is just the wrong
-    // shape — reporting "invalid JSON" here is the mislabeling the audit flagged.
-    await importText(JSON.stringify({ visits: [validRow()] }));
-
-    expect(toasts).toEqual({
-      ...NO_TOASTS, errors: ['Failed to import: expected a JSON array of walks.'],
-    });
-    expect(stored()).toEqual([]);
-  });
-
-  test('no file selected is a silent no-op', () => {
-    const event = { target: { files: [], value: 'x' } };
-    importVisits(event);
-    expect(toasts).toEqual(NO_TOASTS);
     expect(stored()).toEqual([]);
   });
 });

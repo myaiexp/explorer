@@ -73,26 +73,32 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
-| `history.js`, `favorites.js`, `saved-locations.js` | their own suites, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
-| `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` |
-| `visits-io.js` | `visits-import.test.js`, `export-download.test.js` (export contents, export → import round trip) |
-| `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js`, `osrm-rate-limit.test.js` (429 from our own nginx) |
+| `history.js`, `favorites.js`, `saved-locations.js` | their own suites, `favorites-list.test.js` (rendered rows), `saved-locations-malformed-row.test.js`, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
+| `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` (record and undo), `visited-display.test.js` (counter and layer toggle) |
+| `visits-io.js` | `visits-import.test.js`, `visits-import-feedback.test.js` (toasts, reading the file), `export-download.test.js` (export contents, export → import round trip) |
+| `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js`, `osrm-fallback-table.test.js` (the screening table), `osrm-business-codes.test.js` (an answer that is not an outage), `osrm-rate-limit.test.js` (429 from our own nginx) |
 | `loop-builders.js` | `loop-builders.test.js`, `junction-loop.test.js` (shared setup: `helpers/loop-builders-suite.js`) |
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |
-| `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
+| `cloud-backup-ui.js` | `cloud-backup-ui.test.js` (consent toast), `cloud-backup-ui-menu.test.js` (overflow-menu controls) |
+| `generate.js` | `generate.test.js`, `generate-route-options.test.js`, `generate-surprise.test.js`, `generate-warnings.test.js`, `generate-history-gate.test.js` (what is saved when a leg is missing), `generate-degraded.test.js` (self-hosted OSRM down) |
+| `destination-resolve.js` | `destination-resolve.test.js`, `best-loop.test.js`, `destination-route-build.test.js` |
+| `route-restore.js` | `route-restore.test.js` (`restoreResult`), `build-and-display.test.js` |
+| `fit-encoder.js` | `fit-encoder.test.js`, `fit-primitives.test.js` (bytes, CRC, time), `fit-course-points.test.js` |
+| `sync-accept.js` | `sync-accept.test.js`, `sync-accept-changes.test.js` (rows changed, or storage full, during the first upload) |
+| `deploy/nginx-*.conf` | `nginx-security.test.js` (headers, CSP), `nginx-proxy.test.js` (proxied locations), `csp-coverage.test.js` (the CSP allows everything the app loads), `nginx-osrm-fi.test.js` |
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js`, `pool-radius-limit.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js`, `route-view-elevation.test.js`, and the visited-button derivation in `mark-visited.test.js` (shared setup: `helpers/route-view-suite.js`, whose panel markup is the real page's) |
 | `route-options.js` | `route-options.test.js` |
 | `screening.js` | `screening.test.js` (the reachability filter), `screening-cap-pool.test.js` (candidate-pool down-sampling) |
-| `spread-control.js` | `spread-control.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
-| `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep) |
+| `spread-control.js` | `spread-control.test.js`, `spread-reroute.test.js` (over a faked build), `spread-reroute-corridor.test.js` (real dispatch and builders, only fetch faked) |
+| `visit-shape.js` | `visit-shape.test.js`, `visit-shape-parity.test.js` (client/server cap lockstep), `visit-row-contract.test.js` (the API accepts every normalized row) |
 | `storage.js` | `storage.test.js`, `geometry-keep-parity.test.js` (client/server newest-N geometry window) |
-| `sync-sections.js` | `sync-sections.test.js`, `sync-restore.test.js` (undoing an adopt that could not be completed), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `sync-history-order.test.js` (history stored newest-first), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
-| `sync-flush.js` | `sync-flush.test.js`, `sync-flush-retry-after.test.js` (how long a 429 waits), `sync-flush-auth.test.js` (401/403 stops the pump and keeps the queue) |
+| `sync-sections.js` | `sync-sections.test.js`, `sync-apply-failure.test.js` (a sync-down that fails to download or write), `sync-server-rows.test.js` (the shape server rows are stored in), `sync-restore.test.js` (undoing an adopt that could not be completed), `sync-outbox-merge.test.js` (reload merge vs queued mutations), `sync-history-order.test.js` (history stored newest-first), `server/src/lib/cloud-sections.unit.test.ts` (section-name set ↔ `ARCHIVE_SECTIONS`) |
+| `sync-flush.js` | `sync-flush.test.js`, `sync-flush-backoff.test.js`, `sync-flush-retry-after.test.js` (how long a 429 waits), `sync-flush-auth.test.js` (401/403 stops the pump and keeps the queue) |
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
-| `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), and the toast half in `cloud-backup-ui.test.js` |
-| `sync-delete.js` | no own file — `sync.test.js` (`WanderSync.deleteAccount`), `sync-tabs.test.js` (deleting while another tab changes the consent record) |
-| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
+| `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), `sync-tabs-race.test.js` (changed while something is in flight), and the toast half in `cloud-backup-ui.test.js` |
+| `sync-delete.js` | `sync-delete.test.js`, `sync-tabs-race.test.js` (deleting while another tab changes the consent record) |
+| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, `sync-adopt.test.js` (a link's account) and `sync-url-prefix.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness
@@ -146,7 +152,7 @@ Dominant convention, not a hard rule:
 - Colocated **`src/**/*.unit.test.ts`** — pure / fake-Db unit tests (no Postgres).
 - **`server/tests/*.test.ts`** — mostly real-DB integration tests that truncate `wander_test`.
 
-The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`src/routes/sections-*.unit.test.ts`, one per section family, vs `server/tests/sections.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route and `server/tests/import-transaction.test.ts` its replace transaction (rollback, row cap).
+The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`src/routes/sections-*.unit.test.ts`, one per section family, vs `server/tests/sections*.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route and `server/tests/import-transaction.test.ts` its replace transaction (rollback, row cap).
 
 A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `entry.test.ts` runs the two systemd entry files with `dotenv/config` and `createDb` mocked, because importing either one otherwise opens production; `rate-limit-buckets.test.ts` and `bucket-sweeper.test.ts` run the rate-limit middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard; `typecheck-coverage.test.ts` and `wander-api-service.test.ts` read config files (the tsconfigs; the systemd unit and socket and the nginx conf). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts`.
 
@@ -155,7 +161,7 @@ A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `ent
 `server/tests/helpers.ts` owns the requests, seeded rows and read-backs the integration suites share:
 
 - `sendAs(account, method, path, body?, { app, env, headers, rawBody })` sends every request to an account's own routes: it adds the Bearer token and serializes the body. Leave `token` off the account for an unauthenticated request, and use `MISSING_ACCOUNT` for one that does not exist. A suite with its own app or a fixed account binds `sendAs` in one line instead of calling `app.request`.
-- `insertTrip(table, username, id, overrides)` stores a visits or history row built on `VISIT_BODY`; `makeVisit(id)` is the same row as a request body, and `dayStamp(i)` a date that sorts by `i`. A new required trip column goes in `VISIT_BODY`. The exceptions are the `generate_series` bulk inserts in `sections.test.ts` and `stored-bytes-budget.test.ts`, which name their columns in SQL.
+- `insertTrip(table, username, id, overrides)` stores a visits or history row built on `VISIT_BODY`; `makeVisit(id)` is the same row as a request body, and `dayStamp(i)` a date that sorts by `i`. A new required trip column goes in `VISIT_BODY`. The exceptions are the `generate_series` bulk inserts in `sections-row-cap.test.ts` and `stored-bytes-budget.test.ts`, which name their columns in SQL.
 - `storedIds(username)` returns the sorted row ids an account has in all four sections, and `rowsOf(table, username)` its whole rows in one table (`accounts` included) for a test that reads columns. Ask what an account has stored through these instead of an inline select.
 
 ### Type-checking
