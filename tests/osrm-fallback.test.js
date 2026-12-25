@@ -21,7 +21,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { echoNearest, echoRoute, installOsrmBackendFetch } from './helpers/osrm-fetch.js';
-import { installOsrmFallbackSuite, ROUTE_SUFFIX, VIA, NEAREST_SUFFIX } from './helpers/osrm-fallback-suite.js';
+import { installOsrmFallbackSuite, START, C0, ROUTE_SUFFIX, VIA, NEAREST_SUFFIX } from './helpers/osrm-fallback-suite.js';
 
 installOsrmFallbackSuite();
 
@@ -150,6 +150,44 @@ describe('OSRM public fallback — route', () => {
 
         expect(timestamps).toHaveLength(2);
         expect(timestamps[1] - timestamps[0]).toBeGreaterThanOrEqual(globalThis.PUBLIC_MIN_GAP_MS);
+    });
+
+    // A loop build snaps its six vias in one Promise.all, so the queue has to space
+    // calls that all arrive before the first public request has started.
+    test('parallel public requests are each at least PUBLIC_MIN_GAP_MS apart', async () => {
+        vi.useFakeTimers();
+        const timestamps = [];
+        installOsrmBackendFetch({
+            selfHosted: () => { throw new Error('down'); },
+            public: (u) => { timestamps.push(Date.now()); return echoNearest(u); },
+        });
+
+        const all = Promise.all(Array.from({ length: 6 }, () => globalThis.tryNearest(NEAREST_SUFFIX)));
+        await vi.runAllTimersAsync();
+        expect(await all).toEqual(Array(6).fill(VIA));
+
+        expect(timestamps).toHaveLength(6);
+        const gaps = timestamps.slice(1).map((t, i) => t - timestamps[i]);
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(globalThis.PUBLIC_MIN_GAP_MS);
+    });
+
+    // Only the table call rejects through the queue; route and nearest resolve to null.
+    test('a rejected public request does not fail the ones after it', async () => {
+        vi.useFakeTimers();
+        installOsrmBackendFetch({
+            selfHosted: () => { throw new Error('down'); },
+            public: (u) => (u.startsWith(globalThis.OSRM_PUBLIC_TABLE)
+                ? jsonResponse({}, { status: 503 })
+                : echoRoute(u)),
+        });
+        await expect(globalThis.screeningTableFn(START, [C0])).rejects.toThrow('osrm table http 503');
+
+        const next = globalThis.tryRoute(ROUTE_SUFFIX);
+        // Attached before the timers run, so a rejection is this test's failure
+        // and not an unhandled one.
+        const settled = expect(next).resolves.toMatchObject({ coords: expect.any(Array) });
+        await vi.runAllTimersAsync();
+        await settled;
     });
 
     test('resetOsrmFallbackState also clears the throttle — a fresh public call after reset does not wait', async () => {

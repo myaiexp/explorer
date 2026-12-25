@@ -4,7 +4,8 @@
  * copy a host runs. A push updates everything on shelly except the hook itself, so
  * an edited hook changes nothing until someone copies it over.
  *
- * Remote reads (ssh timeouts, unreachable hosts) are in drift-remote-read.test.js.
+ * Remote reads (ssh timeouts, unreachable hosts) are in drift-remote-read.test.js;
+ * that a deploy runs this check is in post-deploy.test.js.
  */
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -44,11 +45,6 @@ test('the committed hook names its host and path, and is executable', () => {
     expect(src).toMatch(/^# deploy-host: shelly$/m);
     expect(src).toMatch(/^# deploy-as: \/\S+\/hooks\/post-receive$/m);
     expect(statSync(hook).mode & 0o111).toBeGreaterThan(0);
-});
-
-test('the deploy runs the check, and can execute it', () => {
-    expect(readFileSync(resolve(ROOT, 'scripts/post-deploy.sh'), 'utf8')).toMatch(/^deploy\/check-hook-drift\.sh \|\| rc=1$/m);
-    expect(statSync(SCRIPT).mode & 0o111).toBeGreaterThan(0);
 });
 
 describe('check-hook-drift.sh', () => {

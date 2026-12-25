@@ -1,14 +1,17 @@
-// Integration tests for the rate limits — per-IP account creation and reads, per-username writes.
+// Integration tests for the rate limits on the real routes — per-IP account creation, reads and writes, per-username writes.
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   app,
   truncateAll,
   createTestAccount,
   makeVisit,
+  MISSING_ACCOUNT,
   resetRateLimiter,
   sendAs,
   TRUSTED_PROXY_ENV,
 } from './helpers.js';
+
+const EMPTY_IMPORT = { visits: [], favorites: [], savedLocations: [], history: [] };
 
 beforeEach(async () => {
   // Freeze Date so the token-bucket refill can't grant a token mid-test. These
@@ -179,10 +182,9 @@ describe('rate limiting', () => {
 
   test('unauthenticated import does not consume the per-username bucket', async () => {
     const account = await createTestAccount();
-    const emptyImport = { visits: [], favorites: [], savedLocations: [], history: [] };
 
     for (let i = 0; i < 60; i++) {
-      const res = await sendAs({ username: account.username }, 'POST', '/import', emptyImport);
+      const res = await sendAs({ username: account.username }, 'POST', '/import', EMPTY_IMPORT);
       expect(res.status).toBe(401);
     }
 
@@ -216,5 +218,38 @@ describe('rate limiting', () => {
 
     const res = await sendAs(account, 'DELETE', '');
     expect(res.status).toBe(429);
+  });
+
+  // Tokenless requests are refused before the account lookup, so 300 cost no query.
+  test('300 unauthenticated writes/min per IP, shared by PUT, DELETE and import — 301st returns 429', async () => {
+    const stranger = { username: MISSING_ACCOUNT.username };
+
+    for (let i = 0; i < 300; i++) {
+      expect((await sendAs(stranger, 'PUT', '/visits/probe', makeVisit('probe'))).status).toBe(401);
+    }
+
+    expect((await sendAs(stranger, 'PUT', '/visits/probe', makeVisit('probe'))).status).toBe(429);
+    expect((await sendAs(stranger, 'DELETE', '/visits/probe')).status).toBe(429);
+    expect((await sendAs(stranger, 'POST', '/import', EMPTY_IMPORT)).status).toBe(429);
+  });
+
+  test('import shares the 60 writes/min per-username bucket', async () => {
+    const account = await createTestAccount();
+
+    for (let i = 0; i < 60; i++) {
+      expect((await sendAs(account, 'PUT', '/visits/v-imp', makeVisit('v-imp'))).status).toBe(204);
+    }
+
+    expect((await sendAs(account, 'POST', '/import', EMPTY_IMPORT)).status).toBe(429);
+  });
+
+  test('GET /:username/archive/:section shares the GET /:username IP read bucket', async () => {
+    const account = await createTestAccount();
+
+    for (let i = 0; i < 60; i++) {
+      expect((await sendAs(account, 'GET', '')).status).toBe(200);
+    }
+
+    expect((await sendAs(account, 'GET', '/archive/visits')).status).toBe(429);
   });
 });
