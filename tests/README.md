@@ -80,7 +80,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `loop-builders.js` | `loop-builders.test.js`, `junction-loop.test.js` (shared setup: `helpers/loop-builders-suite.js`) |
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |
 | `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
-| `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
+| `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js`, `pool-radius-limit.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js`, `route-view-elevation.test.js`, and the visited-button derivation in `mark-visited.test.js` (shared setup: `helpers/route-view-suite.js`, whose panel markup is the real page's) |
 | `route-options.js` | `route-options.test.js` |
 | `screening.js` | `screening.test.js` (the reachability filter), `screening-cap-pool.test.js` (candidate-pool down-sampling) |

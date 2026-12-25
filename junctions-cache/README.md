@@ -108,7 +108,7 @@ POST body:
 
 Two size limits, both a 400 (`src/lib/parse-request.ts`):
 
-- `maxKm` must be in (0, 50] (`MAX_RADIUS_KM`). The app sends its max-distance budget unscaled and the form allows 100 km, so a round trip with a budget over 50 km gets no junctions: `buildJunctionLoop` falls back to `buildLoop` without telling the user.
+- `maxKm` must be in (0, 50] (`MAX_RADIUS_KM`). The form allows a 100 km walk, so `overpass.js` cuts what it sends to 50 (`MAX_SERVICE_RADIUS_KM`); a corridor that reaches farther is covered from its bbox.
 - `bbox` may cover at most 4 square degrees (`MAX_AREA_DEG2`), on GET and POST.
 
 Two cache modes:
