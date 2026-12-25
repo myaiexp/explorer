@@ -3,7 +3,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { installVisitedSuite, VISITS_KEY } from './helpers/visited-suite.js';
+import { installVisitedSuite } from './helpers/visited-suite.js';
 
 installVisitedSuite();
 

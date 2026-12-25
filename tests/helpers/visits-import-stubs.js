@@ -1,16 +1,15 @@
 /**
  * Global stubs and row fixtures for loading visits-io.js's import path.
  *
- * visit-shape.js and visits-io.js are non-module browser scripts; load.js
- * evaluates them in index.html's order so their free identifiers resolve to the
- * stubs installed on globalThis.
+ * storage.js, visit-shape.js and visits-io.js are non-module browser scripts;
+ * load.js evaluates the real ones in index.html's order, and their other free
+ * identifiers resolve to the stubs installed on globalThis.
  */
 
 import { vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { installToastStubs } from './toast-stubs.js';
 
-export const VISITS_KEY = 'walk_visits';
 export const NO_TOASTS = { errors: [], warnings: [], successes: [] };
 
 export function validRow(over = {}) {
@@ -29,10 +28,6 @@ export function validRow(over = {}) {
   };
 }
 
-export function stored() {
-  return JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-}
-
 /**
  * Call from beforeEach. Outbox mutations and layer renders are reported to the
  * caller, which owns the counters; returns the toast record.
@@ -40,13 +35,6 @@ export function stored() {
 export function installVisitsImportStubs({ onMutate, onRender }) {
   localStorage.clear();
 
-  globalThis.VISITS_KEY = VISITS_KEY;
-  globalThis.getVisits = () => JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-  // Real persist — the whole point is observing what actually lands in storage.
-  globalThis.writeStoredArray = (key, arr) => {
-    localStorage.setItem(key, JSON.stringify(arr));
-    return true;
-  };
   globalThis.WanderSync = {
     mutate: (section, op, id, data) => onMutate({ section, op, id, data }),
   };
@@ -55,7 +43,8 @@ export function installVisitsImportStubs({ onMutate, onRender }) {
   globalThis.updateVisitedCounter = vi.fn();
   globalThis.renderVisitedLayer = onRender;
 
-  // visits-io depends on visit-shape (SCRIPT_DEPS), same order as before.
-  loadScripts('visits-io');
+  // Reloading storage per test also restores writeStoredArray after a test that
+  // replaces it.
+  loadScripts('storage', 'visits-io');
   return toasts;
 }

@@ -10,15 +10,12 @@
 
 import { describe, test, expect } from 'vitest';
 import {
-  installVisitedSuite, VISITS_KEY, putCalls, deleteCalls, setWriteOk,
+  installVisitedSuite, putCalls, deleteCalls, setWriteOk,
   syncBtnCalls, renderLayerCalls, consentCalls,
 } from './helpers/visited-suite.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 installVisitedSuite();
-
-function storedVisits() {
-  return JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-}
 
 function baseSession(over = {}) {
   return {
@@ -38,7 +35,7 @@ describe('toggleVisited — record', () => {
     const session = setCurrentSession(baseSession());
     toggleVisited();
 
-    const visits = storedVisits();
+    const visits = storedSection(VISITS_KEY);
     expect(visits).toHaveLength(1);
     expect(putCalls).toHaveLength(1);
     expect(putCalls[0].section).toBe('visits');
@@ -53,7 +50,7 @@ describe('toggleVisited — record', () => {
   test('poiCategory is grafted onto the stored row when present', () => {
     setCurrentSession(baseSession({ poiCategory: 'nature' }));
     toggleVisited();
-    expect(storedVisits()[0].poiCategory).toBe('nature');
+    expect(storedSection(VISITS_KEY)[0].poiCategory).toBe('nature');
   });
 
   test('poiCategory defaults to null (never undefined) so it survives JSON serialization', () => {
@@ -62,16 +59,24 @@ describe('toggleVisited — record', () => {
     // silently desyncing the cloud row from the local one.
     setCurrentSession(baseSession());
     toggleVisited();
-    const stored = storedVisits()[0];
+    const stored = storedSection(VISITS_KEY)[0];
     expect('poiCategory' in stored).toBe(true);
     expect(stored.poiCategory).toBeNull();
     expect(putCalls[0].data.poiCategory).toBeNull();
   });
 
+  test.each(['{corrupt', '{"id":"a"}'])('an unreadable stored list (%s) is replaced by the new visit', (raw) => {
+    localStorage.setItem(VISITS_KEY, raw);
+    const session = setCurrentSession(baseSession());
+    toggleVisited();
+
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual([session.visitId]);
+  });
+
   test('an unrouted session is not stored and not mirrored', () => {
     setCurrentSession(baseSession({ routeCoords: null, returnRouteCoords: null }));
     toggleVisited();
-    expect(storedVisits()).toHaveLength(0);
+    expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(consentCalls).toBe(0);
   });
@@ -79,14 +84,14 @@ describe('toggleVisited — record', () => {
   test('a round trip with only the outbound routed is not stored', () => {
     setCurrentSession(baseSession({ returnRouteCoords: null }));
     toggleVisited();
-    expect(storedVisits()).toHaveLength(0);
+    expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
   });
 
   test('a one-way with an outbound route is stored', () => {
     setCurrentSession(baseSession({ tripMode: 'one-way', returnRouteCoords: null }));
     toggleVisited();
-    expect(storedVisits()).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
     expect(putCalls).toHaveLength(1);
   });
 
@@ -104,11 +109,11 @@ describe('toggleVisited — undo', () => {
     const session = setCurrentSession(baseSession());
     toggleVisited();
     const visitId = session.visitId;
-    expect(storedVisits()).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
 
     toggleVisited();
 
-    expect(storedVisits()).toHaveLength(0);
+    expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(session.visitId).toBeNull();
     // Full create/undo transition in order — the exact sequence the audit
     // flagged: a put followed by a delete carrying the same id.
@@ -124,11 +129,11 @@ describe('toggleVisited — undo', () => {
 
     const session = setCurrentSession(baseSession());
     toggleVisited(); // create
-    expect(storedVisits()).toHaveLength(2);
+    expect(storedSection(VISITS_KEY)).toHaveLength(2);
 
     toggleVisited(); // undo
 
-    const stored = storedVisits();
+    const stored = storedSection(VISITS_KEY);
     expect(stored).toHaveLength(1);
     expect(stored[0]).toEqual(other);
     expect(session.visitId).toBeNull();
@@ -141,7 +146,7 @@ describe('toggleVisited — undo', () => {
 
     expect(() => toggleVisited()).not.toThrow();
 
-    expect(storedVisits()).toEqual([null]);
+    expect(storedSection(VISITS_KEY)).toEqual([null]);
     expect(session.visitId).toBeNull();
   });
 
@@ -155,8 +160,8 @@ describe('toggleVisited — undo', () => {
     const secondId = session.visitId;
 
     expect(secondId).not.toBe(firstId);
-    expect(storedVisits()).toHaveLength(1);
-    expect(storedVisits()[0].id).toBe(secondId);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)[0].id).toBe(secondId);
 
     // create, undo, create → put, delete, put with distinct put ids.
     expect(putCalls.map((c) => c.id)).toEqual([firstId, secondId]);
@@ -169,7 +174,7 @@ describe('toggleVisited — no session', () => {
     setCurrentSession(null);
     toggleVisited();
 
-    expect(storedVisits()).toHaveLength(0);
+    expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(deleteCalls).toHaveLength(0);
     expect(syncBtnCalls).toBe(0);
@@ -189,7 +194,7 @@ describe('toggleVisited — hard-quota write failure', () => {
     toggleVisited();
 
     expect(session.visitId).toBeUndefined();
-    expect(storedVisits()).toHaveLength(0);
+    expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(syncBtnCalls).toBe(0);
     expect(renderLayerCalls).toBe(0);
@@ -200,14 +205,14 @@ describe('toggleVisited — hard-quota write failure', () => {
     const session = setCurrentSession(baseSession());
     toggleVisited(); // create succeeds
     const visitId = session.visitId;
-    expect(storedVisits()).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
     putCalls.length = 0;
     setWriteOk(false);
 
     toggleVisited(); // undo fails
 
     expect(session.visitId).toBe(visitId);
-    expect(storedVisits()).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
     expect(deleteCalls).toHaveLength(0);
     // No extra re-render beyond the successful create.
     expect(syncBtnCalls).toBe(1);

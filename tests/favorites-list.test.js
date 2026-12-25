@@ -4,7 +4,8 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { FAVORITES_KEY, storedFavs, installFavoritesStubs } from './helpers/favorites-stubs.js';
+import { installFavoritesStubs } from './helpers/favorites-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let deleteCalls;
 let restored;
@@ -103,7 +104,7 @@ describe('renderFavoritesSection: name vs × clicks (real list-item.js)', () => 
     expect(restored.map((e) => e.id)).toEqual(['a']);
 
     itemAt(1).querySelector('.history-delete').click();
-    expect(storedFavs().map((f) => f.id)).toEqual(['a']);
+    expect(storedSection(FAVORITES_KEY).map((f) => f.id)).toEqual(['a']);
     expect(restored.map((e) => e.id)).toEqual(['a']); // × must stopPropagation
     expect(deleteCalls).toEqual([{ section: 'favorites', id: 'b' }]);
   });
@@ -122,7 +123,7 @@ describe('renderFavoritesSection: name vs × clicks (real list-item.js)', () => 
     expect(restored.map((e) => e.id)).toEqual(['c']);
 
     itemAt(1).querySelector('.history-delete').click();
-    expect(storedFavs().map((f) => f.id)).toEqual(['a', 'bad']);
+    expect(storedSection(FAVORITES_KEY).map((f) => f.id)).toEqual(['a', 'bad']);
     expect(deleteCalls).toEqual([{ section: 'favorites', id: 'c' }]);
     warn.mockRestore();
   });

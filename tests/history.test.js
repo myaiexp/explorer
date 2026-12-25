@@ -3,9 +3,9 @@
  * delete/expand and name-vs-× clicks through real list-item.js.
  *
  * history.js is a non-module script that assigns globalThis.saveToHistory. Its
- * free identifiers (getHistory, syncedPut, syncedDelete, snapshotSession, …)
- * resolve to the stubs installed on globalThis below — the same collaborators
- * index.html wires up at runtime — once helpers/load.js has evaluated it.
+ * free identifiers (syncedPut, syncedDelete, snapshotSession, …) resolve to the
+ * stubs installed on globalThis below — the same collaborators index.html wires
+ * up at runtime — once helpers/load.js has evaluated it. storage.js is real.
  *
  * These pin the audit fix: the HISTORY_MAX cap must mirror to the cloud (delete
  * the aged-off ids) instead of being local-only, or the server table grows without
@@ -14,9 +14,9 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { storedSection } from './helpers/sync-readers.js';
 import { installSyncedMirrorStubs } from './helpers/synced-mirror.js';
 
-const HISTORY_KEY = 'walk_history';
 let putCalls;
 let deleteCalls;
 let setWriteOk;
@@ -27,8 +27,6 @@ beforeEach(() => {
   document.body.innerHTML =
     '<div id="historySection"><ul id="historyList"></ul><button id="historyMoreBtn"></button></div>';
 
-  globalThis.HISTORY_KEY = HISTORY_KEY;
-  globalThis.getHistory = () => JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
   // snapshotSession normally derives the stored entry; the session we pass in
   // already carries id + date (+ render fields), so a shallow copy is faithful.
   globalThis.snapshotSession = (s) => ({ ...s });
@@ -39,7 +37,7 @@ beforeEach(() => {
 
   // Real list-item.js so name-vs-× clicks exercise the production handlers.
   // Other collaborators stay stubbed.
-  loadScripts('list-item', 'history');
+  loadScripts('storage', 'list-item', 'history');
 });
 
 // A session whose entry sorts by date: larger i ⇒ newer. destName/destLat keep
@@ -55,19 +53,15 @@ function sessionN(i) {
   };
 }
 
-function storedHistory() {
-  return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-}
-
 describe('saveToHistory cap mirrors to the cloud', () => {
   test('at the cap boundary: the 21st save drops exactly one id and deletes it from the cloud', () => {
     for (let i = 0; i < 20; i++) window.saveToHistory(sessionN(i)); // fills to the cap, no drops
-    expect(storedHistory()).toHaveLength(20);
+    expect(storedSection(HISTORY_KEY)).toHaveLength(20);
     expect(deleteCalls).toHaveLength(0);
 
     window.saveToHistory(sessionN(20)); // 21st → one entry ages off the tail
 
-    const stored = storedHistory();
+    const stored = storedSection(HISTORY_KEY);
     expect(stored).toHaveLength(20); // still capped
     // h0 is the oldest → dropped locally AND deleted from the cloud.
     expect(stored.some((e) => e.id === 'h0')).toBe(false);
@@ -77,7 +71,7 @@ describe('saveToHistory cap mirrors to the cloud', () => {
   test('keeps the most-recent HISTORY_MAX by date and deletes every aged-off id', () => {
     for (let i = 0; i < 25; i++) window.saveToHistory(sessionN(i));
 
-    const stored = storedHistory();
+    const stored = storedSection(HISTORY_KEY);
     expect(stored).toHaveLength(20);
     const ids = stored.map((e) => e.id);
     // The 20 newest (h5..h24) survive; the 5 oldest (h0..h4) were dropped.
@@ -91,7 +85,7 @@ describe('saveToHistory cap mirrors to the cloud', () => {
 
   test('newest-first order: the sort keeps the freshest entry at the head', () => {
     for (let i = 0; i < 5; i++) window.saveToHistory(sessionN(i));
-    expect(storedHistory().map((e) => e.id)).toEqual(['h4', 'h3', 'h2', 'h1', 'h0']);
+    expect(storedSection(HISTORY_KEY).map((e) => e.id)).toEqual(['h4', 'h3', 'h2', 'h1', 'h0']);
   });
 
   test('a merge-ballooned history heals to the cap on the next save, deleting the overflow', () => {
@@ -111,7 +105,7 @@ describe('saveToHistory cap mirrors to the cloud', () => {
 
     window.saveToHistory(sessionN(100)); // one new walk (newest by date)
 
-    const stored = storedHistory();
+    const stored = storedSection(HISTORY_KEY);
     expect(stored).toHaveLength(20); // healed to the cap
     expect(stored[0].id).toBe('h100'); // new entry is newest
     // 31 rows sorted desc, cap 20 → the 11 oldest (m0..m10) are dropped + deleted.
@@ -127,8 +121,14 @@ describe('saveToHistory cap mirrors to the cloud', () => {
 
     expect(() => window.saveToHistory(sessionN(2))).not.toThrow();
 
-    expect(storedHistory().map((e) => e && e.id)).toEqual(['h2', 'h1', null]);
+    expect(storedSection(HISTORY_KEY).map((e) => e && e.id)).toEqual(['h2', 'h1', null]);
     warn.mockRestore();
+  });
+
+  test.each(['{corrupt', '{"id":"a"}'])('an unreadable stored list (%s) is replaced by the new walk', (raw) => {
+    localStorage.setItem(HISTORY_KEY, raw);
+    window.saveToHistory(sessionN(1));
+    expect(storedSection(HISTORY_KEY).map((e) => e.id)).toEqual(['h1']);
   });
 
   test('deletes carry the history section so the cloud mirror targets the right table', () => {
@@ -144,8 +144,8 @@ describe('saveToHistory cap mirrors to the cloud', () => {
 
     window.saveToHistory(sessionN(20));
 
-    expect(storedHistory()).toHaveLength(20);
-    expect(storedHistory().some((e) => e.id === 'h0')).toBe(true); // oldest still present
+    expect(storedSection(HISTORY_KEY)).toHaveLength(20);
+    expect(storedSection(HISTORY_KEY).some((e) => e.id === 'h0')).toBe(true); // oldest still present
     expect(putCalls).toHaveLength(0);
     expect(deleteCalls).toHaveLength(0);
   });
@@ -201,9 +201,9 @@ describe('deleteHistoryEntry', () => {
       { id: 'c', destLat: 62, destLng: 27, destName: 'C', date: '2026-01-03T00:00:00Z', distance: 3 },
     ]);
 
-    window.deleteHistoryEntry(storedHistory()[1]);
+    window.deleteHistoryEntry(storedSection(HISTORY_KEY)[1]);
 
-    expect(storedHistory().map((e) => e.id)).toEqual(['a', 'c']);
+    expect(storedSection(HISTORY_KEY).map((e) => e.id)).toEqual(['a', 'c']);
     expect(deleteCalls).toEqual([{ section: 'history', id: '7' }]);
     expect(document.getElementById('historyList').children).toHaveLength(2);
   });
@@ -215,9 +215,9 @@ describe('deleteHistoryEntry', () => {
     window.renderHistorySection();
     expect(document.getElementById('historySection').classList.contains('visible')).toBe(true);
 
-    window.deleteHistoryEntry(storedHistory()[0]);
+    window.deleteHistoryEntry(storedSection(HISTORY_KEY)[0]);
 
-    expect(storedHistory()).toEqual([]);
+    expect(storedSection(HISTORY_KEY)).toEqual([]);
     expect(document.getElementById('historySection').classList.contains('visible')).toBe(false);
   });
 });
@@ -265,7 +265,7 @@ describe('renderHistorySection: name vs × clicks (real list-item.js)', () => {
     expect(restored.map((e) => e.id)).toEqual(['a']);
 
     itemAt(1).querySelector('.history-delete').click();
-    expect(storedHistory().map((e) => e.id)).toEqual(['a']);
+    expect(storedSection(HISTORY_KEY).map((e) => e.id)).toEqual(['a']);
     expect(restored.map((e) => e.id)).toEqual(['a']); // × must stopPropagation
     expect(deleteCalls).toEqual([{ section: 'history', id: 'b' }]);
   });
@@ -284,7 +284,7 @@ describe('renderHistorySection: name vs × clicks (real list-item.js)', () => {
     expect(restored.map((e) => e.id)).toEqual(['c']);
 
     itemAt(1).querySelector('.history-delete').click();
-    expect(storedHistory().map((e) => e.id)).toEqual(['a', 'bad']);
+    expect(storedSection(HISTORY_KEY).map((e) => e.id)).toEqual(['a', 'bad']);
     expect(deleteCalls).toEqual([{ section: 'history', id: 'c' }]);
     warn.mockRestore();
   });

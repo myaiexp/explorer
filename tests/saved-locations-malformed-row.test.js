@@ -3,9 +3,8 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import {
-  SAVED_LOCATIONS_KEY, stored, starFill, installSavedLocationsStubs,
-} from './helpers/saved-locations-stubs.js';
+import { starFill, installSavedLocationsStubs } from './helpers/saved-locations-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let deleteCalls;
 
@@ -49,7 +48,7 @@ describe('a malformed stored row', () => {
 
     window.toggleSaveLocation();
 
-    expect(stored()).toEqual(JUNK);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toEqual(JUNK);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'a' }]);
   });
 
@@ -60,7 +59,7 @@ describe('a malformed stored row', () => {
     expect(document.getElementById('location').value).toBe('Jyväskylä');
 
     document.querySelector('.saved-location-item .history-delete').click();
-    expect(stored()).toEqual(JUNK);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toEqual(JUNK);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'a' }]);
   });
 
@@ -72,4 +71,13 @@ describe('a malformed stored row', () => {
     expect(labels()).toEqual(['Tampere']);
     expect(warn).not.toHaveBeenCalled();
   });
+});
+
+test.each(['{corrupt', '{"id":"a"}'])('an unreadable stored list (%s) is replaced by the new location', (raw) => {
+  localStorage.setItem(SAVED_LOCATIONS_KEY, raw);
+  document.getElementById('location').value = 'Tampere';
+
+  window.toggleSaveLocation();
+
+  expect(storedSection(SAVED_LOCATIONS_KEY).map((s) => s.value)).toEqual(['Tampere']);
 });

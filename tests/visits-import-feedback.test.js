@@ -9,9 +9,8 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import {
-  NO_TOASTS, validRow, stored, installVisitsImportStubs,
-} from './helpers/visits-import-stubs.js';
+import { NO_TOASTS, validRow, installVisitsImportStubs } from './helpers/visits-import-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let mutations;
 let toasts;
@@ -76,7 +75,7 @@ describe('importVisits — file plumbing', () => {
   test('a well-formed file imports through to storage', async () => {
     const event = await importText(JSON.stringify([validRow()]));
 
-    expect(stored().map((v) => v.id)).toEqual(['v1']);
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual(['v1']);
     expect(toasts).toEqual({ ...NO_TOASTS, successes: ['Added 1 new visit.'] });
     // The picker is reset so re-selecting the same file fires another change.
     expect(event.target.value).toBe('');
@@ -86,7 +85,7 @@ describe('importVisits — file plumbing', () => {
     const event = await importText('{not json');
 
     expect(toasts).toEqual({ ...NO_TOASTS, errors: ['Failed to import: invalid JSON file.'] });
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
     expect(mutations).toHaveLength(0);
     expect(event.target.value).toBe('');
   });
@@ -99,13 +98,13 @@ describe('importVisits — file plumbing', () => {
     expect(toasts).toEqual({
       ...NO_TOASTS, errors: ['Failed to import: expected a JSON array of walks.'],
     });
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
   });
 
   test('no file selected is a silent no-op', () => {
     const event = { target: { files: [], value: 'x' } };
     importVisits(event);
     expect(toasts).toEqual(NO_TOASTS);
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
   });
 });

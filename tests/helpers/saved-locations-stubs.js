@@ -1,23 +1,17 @@
 /**
- * Global stubs, DOM fixture and readers for loading saved-locations.js.
+ * Global stubs, DOM fixture and star reader for loading saved-locations.js.
  *
- * saved-locations.js resolves its collaborators (getSavedLocations,
- * syncedPut/syncedDelete, maybeRequestConsent, showError/showSuccess,
- * saveSettings) as globals at call time, so they are installed before loading it
- * via load.js. buildDeleteButton is the real one: SCRIPT_DEPS pulls list-item in
- * front of it.
+ * saved-locations.js resolves its collaborators (syncedPut/syncedDelete,
+ * maybeRequestConsent, showError/showSuccess, saveSettings) as globals at call
+ * time, so they are installed before loading it via load.js. storage.js is the
+ * real one, and so is buildDeleteButton: SCRIPT_DEPS pulls list-item in front of
+ * saved-locations.
  */
 
 import { vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { installSyncedMirrorStubs } from './synced-mirror.js';
 import { installToastStubs } from './toast-stubs.js';
-
-export const SAVED_LOCATIONS_KEY = 'walk_saved_locations';
-
-export function stored() {
-  return JSON.parse(localStorage.getItem(SAVED_LOCATIONS_KEY) || '[]');
-}
 
 export function starFill() {
   return document.querySelector('#saveLocationBtn svg').getAttribute('fill');
@@ -32,9 +26,6 @@ export function installSavedLocationsStubs({ onConsent = () => {}, onSaveSetting
     '<button id="saveLocationBtn"><svg fill="none"></svg></button>' +
     '<div id="savedLocations"></div>';
 
-  globalThis.SAVED_LOCATIONS_KEY = SAVED_LOCATIONS_KEY;
-  globalThis.getSavedLocations = () =>
-    JSON.parse(localStorage.getItem(SAVED_LOCATIONS_KEY) || '[]');
   const toasts = installToastStubs();
   globalThis.maybeRequestConsent = onConsent;
   globalThis.saveSettings = onSaveSettings;
@@ -42,6 +33,6 @@ export function installSavedLocationsStubs({ onConsent = () => {}, onSaveSetting
   vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('sl-new');
   const mirror = installSyncedMirrorStubs();
 
-  loadScripts('saved-locations');
+  loadScripts('storage', 'saved-locations');
   return { ...mirror, errors: toasts.errors, successes: toasts.successes };
 }

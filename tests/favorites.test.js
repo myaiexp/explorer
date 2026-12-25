@@ -4,7 +4,8 @@
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import { FAVORITES_KEY, storedFavs, installFavoritesStubs } from './helpers/favorites-stubs.js';
+import { installFavoritesStubs } from './helpers/favorites-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let putCalls;
 let deleteCalls;
@@ -35,7 +36,7 @@ describe('toggleFavorite: add/remove round trip', () => {
     currentSession = session({ id: 42, destLat: 60.1, destLng: 25.1 });
     window.toggleFavorite();
 
-    const favs = storedFavs();
+    const favs = storedSection(FAVORITES_KEY);
     expect(favs).toHaveLength(1);
     expect(favs[0].id).toBe(42);
     expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(true);
@@ -51,7 +52,7 @@ describe('toggleFavorite: add/remove round trip', () => {
 
     window.toggleFavorite(); // same dest → remove
 
-    expect(storedFavs()).toHaveLength(0);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(0);
     expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(false);
     // delete DOES coerce via String(removed.id) — 42 (number) becomes '42'
     // (string), unlike the put path above. This asymmetry is deliberate in
@@ -72,14 +73,14 @@ describe('sameFavoriteDest: matches by dest coords at 6-decimal precision', () =
 
     currentSession = session({ id: 'p', destLat: 62.1234561, destLng: 25 });
     window.toggleFavorite(); // adds
-    expect(storedFavs()).toHaveLength(1);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(1);
 
     // The matching branch deletes the STORED favorite's id ('p'), not this
     // session's id — the session's own id is irrelevant to the match.
     currentSession = session({ id: 'not-used-by-the-match-branch', destLat: 62.1234564, destLng: 25 });
     window.toggleFavorite(); // matches the stored favorite → removes, does not add a 2nd
 
-    expect(storedFavs()).toHaveLength(0);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(0);
     expect(deleteCalls).toEqual([{ section: 'favorites', id: 'p' }]);
   });
 
@@ -95,7 +96,7 @@ describe('sameFavoriteDest: matches by dest coords at 6-decimal precision', () =
     currentSession = session({ id: 'r', destLat: 62.123457, destLng: 25 });
     window.toggleFavorite(); // adds #2 — distinct destination, no match found
 
-    expect(storedFavs()).toHaveLength(2);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(2);
     expect(deleteCalls).toHaveLength(0);
   });
 });
@@ -107,7 +108,7 @@ describe('toggleFavorite: new favorites go to the head', () => {
     currentSession = session({ id: 'second', destLat: 61, destLng: 26 });
     window.toggleFavorite();
 
-    expect(storedFavs().map((f) => f.id)).toEqual(['second', 'first']);
+    expect(storedSection(FAVORITES_KEY).map((f) => f.id)).toEqual(['second', 'first']);
   });
 });
 
@@ -117,7 +118,7 @@ describe('toggleFavorite: hard-quota write failure', () => {
     currentSession = session({ id: 42, destLat: 60.1, destLng: 25.1 });
     window.toggleFavorite();
 
-    expect(storedFavs()).toHaveLength(0);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(0);
     expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(false);
     expect(putCalls).toHaveLength(0);
   });
@@ -125,12 +126,12 @@ describe('toggleFavorite: hard-quota write failure', () => {
   test('a failed delete leaves the row and keeps the star active', () => {
     currentSession = session({ id: 42, destLat: 60.1, destLng: 25.1 });
     window.toggleFavorite(); // add succeeds
-    expect(storedFavs()).toHaveLength(1);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(1);
     setWriteOk(false);
 
     window.toggleFavorite(); // remove fails
 
-    expect(storedFavs()).toHaveLength(1);
+    expect(storedSection(FAVORITES_KEY)).toHaveLength(1);
     expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(true);
     expect(deleteCalls).toHaveLength(0);
   });
@@ -152,7 +153,7 @@ describe('deleteFavorite', () => {
     window.deleteFavorite(seed[1], fakeEvent); // the middle row
 
     expect(stopped).toBe(true);
-    expect(storedFavs().map((f) => f.id)).toEqual(['a', 'c']);
+    expect(storedSection(FAVORITES_KEY).map((f) => f.id)).toEqual(['a', 'c']);
     // The list delete also runs through String(removed.id).
     expect(deleteCalls).toEqual([{ section: 'favorites', id: '7' }]);
   });
@@ -205,5 +206,14 @@ describe('sameFavoriteDest / updateFavoriteBtn: a bad stored row does not throw'
 
     expect(() => window.updateFavoriteBtn()).not.toThrow();
     expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(true);
+  });
+
+  test.each(['{corrupt', '{"id":"a"}'])('an unreadable stored list (%s) is replaced by the new favorite', (raw) => {
+    localStorage.setItem(FAVORITES_KEY, raw);
+    currentSession = session({ id: 'new' });
+
+    window.toggleFavorite();
+
+    expect(storedSection(FAVORITES_KEY).map((f) => f.id)).toEqual(['new']);
   });
 });

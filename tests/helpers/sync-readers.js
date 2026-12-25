@@ -1,6 +1,8 @@
 /**
  * What a cloud-backup test reads back: the requests sent and the synced values in
- * localStorage. Re-exported by sync-harness.js — import from there.
+ * localStorage. Re-exported by sync-harness.js, where the cloud-backup suites
+ * import from. The CRUD suites import storedSection from here instead: loading
+ * sync-harness.js also loads scripts they stub or load themselves.
  */
 
 /** The localStorage key every tab's flush worker reads its queue from. */
@@ -35,6 +37,8 @@ export function sentRoutes(filter) {
 
 /**
  * The rows stored under a section's localStorage key; [] when the key is absent.
+ * Throws on corrupt JSON and returns a non-array as it is, where storage.js's
+ * getters return [] and would hide a bad write from an assertion.
  * To assert that a key is absent, or byte-identical, use localStorage.getItem.
  */
 export function storedSection(key) {

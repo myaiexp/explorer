@@ -10,9 +10,8 @@
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import {
-  VISITS_KEY, NO_TOASTS, validRow, stored, installVisitsImportStubs,
-} from './helpers/visits-import-stubs.js';
+import { NO_TOASTS, validRow, installVisitsImportStubs } from './helpers/visits-import-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let mutations;
 let toasts;
@@ -34,12 +33,12 @@ describe('applyImportedVisits — merge contract', () => {
     const result = applyImportedVisits([validRow(), validRow({ id: 'v2' })]);
 
     expect(result).toEqual({ added: 2, skipped: 0 });
-    expect(stored().map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual(['v1', 'v2']);
     expect(mutations).toHaveLength(2);
     expect(mutations.every((m) => m.section === 'visits' && m.op === 'put')).toBe(true);
     expect(puts().map((m) => m.id)).toEqual(['v1', 'v2']);
     // The mirrored payload is the normalized row, not the raw file row.
-    expect(puts()[0].data).toEqual(stored()[0]);
+    expect(puts()[0].data).toEqual(storedSection(VISITS_KEY)[0]);
     expect(globalThis.maybeRequestConsent).toHaveBeenCalled();
   });
 
@@ -49,7 +48,7 @@ describe('applyImportedVisits — merge contract', () => {
     const result = applyImportedVisits([validRow(), validRow({ id: 'v2' })]);
 
     expect(result.added).toBe(1);
-    expect(stored().map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual(['v1', 'v2']);
     // No re-upload of the row the cloud already has.
     expect(puts().map((m) => m.id)).toEqual(['v2']);
   });
@@ -61,7 +60,7 @@ describe('applyImportedVisits — merge contract', () => {
     localStorage.setItem(VISITS_KEY, JSON.stringify([legacy]));
 
     expect(applyImportedVisits([legacy])).toEqual({ added: 0, skipped: 0 });
-    expect(stored()).toEqual([legacy]);
+    expect(storedSection(VISITS_KEY)).toEqual([legacy]);
     expect(mutations).toHaveLength(0);
   });
 
@@ -70,7 +69,7 @@ describe('applyImportedVisits — merge contract', () => {
     // under `undefined` and the server would reject it.
     applyImportedVisits([validRow({ id: undefined })]);
 
-    const row = stored()[0];
+    const row = storedSection(VISITS_KEY)[0];
     expect(typeof row.id).toBe('string');
     expect(row.id).not.toBe('');
     expect(puts()).toHaveLength(1);
@@ -84,7 +83,7 @@ describe('applyImportedVisits — merge contract', () => {
     // queued. sync.js's apiPath encoding is the second layer behind this.
     applyImportedVisits([validRow({ id: '../../accounts' })]);
 
-    const row = stored()[0];
+    const row = storedSection(VISITS_KEY)[0];
     expect(row.id).not.toBe('../../accounts');
     expect(row.id).toMatch(/^[A-Za-z0-9._~-]+$/);
     expect(puts()).toHaveLength(1);
@@ -96,9 +95,9 @@ describe('applyImportedVisits — merge contract', () => {
     // keeping a walk twice is recoverable, dropping a distinct one is not.
     const file = [validRow({ id: undefined }), validRow({ id: undefined })];
     applyImportedVisits(file);
-    expect(stored()).toHaveLength(2);
+    expect(storedSection(VISITS_KEY)).toHaveLength(2);
     expect(applyImportedVisits(file)).toEqual({ added: 2, skipped: 0 });
-    expect(new Set(stored().map((v) => v.id)).size).toBe(4);
+    expect(new Set(storedSection(VISITS_KEY).map((v) => v.id)).size).toBe(4);
   });
 
   test('a repeated id within one file keeps the first row only', () => {
@@ -111,8 +110,15 @@ describe('applyImportedVisits — merge contract', () => {
     ]);
 
     expect(result).toEqual({ added: 2, skipped: 0 });
-    expect(stored().map((v) => [v.id, v.destName])).toEqual([['x', 'Harju'], ['y', 'Harju']]);
+    expect(storedSection(VISITS_KEY).map((v) => [v.id, v.destName])).toEqual([['x', 'Harju'], ['y', 'Harju']]);
     expect(puts().map((m) => m.id)).toEqual(['x', 'y']);
+  });
+
+  test.each(['{corrupt', '{"id":"a"}'])('an unreadable stored list (%s) is replaced by the imported rows', (raw) => {
+    localStorage.setItem(VISITS_KEY, raw);
+
+    expect(applyImportedVisits([validRow()])).toEqual({ added: 1, skipped: 0 });
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual(['v1']);
   });
 
   test('re-importing the same exported file adds nothing', () => {
@@ -123,7 +129,7 @@ describe('applyImportedVisits — merge contract', () => {
     const result = applyImportedVisits(file);
 
     expect(result).toEqual({ added: 0, skipped: 0 });
-    expect(stored()).toHaveLength(2);
+    expect(storedSection(VISITS_KEY)).toHaveLength(2);
     expect(mutations).toHaveLength(0);
   });
 
@@ -142,7 +148,7 @@ describe('applyImportedVisits — malformed rows never reach storage', () => {
     const result = applyImportedVisits([validRow({ id: 'bad', distance: undefined })]);
 
     expect(result).toEqual({ added: 0, skipped: 1 });
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
     expect(mutations).toHaveLength(0);
   });
 
@@ -154,21 +160,21 @@ describe('applyImportedVisits — malformed rows never reach storage', () => {
     ]);
 
     expect(result).toEqual({ added: 2, skipped: 1 });
-    expect(stored().map((v) => v.id)).toEqual(['good1', 'good2']);
+    expect(storedSection(VISITS_KEY).map((v) => v.id)).toEqual(['good1', 'good2']);
     expect(puts().map((m) => m.id)).toEqual(['good1', 'good2']);
   });
 
   test('non-object entries are dropped', () => {
     const result = applyImportedVisits([null, 'walk', 42, [], validRow()]);
     expect(result).toEqual({ added: 1, skipped: 4 });
-    expect(stored()).toHaveLength(1);
+    expect(storedSection(VISITS_KEY)).toHaveLength(1);
   });
 
   test('a repairable row still imports, with the repair applied', () => {
     // Garbage geometry and a missing date are cosmetic; the walk is real.
     applyImportedVisits([validRow({ date: undefined, routeCoords: 'junk' })]);
 
-    const row = stored()[0];
+    const row = storedSection(VISITS_KEY)[0];
     expect(row.routeCoords).toBeNull();
     expect(Number.isNaN(Date.parse(row.date))).toBe(false);
   });
@@ -176,7 +182,7 @@ describe('applyImportedVisits — malformed rows never reach storage', () => {
   test('the whole file being malformed persists an empty merge, not junk', () => {
     const result = applyImportedVisits([{ nope: true }, { alsoNope: 1 }]);
     expect(result).toEqual({ added: 0, skipped: 2 });
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
   });
 });
 
@@ -211,6 +217,6 @@ describe('applyImportedVisits — writeStoredArray failure', () => {
     expect(globalThis.maybeRequestConsent).not.toHaveBeenCalled();
     expect(globalThis.updateVisitedCounter).not.toHaveBeenCalled();
     expect(renders).toBe(0);
-    expect(stored()).toEqual([]);
+    expect(storedSection(VISITS_KEY)).toEqual([]);
   });
 });

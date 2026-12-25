@@ -13,26 +13,20 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 
 let mutations;
-let writeOk;
 
 beforeEach(() => {
   localStorage.clear();
   mutations = [];
-  writeOk = true;
 
-  globalThis.writeStoredArray = (key, arr) => {
-    // Record what would have been written only when the write "succeeds".
-    if (!writeOk) return false;
-    localStorage.setItem(key, JSON.stringify(arr));
-    return true;
-  };
   globalThis.WanderSync = {
     mutate: (section, op, id, data) => mutations.push({ section, op, id, data }),
     getState: () => ({ state: 'anonymous' }),
     requestConsent: () => {},
   };
 
-  loadScripts('sync-helpers');
+  // Reloading storage per test restores writeStoredArray after a test that
+  // replaces it.
+  loadScripts('storage', 'sync-helpers');
 });
 
 describe('maybeRequestConsent', () => {
@@ -58,7 +52,7 @@ describe('syncedPut', () => {
   });
 
   test('does not mutate when writeStoredArray returns false', () => {
-    writeOk = false;
+    globalThis.writeStoredArray = () => false;
 
     const ok = syncedPut('walk_history', [{ id: 'h1' }], 'history', 'h1', { id: 'h1' });
 
@@ -80,7 +74,7 @@ describe('syncedDelete', () => {
   });
 
   test('does not mutate when writeStoredArray returns false', () => {
-    writeOk = false;
+    globalThis.writeStoredArray = () => false;
 
     const ok = syncedDelete('walk_favorites', [], 'favorites', 'f1');
 

@@ -5,9 +5,8 @@
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import {
-  SAVED_LOCATIONS_KEY, stored, starFill, installSavedLocationsStubs,
-} from './helpers/saved-locations-stubs.js';
+import { starFill, installSavedLocationsStubs } from './helpers/saved-locations-stubs.js';
+import { storedSection } from './helpers/sync-readers.js';
 
 let putCalls;
 let deleteCalls;
@@ -32,7 +31,7 @@ describe('toggleSaveLocation: empty input', () => {
     window.toggleSaveLocation();
 
     expect(errors).toEqual(['Enter a location first.']);
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(successes).toHaveLength(0);
   });
@@ -43,7 +42,7 @@ describe('toggleSaveLocation: add/remove round trip', () => {
     document.getElementById('location').value = 'Jyväskylä';
     window.toggleSaveLocation();
 
-    const rows = stored();
+    const rows = storedSection(SAVED_LOCATIONS_KEY);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toEqual({
       id: 'sl-new', label: 'Home', value: 'Jyväskylä',
@@ -62,8 +61,8 @@ describe('toggleSaveLocation: add/remove round trip', () => {
     document.getElementById('location').value = 'Tampere';
     window.toggleSaveLocation();
 
-    expect(stored()[0].label).toBe('Tampere');
-    expect(stored()[0].value).toBe('Tampere');
+    expect(storedSection(SAVED_LOCATIONS_KEY)[0].label).toBe('Tampere');
+    expect(storedSection(SAVED_LOCATIONS_KEY)[0].value).toBe('Tampere');
   });
 
   test('cancelling the name prompt writes nothing', () => {
@@ -71,7 +70,7 @@ describe('toggleSaveLocation: add/remove round trip', () => {
     document.getElementById('location').value = 'Oulu';
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(putCalls).toHaveLength(0);
     expect(consentCalls).toBe(0);
     expect(successes).toHaveLength(0);
@@ -84,7 +83,7 @@ describe('toggleSaveLocation: add/remove round trip', () => {
 
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(starFill()).toBe('none');
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'sl-new' }]);
     expect(putCalls).toHaveLength(0);
@@ -102,7 +101,7 @@ describe('toggleSaveLocation: delete id fallback', () => {
 
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'legacy-1' }]);
   });
 
@@ -114,7 +113,7 @@ describe('toggleSaveLocation: delete id fallback', () => {
 
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'Office' }]);
   });
 });
@@ -125,7 +124,7 @@ describe('toggleSaveLocation: hard-quota write failure', () => {
     document.getElementById('location').value = 'Jyväskylä';
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(starFill()).toBe('none');
     expect(putCalls).toHaveLength(0);
     expect(consentCalls).toBe(0);
@@ -136,12 +135,12 @@ describe('toggleSaveLocation: hard-quota write failure', () => {
   test('a failed delete leaves the row and keeps the star filled', () => {
     document.getElementById('location').value = 'Jyväskylä';
     window.toggleSaveLocation();
-    expect(stored()).toHaveLength(1);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(1);
     setWriteOk(false);
 
     window.toggleSaveLocation();
 
-    expect(stored()).toHaveLength(1);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(1);
     expect(starFill()).toBe('#fbbf24');
     expect(deleteCalls).toHaveLength(0);
     expect(document.getElementById('savedLocations').children).toHaveLength(1);
@@ -173,7 +172,7 @@ describe('selectSavedLocation', () => {
 
     document.querySelectorAll('.saved-location-item .history-delete')[1].click();
 
-    expect(stored().map(s => s.id)).toEqual(['a']);
+    expect(storedSection(SAVED_LOCATIONS_KEY).map(s => s.id)).toEqual(['a']);
     expect(document.getElementById('location').value).toBe('');
     expect(saveSettingsCalls).toBe(0);
     expect(document.querySelectorAll('.saved-location-item')).toHaveLength(1);
@@ -194,7 +193,7 @@ describe('deleteSavedLocation', () => {
     window.deleteSavedLocation(seed[1], { stopPropagation: () => { stopped = true; } });
 
     expect(stopped).toBe(true);
-    expect(stored().map((s) => s.value)).toEqual(['one', 'three']);
+    expect(storedSection(SAVED_LOCATIONS_KEY).map((s) => s.value)).toEqual(['one', 'three']);
     // Numeric id is forwarded as-is through `removed.id || …` (7 is truthy),
     // unlike favorites.js which always String()s. Pin the actual contract.
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 7 }]);
@@ -207,9 +206,9 @@ describe('deleteSavedLocation', () => {
     ]));
     window.renderSavedLocations();
 
-    window.deleteSavedLocation(stored()[0], { stopPropagation: () => {} });
+    window.deleteSavedLocation(storedSection(SAVED_LOCATIONS_KEY)[0], { stopPropagation: () => {} });
 
-    expect(stored()).toHaveLength(0);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'helsinki' }]);
   });
 
@@ -220,9 +219,9 @@ describe('deleteSavedLocation', () => {
     window.renderSavedLocations();
     setWriteOk(false);
 
-    window.deleteSavedLocation(stored()[0], { stopPropagation: () => {} });
+    window.deleteSavedLocation(storedSection(SAVED_LOCATIONS_KEY)[0], { stopPropagation: () => {} });
 
-    expect(stored()).toEqual([{ id: 'keep', label: 'Keep', value: 'stay' }]);
+    expect(storedSection(SAVED_LOCATIONS_KEY)).toEqual([{ id: 'keep', label: 'Keep', value: 'stay' }]);
     expect(deleteCalls).toHaveLength(0);
     expect(document.getElementById('savedLocations').children).toHaveLength(1);
   });

@@ -2,12 +2,11 @@
  * Shared setup for the visited.js suites (visited-sync.test.js and
  * visited-display.test.js). visited.js is a non-module script that assigns
  * globalThis.toggleVisited/toggleVisitedLayer/updateVisitedCounter; its free
- * identifiers (getVisits, syncedPut, syncedDelete, getCurrentSession,
- * syncMarkVisitedBtn, renderVisitedLayer, maybeRequestConsent, …) resolve to
- * the stubs installed on globalThis below — the same collaborators index.html
- * wires up at runtime — once helpers/load.js has evaluated it. snapshotSession
- * is the real pure helper from session.js (loaded with visited), not a
- * hand-copied field list. The call logs and counts are live bindings, reset
+ * identifiers (syncedPut, syncedDelete, getCurrentSession, syncMarkVisitedBtn,
+ * renderVisitedLayer, maybeRequestConsent, …) resolve to the stubs installed on
+ * globalThis below — the same collaborators index.html wires up at runtime —
+ * once helpers/load.js has evaluated it. getVisits and VISITS_KEY come from the
+ * real storage.js, and snapshotSession from the real session.js. The call logs and counts are live bindings, reset
  * before each test.
  */
 
@@ -15,7 +14,6 @@ import { beforeEach, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { installSyncedMirrorStubs } from './synced-mirror.js';
 
-export const VISITS_KEY = 'walk_visits';
 export let putCalls;
 export let deleteCalls;
 export let setWriteOk;
@@ -34,9 +32,6 @@ export function installVisitedSuite() {
     document.body.innerHTML =
       '<span id="visitedCount"></span><span id="exploredCount"></span><button id="toggleVisitedLayerBtn"></button>';
 
-    globalThis.VISITS_KEY = VISITS_KEY;
-    globalThis.getVisits = () => JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-
     let currentSession = null;
     globalThis.getCurrentSession = () => currentSession;
     globalThis.setCurrentSession = (s) => {
@@ -54,6 +49,6 @@ export function installVisitedSuite() {
 
     // Real snapshotSession (session.js) — visited needs minting, not a shallow
     // fixture copy. Other collaborators stay faked above.
-    loadScripts('session', 'visited');
+    loadScripts('storage', 'session', 'visited');
   });
 }
