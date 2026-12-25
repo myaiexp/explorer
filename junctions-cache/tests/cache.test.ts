@@ -9,11 +9,8 @@ import { describe, test, expect, vi } from 'vitest';
 import { installIsolatedLifecycle, tmpCacheFile } from './helpers/isolated-app.js';
 import { BBOX, CLIENT, loadFresh } from './helpers/cache-fixtures.js';
 
-// Mock the Overpass boundary so dedup/persistence tests are deterministic and
-// never hit the network. Mock log to keep test output clean and to assert the
-// load/save log events. (Both are user modules, so the mocks apply transitively to
-// cache.ts and cache-store.ts — vitest does NOT extend that to cache-store.ts's
-// node:fs/promises import, so the persistence tests use a real temp file and observe real fs.)
+// Mock the Overpass boundary so these tests are deterministic and never hit the
+// network. Mock log to keep test output clean.
 vi.mock('../src/overpass.js', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/overpass.js')>()),
     fetchJunctionsFromOverpass: vi.fn(),

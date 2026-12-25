@@ -19,12 +19,11 @@ vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
 installIsolatedLifecycle();
 
-// ── TTL + max-entry cap — bounded store, no stale serving ─────────────
+// ── TTL on read — no stale serving ───────────────────────────────
 //
-// Before this fix nothing ever deleted an entry: cachedAt was recorded but never
-// read (stale OSM roads served forever) and distinct keys minted permanent
-// entries without limit. These pin the three enforcement points — TTL on read,
-// oldest-first eviction at the cap on insert, and pruning the loaded snapshot.
+// Without it an area's OSM roads would be served as first fetched for as long as
+// the entry is stored. The entry and point caps, and pruning full-TTL entries from
+// the loaded snapshot, are in cache-caps.test.ts.
 
 describe('TTL on read', () => {
     test('an entry past the TTL is treated as a miss and refetched, not served stale', async () => {

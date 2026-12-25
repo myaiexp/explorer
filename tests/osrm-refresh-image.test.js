@@ -15,10 +15,10 @@ import {
 const OTHER_REF = `ghcr.io/project-osrm/osrm-backend@sha256:${'0'.repeat(64)}`;
 
 describe('osrm-refresh.sh', () => {
-    let dir, run, set, point, current, calls;
+    let dir, run, addSet, pointCurrentAt, currentSet, calls;
 
     beforeEach(() => {
-        ({ dir, run, set, point, current, calls } = createRefreshFixture());
+        ({ dir, run, addSet, pointCurrentAt, currentSet, calls } = createRefreshFixture());
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -51,13 +51,13 @@ describe('osrm-refresh.sh', () => {
         ['a longer version', PINNED_LABEL.replace(/^(v[\d.]+)/, '$11')],
         ['no version', ''],
     ])('refuses a digest whose image is labelled %s', (_what, label) => {
-        set('20200101T000000Z', { pin: pinnedImage() });
-        point('20200101T000000Z');
+        addSet('20200101T000000Z', { pin: pinnedImage() });
+        pointCurrentAt('20200101T000000Z');
         const { code, out } = run([], { STUB_LABEL: label });
         expect(code).not.toBe(0);
         expect(out).toMatch(/IMAGE_DIGEST/);
         expect(calls()).not.toMatch(/^run /m);
-        expect(current()).toBe('20200101T000000Z');
+        expect(currentSet()).toBe('20200101T000000Z');
     });
 
     describe('--check', () => {
@@ -66,33 +66,33 @@ describe('osrm-refresh.sh', () => {
         });
 
         test('stale when the current set has no stamp (built by an unrecorded binary)', () => {
-            set('20261018T000003Z');
-            point('20261018T000003Z');
+            addSet('20261018T000003Z');
+            pointCurrentAt('20261018T000003Z');
             expect(run(['--check']).code).toBe(3);
         });
 
         test('stale when the current set was built by another image', () => {
-            set('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian', ref: OTHER_REF });
-            point('20261018T000003Z');
+            addSet('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian', ref: OTHER_REF });
+            pointCurrentAt('20261018T000003Z');
             expect(run(['--check']).code).toBe(3);
         });
 
         // Otherwise the installer would report an upgrade that never happened.
         test('stale when only the tag was bumped, so the refresh gets to refuse it', () => {
-            set('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian' });
-            point('20261018T000003Z');
+            addSet('20261018T000003Z', { pin: 'ghcr.io/project-osrm/osrm-backend:v26.8.0-debian' });
+            pointCurrentAt('20261018T000003Z');
             expect(run(['--check']).code).toBe(3);
         });
 
         test('stale when the same tag resolved to another digest', () => {
-            set('20261018T000003Z', { pin: pinnedImage(), ref: OTHER_REF });
-            point('20261018T000003Z');
+            addSet('20261018T000003Z', { pin: pinnedImage(), ref: OTHER_REF });
+            pointCurrentAt('20261018T000003Z');
             expect(run(['--check']).code).toBe(3);
         });
 
         test('fresh when the current set was built by the pinned image', () => {
-            set('20261018T000003Z', { pin: pinnedImage() });
-            point('20261018T000003Z');
+            addSet('20261018T000003Z', { pin: pinnedImage() });
+            pointCurrentAt('20261018T000003Z');
             const { code, out } = run(['--check']);
             expect(out).toMatch(/built by/);
             expect(code).toBe(0);

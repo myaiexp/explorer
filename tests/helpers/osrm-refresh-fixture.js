@@ -101,8 +101,8 @@ export function createRefreshFixture() {
         }
     }
 
-    // A processed set; `pin` writes the stamp a finished refresh leaves behind.
-    function set(name, { pin = null, ref = DIGEST_REF } = {}) {
+    // `pin` also writes the stamp a finished refresh leaves behind.
+    function addSet(name, { pin = null, ref = DIGEST_REF } = {}) {
         mkdirSync(join(processed, name));
         writeFileSync(join(processed, name, 'finland-latest.osrm'), '');
         if (pin) {
@@ -112,12 +112,14 @@ export function createRefreshFixture() {
             );
         }
     }
-    const point = (name) => symlinkSync(`${name}.env`, join(stamps, 'current.env'));
-    const current = () => readlinkSync(join(stamps, 'current.env')).replace(/\.env$/, '');
-    const sets = () => readdirSync(processed).sort();
-    const stamped = () => readdirSync(stamps)
+    const pointCurrentAt = (name) => symlinkSync(`${name}.env`, join(stamps, 'current.env'));
+    const currentSet = () => readlinkSync(join(stamps, 'current.env')).replace(/\.env$/, '');
+    const listSets = () => readdirSync(processed).sort();
+    const listStamped = () => readdirSync(stamps)
         .filter((n) => n !== 'current.env').map((n) => n.replace(/\.env$/, '')).sort();
     const calls = () => readFileSync(log, 'utf8');
 
-    return { dir, processed, stamps, run, set, point, current, sets, stamped, calls };
+    return {
+        dir, processed, stamps, run, addSet, pointCurrentAt, currentSet, listSets, listStamped, calls,
+    };
 }

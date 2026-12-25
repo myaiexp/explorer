@@ -9,7 +9,7 @@ import { installIsolatedLifecycle, tmpCacheFile } from './helpers/isolated-app.j
 import { BBOX, CLIENT, loadFresh, waitFor } from './helpers/cache-fixtures.js';
 
 // Mock the Overpass boundary so these tests are deterministic and never hit the
-// network. Mock log to keep test output clean.
+// network. Mock log to keep test output clean and to assert the prune event.
 vi.mock('../src/overpass.js', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/overpass.js')>()),
     fetchJunctionsFromOverpass: vi.fn(),

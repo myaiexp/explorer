@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Integration tests for GET /logs (src/app.ts), driven through createApp():
+// Integration tests for GET /logs (src/routes/meta.ts), driven through createApp():
 // n-param parsing, the LOGS_TOKEN bearer gate and the per-IP limit. log.js is mocked so the tests
 // can assert what getRecentLogs receives.
 
@@ -22,12 +22,11 @@ async function getWith(fetch: AppFetch, path: string, headers: Record<string, st
 }
 
 // ── GET /logs — n-param parsing (authorized) ──────────────────────────────────
-// app.ts parses `n` and applies a NaN fallback (→ 100) before handing it to
-// getRecentLogs; the clamp to [1,500] lives in log.ts (out of scope here, mocked).
+// meta.ts parses `n` and applies a NaN fallback (→ 100) before handing it to
+// getRecentLogs; the clamp to [0,500] lives in log.ts (out of scope here, mocked).
 // /logs is CLOSED by default (see the auth-gate block below), so these parse-path
 // tests must present the LOGS_TOKEN bearer to reach getRecentLogs at all.
-// SUT vs finding: there is NO log file — getRecentLogs reads an in-memory ring
-// buffer, so "absent log file" maps to "empty ring ⇒ []" (last test below).
+// There is no log file: getRecentLogs reads an in-memory ring buffer.
 
 describe('GET /logs — n parsing', () => {
     const AUTH = { Authorization: 'Bearer sekret' };

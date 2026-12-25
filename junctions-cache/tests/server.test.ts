@@ -1,19 +1,18 @@
 // @vitest-environment node
 // Integration tests for the junctions-cache HTTP routes (src/routes/meta.ts +
 // junctions.ts), driven through createApp() in src/app.ts.
-// Covers /health and the /junctions request validation: bbox
-// parsing/range/area caps, start-anchored coord/maxKm caps, partial-param
-// handling, Overpass-error → 502. /logs is in logs-route.test.ts.
-// Partial anchor params (some-but-not-all of
-// startLat/startLng/maxKm) now 400 instead of silently falling through to bbox.
+// Covers /health, and GET /junctions: bbox parsing/range/area caps, the refusal
+// of start params on the query string, cache hits and coalescing, and
+// Overpass-error → 502. Anchored lookups are in post-junctions.test.ts, /logs in
+// logs-route.test.ts.
 //
 // createApp() is a pure factory (bootstrap lives in index.ts), so tests import
 // it directly and drive `app.fetch` — no serve() mock, no port bind. Exhaustive
 // query-parameter parsing lives in parse-request.test.ts; this file still hits
 // the 400s through the route so the wiring cannot drift.
 //
-// Boundaries mocked: the Overpass fetcher (network), and log.js (so /logs can
-// assert what getRecentLogs receives and so runs don't spew structured lines).
+// Boundaries mocked: the Overpass fetcher (network), and log.js (so tests can read
+// each lookup's cache outcome and so runs don't spew structured lines).
 
 import { describe, test, expect, vi } from 'vitest';
 import { cacheOutcomes, installIsolatedLifecycle } from './helpers/isolated-app.js';
@@ -23,8 +22,7 @@ vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
 // Fake timers keep the cache's debounced save from ever firing (no real fs
-// write, no dangling handle). The lifecycle also drops LOGS_TOKEN so a /logs
-// test cannot reopen the gate for the next file.
+// write, no dangling handle).
 installIsolatedLifecycle({ fakeTimers: true });
 
 // A small, in-range, well-under-area-cap bbox used wherever a VALID bbox is just
