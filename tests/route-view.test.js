@@ -115,7 +115,7 @@ describe('renderRouteTail — fallbackStraight', () => {
     test('a later real route restores the bike and car badges', () => {
         renderRouteTail(...args(), { fallbackStraight: true });
         // Both legs: on a round trip a lone outbound is a partial estimate, and
-        // the badges stay hidden for that too (idea #3807).
+        // the badges stay hidden for that too.
         const outbound = { coords: [[START.lat, START.lng], [DEST.lat, DEST.lng]], distance: 3200, duration: 2400 };
         renderRouteTail(START.lat, START.lng, DEST.lat, DEST.lng, outbound, outbound, 'round', COLOR, { fallbackStraight: true });
         expect(document.getElementById('bikeBadge').style.display).toBe('inline-block');
@@ -192,7 +192,7 @@ describe('displayRoute', () => {
             .toBe(`~${(straight * 2).toFixed(1)} km straight line`);
     });
 
-    // Idea #3807: a round trip whose return leg alone failed is half measured,
+    // A round trip whose return leg alone failed is half measured,
     // half crow-flies, and its duration counts only the leg that routed. The
     // badge used to present that total as a plain measured walk and derive bike
     // / car times from it.
@@ -230,7 +230,7 @@ describe('displayRoute', () => {
         );
     });
 
-    // Finding #7311: poiCategory used to be read off #locationTypeSelect, so
+    // poiCategory used to be read off #locationTypeSelect, so
     // restore / pick-on-map / share-link stamped whatever the form currently
     // showed. The session field is now an explicit argument; the live dropdown
     // is only the generate path's input, forwarded by generate.js.

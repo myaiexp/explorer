@@ -56,7 +56,7 @@ describe('GET /api/:username', () => {
   // A fully-populated visit pins the COMPLETE response shape: every column in
   // schema.ts's visits table round-trips with its stored value, and the row has
   // exactly those keys — so a DB column rename or a dropped select() field fails
-  // here instead of silently shipping a partial row (audit).
+  // here instead of silently shipping a partial row.
   test('a visit row returns every schema.visits column with the stored value', async () => {
     const account = await createTestAccount();
     const full = {
@@ -157,7 +157,7 @@ const COORDS = [[60.0, 25.0], [60.1, 25.1]] as [number, number][];
 const RETURN_COORDS = [[60.1, 25.1], [60.0, 25.0]] as [number, number][];
 const GEOMETRY = { routeCoords: COORDS, returnRouteCoords: RETURN_COORDS };
 
-describe('GET /api/:username geometry-light snapshot (finding #7278)', () => {
+describe('GET /api/:username geometry-light snapshot', () => {
   test('omits polylines on visits older than GET_GEOMETRY_KEEP, keeps them on the newest', async () => {
     const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 2;

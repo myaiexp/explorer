@@ -3,7 +3,7 @@
  * Tests for loop-quality.js — loopOverlapFraction, loopBudgetOvershoot, loopScore.
  *
  * Loading: loop-quality.js is a non-module browser script. It reads the
- * shared globalThis.haversineM (audit #1262), so geo-utils.js must load
+ * shared globalThis.haversineM, so geo-utils.js must load
  * first — helpers/load.js's SCRIPT_DEPS encodes that edge, so loading
  * 'loop-quality' pulls it in automatically, both evaluated in the current
  * realm with their explicit globalThis assignments exposing the helpers.

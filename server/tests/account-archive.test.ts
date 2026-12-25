@@ -59,7 +59,7 @@ async function fetchPage(
   return { status: res.status, body: (await res.json()) as Page };
 }
 
-describe('GET /api/:username/archive/:section (idea #3715)', () => {
+describe('GET /api/:username/archive/:section', () => {
   test('walks every visit newest-first across pages, geometry intact', async () => {
     const account = await createTestAccount();
     for (let i = 0; i < 5; i++) {

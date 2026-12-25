@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Tests for novelty.js — the whole module in one file: minDistanceToExisting
- * (audit #3166), rankByNovelty, shuffleInPlace (audit #1580), and the
- * pickMostNovelDestination consolidation (audit #1796) that delegates to
+ * Tests for novelty.js — the whole module in one file: minDistanceToExisting,
+ * rankByNovelty, shuffleInPlace, and the
+ * pickMostNovelDestination consolidation that delegates to
  * rankByNovelty.
  *
  * Loading: novelty.js is a non-module browser script that depends on the shared
@@ -119,7 +119,7 @@ describe('rankByNovelty', () => {
 // shuffleInPlace was only ever exercised indirectly through rankByNovelty,
 // leaving its contract — mutate-in-place (same array reference, not a copy) and
 // preserve the exact multiset of elements — unpinned, including the empty/single
-// degenerate inputs the Fisher-Yates loop short-circuits on (audit #1580).
+// degenerate inputs the Fisher-Yates loop short-circuits on.
 describe('shuffleInPlace', () => {
     test('empty array → returns the SAME (empty) array reference', () => {
         const arr = [];
@@ -145,11 +145,11 @@ describe('shuffleInPlace', () => {
     });
 });
 
-// ── audit #1796 — pickMostNovelDestination delegates to rankByNovelty ──────────
+// ── pickMostNovelDestination delegates to rankByNovelty ──────────
 // Real export lives on globalThis from destination-resolve.js (one-liner:
 // rankByNovelty(candidates, existingDests)[0]). Pin against that export so a
 // drift in the live path fails here — not a local reimplementation that can
-// stay green when the real function diverges (audit #5724).
+// stay green when the real function diverges.
 //
 // destination-resolve.test.js fakes rankByNovelty as identity so its pipeline
 // tests stay deterministic; the support-set / distribution pin lives here with

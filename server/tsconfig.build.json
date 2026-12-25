@@ -7,7 +7,7 @@
   // unchecked while the command looked satisfied. A wide default and a narrow build
   // is the arrangement that leaves no way to hold it wrong.
   //
-  // scripts/build.sh overrides outDir, to compile beside dist/ and swap it in.
+  // scripts/build-dist.sh (repo root) overrides outDir, to compile beside dist/ and swap it in.
   //
   // Only src/ is emitted, without its tests and their fixtures. rootDir pins
   // dist/index.js at the path deploy/wander-api.service's ExecStart names.

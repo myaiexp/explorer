@@ -1,4 +1,4 @@
-// Cross-process mutex on the shared wander_test database (idea #4042).
+// Cross-process mutex on the shared wander_test database.
 //
 // Helm copies server/.env verbatim into every worktree, so every session's
 // resolveTestDatabaseUrl() resolves to the SAME wander_test. truncateAll() runs

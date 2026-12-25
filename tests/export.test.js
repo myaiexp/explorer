@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Tests for export.js — mergeRouteCoords, exportGPX, the FIT modal guards,
- * and confirmFITExport (finding #7068). Filename sanitization of triggerDownload
+ * and confirmFITExport. Filename sanitization of triggerDownload
  * lives in export-download.test.js; this file drives the GPX/FIT bodies.
  *
  * export.js is a non-module browser script; helpers/load.js evaluates it so
@@ -239,7 +239,7 @@ describe('confirmFITExport', () => {
         expect(lastDownload).toBe('park-x.fit');
     });
 
-    // Finding #7302: the suites above stub fetchElevations to matching-length
+    // The suites above stub fetchElevations to matching-length
     // arrays, so a downsample/full-coords glue error cannot fail them. Load
     // the real sampler (fetch mocked) and assert the encoder sees one altitude
     // per exported coord.

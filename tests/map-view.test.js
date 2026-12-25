@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Tests for map-view.js — the visited-layer render guard, layer bookkeeping
- * (clearMap / clearRouteLines), and getRouteColor fallback. Finding #7306:
- * nothing previously loaded this module (SCRIPT_DEPS fakes it for route-view;
+ * (clearMap / clearRouteLines), and getRouteColor fallback. Only this
+ * suite loads the module for real (SCRIPT_DEPS fakes it for route-view;
  * visit-shape.test.js covers visitRenderParts in isolation) so a refactor that
  * dereferenced visit.distance again would pass the rest of the suite while
  * aborting app.js init on every page load.

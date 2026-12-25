@@ -52,7 +52,7 @@ describe('inFinland bbox helper', () => {
     });
 
     // The remaining two box edges (maxLat 71.0, minLng 19.0) had no coverage, so
-    // an off-by-one shrinking either edge would pass unnoticed (audit).
+    // an off-by-one shrinking either edge would pass unnoticed.
     test('exact maxLat boundary (71.0) is inside', () => {
         expect(globalThis.inFinland(71.0, 25.0)).toBe(true);
     });

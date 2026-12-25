@@ -51,7 +51,7 @@ describe('favorites PUT', () => {
   });
 
   it('rejects a non-object payload (array) with 400 so a 204 cannot persist an undrawable row', async () => {
-    // Finding #7307: validateFavoriteRow used to accept {payload: []} / {payload: "x"}
+    // validateFavoriteRow used to accept {payload: []} / {payload: "x"}
     // as JSONB, sync-down left them unusable, and the list renderer threw on first paint.
     const { db, ops } = makeFakeDb({ userExists: true });
     const app = sectionsRoutes(db);

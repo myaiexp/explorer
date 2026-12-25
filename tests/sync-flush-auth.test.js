@@ -1,10 +1,10 @@
 /**
- * Tests for sync-flush.js auth hard-stop (401/403) — audit #6223.
+ * Tests for sync-flush.js auth hard-stop (401/403).
  *
  * Entry-level 4xx (400) still drops the head; 401/403 must keep the durable
  * queue, toast once, and freeze the pump until the device is bound to an
  * account again.
- * Sibling of sync-flush.test.js (enqueue / backoff / drain / path encoding).
+ * Siblings: sync-flush.test.js (enqueue, path encoding) and sync-flush-backoff.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -17,7 +17,7 @@ import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
-describe('auth hard-stop (audit #6223)', () => {
+describe('auth hard-stop', () => {
     test('401 keeps the outbox head, toasts once, and freezes further flush', async () => {
         await setupAccepted('rugged-pine-42');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

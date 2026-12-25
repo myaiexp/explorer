@@ -49,7 +49,7 @@ describe('computeRouteTotals', () => {
         });
     });
 
-    // Idea #3807: the partial case — a round trip whose return leg alone failed
+    // The partial case — a round trip whose return leg alone failed
     // — used to be indistinguishable from a fully measured one. Half the total
     // is a crow-flies guess and totalDuration omits the missing leg entirely,
     // so callers need to know before they render or persist it.

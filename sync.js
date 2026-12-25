@@ -269,9 +269,9 @@
 
         mutate: function (section, op, id, data) {
             var entry = { section: section, op: op, id: id, data: data };
-            if (accountCreator.hold(entry)) { return; }
             consent.follow();
-            // Bound elsewhere here means init() is running, when follow() has to wait.
+            // Bound elsewhere here means init() is running: follow() has to wait.
+            // During accept() too; it then finds the change in storage.
             if (_state !== 'accepted' || consent.boundElsewhere(_username)) { consent.miss(entry); return; }
             flushWorker.enqueue(entry);
         },

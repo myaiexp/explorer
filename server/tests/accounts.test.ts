@@ -33,7 +33,7 @@ describe('POST /api/accounts', () => {
     const rows = await rowsOf(schema.accounts, username);
     expect(rows).toHaveLength(1);
     expect(rows[0].username).toBe(username);
-    // The DB holds the SHA-256 digest, never the bearer itself (audit #7058).
+    // The DB holds the SHA-256 digest, never the bearer itself.
     expect(rows[0].token).not.toBe(token);
     expect(rows[0].token).toBe(hashToken(token));
   });
@@ -155,7 +155,7 @@ describe('ipFirstSeen storage', () => {
     expect(rows[0].ipFirstSeen).toBe('203.0.113.5');
   });
 
-  test('records only the last hop of x-forwarded-for, trimmed (finding #7895)', async () => {
+  test('records only the last hop of x-forwarded-for, trimmed', async () => {
     const res = await app.request(
       '/api/accounts',
       { method: 'POST', headers: { 'x-forwarded-for': '  198.51.100.7 , 10.0.0.1, 10.0.0.2' } },
@@ -167,7 +167,7 @@ describe('ipFirstSeen storage', () => {
     expect(rows[0].ipFirstSeen).toBe('10.0.0.2');
   });
 
-  test('records X-Real-IP over a spoofed XFF first hop (finding #7895)', async () => {
+  test('records X-Real-IP over a spoofed XFF first hop', async () => {
     const res = await app.request(
       '/api/accounts',
       {

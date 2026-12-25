@@ -1,68 +1,24 @@
 /**
- * Tests for visited.js — toggleVisited's record/undo state machine,
- * updateVisitedCounter, and toggleVisitedLayer (finding #7784). visited.js is a
- * non-module script that assigns
- * globalThis.toggleVisited/toggleVisitedLayer/updateVisitedCounter; its free
- * identifiers (getVisits, syncedPut, syncedDelete, getCurrentSession,
- * syncMarkVisitedBtn, renderVisitedLayer, maybeRequestConsent, …) resolve to
- * the stubs installed on globalThis below — the same collaborators index.html
- * wires up at runtime — once helpers/load.js has evaluated it. snapshotSession
- * is the real pure helper from session.js (loaded with visited), not a
- * hand-copied field list (audit #6233).
+ * Tests for visited.js — toggleVisited's record/undo state machine. The counter
+ * and layer toggle are in visited-display.test.js.
  *
  * tests/mark-visited.test.js already pins the DERIVED half of this contract —
  * that the button label is read from session.visitId, never written directly.
  * This file pins the other half: the mutation path that sets/clears visitId
- * and keeps localStorage and the cloud outbox in lockstep (audit finding #5400).
+ * and keeps localStorage and the cloud outbox in lockstep.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { loadScripts } from './helpers/load.js';
-import { installSyncedMirrorStubs } from './helpers/synced-mirror.js';
+import { describe, test, expect } from 'vitest';
+import {
+  installVisitedSuite, VISITS_KEY, putCalls, deleteCalls, setWriteOk,
+  syncBtnCalls, renderLayerCalls, consentCalls,
+} from './helpers/visited-suite.js';
 
-const VISITS_KEY = 'walk_visits';
-let putCalls;
-let deleteCalls;
-let setWriteOk;
-let syncBtnCalls;
-let renderLayerCalls;
-let consentCalls;
+installVisitedSuite();
 
 function storedVisits() {
   return JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
 }
-
-beforeEach(() => {
-  localStorage.clear();
-  syncBtnCalls = 0;
-  renderLayerCalls = 0;
-  consentCalls = 0;
-
-  document.body.innerHTML =
-    '<span id="visitedCount"></span><span id="exploredCount"></span><button id="toggleVisitedLayerBtn"></button>';
-
-  globalThis.VISITS_KEY = VISITS_KEY;
-  globalThis.getVisits = () => JSON.parse(localStorage.getItem(VISITS_KEY) || '[]');
-
-  let currentSession = null;
-  globalThis.getCurrentSession = () => currentSession;
-  globalThis.setCurrentSession = (s) => {
-    currentSession = s;
-    return currentSession;
-  };
-
-  ({ putCalls, deleteCalls, setWriteOk } = installSyncedMirrorStubs({ recordPutData: true }));
-
-  globalThis.maybeRequestConsent = () => { consentCalls++; };
-  globalThis.syncMarkVisitedBtn = () => { syncBtnCalls++; };
-  globalThis.renderVisitedLayer = () => { renderLayerCalls++; };
-  globalThis.map = { removeLayer: vi.fn(), addLayer: vi.fn() };
-  globalThis.visitedLayerGroup = { addTo: vi.fn() };
-
-  // Real snapshotSession (session.js) — visited needs minting, not a shallow
-  // fixture copy. Other collaborators stay faked above.
-  loadScripts('session', 'visited');
-});
 
 function baseSession(over = {}) {
   return {
@@ -222,7 +178,7 @@ describe('toggleVisited — no session', () => {
   });
 });
 
-describe('toggleVisited — hard-quota write failure (audit #5721 #5711)', () => {
+describe('toggleVisited — hard-quota write failure', () => {
   // syncedPut/syncedDelete return false when writeStoredArray cannot reclaim
   // quota. Session/UI must not advance past a write that never landed — otherwise
   // the visited button lies, the counter/layer disagree, and cloud may receive a
@@ -256,65 +212,5 @@ describe('toggleVisited — hard-quota write failure (audit #5721 #5711)', () =>
     // No extra re-render beyond the successful create.
     expect(syncBtnCalls).toBe(1);
     expect(renderLayerCalls).toBe(1);
-  });
-});
-
-function drawableVisit(id) {
-  return { id, startLat: 62.1, startLng: 25.7, destLat: 62.2, destLng: 25.8 };
-}
-
-describe('updateVisitedCounter', () => {
-  const counterText = () => document.getElementById('visitedCount').textContent;
-  const exploredEl = () => document.getElementById('exploredCount');
-
-  test('singular: exactly one visit reads "1 place explored"', () => {
-    localStorage.setItem(VISITS_KEY, JSON.stringify([drawableVisit('a')]));
-    updateVisitedCounter();
-    expect(counterText()).toBe('1 visited');
-    expect(exploredEl().textContent).toBe('1 place explored');
-    expect(exploredEl().style.display).toBe('block');
-  });
-
-  test('plural: two or more visits read "N places explored"', () => {
-    localStorage.setItem(VISITS_KEY, JSON.stringify([drawableVisit('a'), drawableVisit('b')]));
-    updateVisitedCounter();
-    expect(counterText()).toBe('2 visited');
-    expect(exploredEl().textContent).toBe('2 places explored');
-    expect(exploredEl().style.display).toBe('block');
-  });
-
-  test('a stored row the map cannot draw is not counted', () => {
-    // visitRenderParts rejects a row with no start/dest. The badge and
-    // "N places explored" count the same rows the overlay can draw.
-    localStorage.setItem(VISITS_KEY, JSON.stringify([
-      drawableVisit('ok'),
-      { id: 'legacy' },
-    ]));
-    updateVisitedCounter();
-    expect(counterText()).toBe('1 visited');
-    expect(exploredEl().textContent).toBe('1 place explored');
-  });
-
-  test('zero visits: counter still reads "0 visited" but the explored line is hidden', () => {
-    updateVisitedCounter();
-    expect(counterText()).toBe('0 visited');
-    expect(exploredEl().style.display).toBe('none');
-  });
-});
-
-describe('toggleVisitedLayer', () => {
-  const btn = () => document.getElementById('toggleVisitedLayerBtn');
-
-  test('first click hides the layer; second shows it again', () => {
-    toggleVisitedLayer();
-    expect(map.removeLayer).toHaveBeenCalledOnce();
-    expect(map.removeLayer).toHaveBeenCalledWith(visitedLayerGroup);
-    expect(visitedLayerGroup.addTo).not.toHaveBeenCalled();
-    expect(btn().textContent).toBe('Show visited routes');
-
-    toggleVisitedLayer();
-    expect(visitedLayerGroup.addTo).toHaveBeenCalledOnce();
-    expect(visitedLayerGroup.addTo).toHaveBeenCalledWith(map);
-    expect(btn().textContent).toBe('Hide visited routes');
   });
 });

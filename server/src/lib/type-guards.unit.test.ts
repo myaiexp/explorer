@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { isObject, isArray } from './type-guards.js';
 
-// Mutation-proof (audit #1267): inverting the `!Array.isArray(v)` guard in isObject
+// Mutation-proof: inverting the `!Array.isArray(v)` guard in isObject
 //   (drop the `!`) turns "false on an array" RED — verified RED then restored to green.
 
 describe('isObject', () => {

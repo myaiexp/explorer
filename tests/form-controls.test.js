@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Tests for form-controls.js — trip-mode change delegates to syncDistanceLabel
- * (finding #7316); stepNumInput clamps; Enter / Ctrl+Enter generate (finding #7588).
+ * Tests for form-controls.js — trip-mode change delegates to syncDistanceLabel;
+ * stepNumInput clamps; Enter / Ctrl+Enter generate.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';

@@ -57,7 +57,7 @@ export const SCRIPT_DEPS = {
     // the stored row through storedRowIndex.
     'saved-locations': ['list-item'],
     // The synced-down trip rows go through the same normalizeVisit gate an
-    // uploaded backup file does (#2735), so visit-shape must load first.
+    // uploaded backup file does, so visit-shape must load first.
     'sync-sections': ['visit-shape'],
     // Both read SyncOutbox when their IIFE runs.
     'sync-quota-hold': ['sync-outbox'],

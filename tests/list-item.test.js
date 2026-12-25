@@ -1,5 +1,5 @@
 /**
- * Tests for list-item.js — the shared row DOM (finding #13459): the delete button
+ * Tests for list-item.js — the shared row DOM: the delete button
  * all three lists use, and the destination-row render loop behind the history and
  * favorites lists.
  *

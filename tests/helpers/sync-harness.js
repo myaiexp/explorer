@@ -33,7 +33,7 @@ loadScripts('storage', 'net');
  * backoff timer. Both outlive the instance unless explicitly detached, and every
  * instance reads and shifts the SAME walk_sync_outbox localStorage key — so
  * without this, a file that calls loadSync() ~90 times ends with ~90 live workers
- * flushing one shared queue to their own stale usernames (audit #5399).
+ * flushing one shared queue to their own stale usernames.
  */
 export function destroySync() {
     if (window.WanderSync && typeof window.WanderSync._destroy === 'function') {
@@ -268,7 +268,7 @@ export async function setupAccepted(username) {
  * validate-rows.ts guarantees finite in-range start/dest coords, a non-negative
  * distance and an ISO date on every stored trip row, and sync-sections.js gates
  * every synced-down row through visit-shape.js's normalizeVisit on exactly those
- * (#2735) — so a fixture missing them is a row the API could not have stored,
+ * — so a fixture missing them is a row the API could not have stored,
  * and it is dropped on the way in rather than merged. Build server trip rows
  * here; overrides carry whatever field the test is actually about.
  */

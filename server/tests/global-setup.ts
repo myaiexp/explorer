@@ -1,4 +1,4 @@
-// Hold the wander_test lock for the whole vitest run (idea #4042).
+// Hold the wander_test lock for the whole vitest run.
 //
 // fileParallelism:false serializes files inside ONE process. This serializes the
 // PROCESSES, which is the half that was missing: every worktree carries a copy of

@@ -177,6 +177,7 @@ globalThis.SAVED_LOCATIONS_KEY = SAVED_LOCATIONS_KEY;
 globalThis.FAVORITES_KEY = FAVORITES_KEY;
 globalThis.HISTORY_KEY = HISTORY_KEY;
 globalThis.readStoredArray = readStoredArray;
+globalThis.safeSetItem = safeSetItem;
 globalThis.writeStoredArray = writeStoredArray;
 globalThis.getVisits = getVisits;
 globalThis.getSavedLocations = getSavedLocations;

@@ -69,7 +69,7 @@ describe('rate limiting', () => {
     expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
   });
 
-  test('X-Forwarded-For chain keys the bucket on the last hop only (finding #7895)', async () => {
+  test('X-Forwarded-For chain keys the bucket on the last hop only', async () => {
     const account = await createTestAccount();
     // The fallback for a proxy that sends no X-Real-IP and appends the address it saw to
     // X-Forwarded-For: only the last hop is the proxy's, the earlier ones are client-supplied.
@@ -148,7 +148,7 @@ describe('rate limiting', () => {
     expect(res.status).toBe(201);
   });
 
-  // finding #7056 — the per-username write bucket used to decrement before
+  // The per-username write bucket used to decrement before
   // accountAuth, so a missing/wrong token against a public username could lock
   // the owner out of cloud-backup writes for a rolling minute. IP still caps
   // unauthenticated probing; the username bucket is owner-only.
@@ -190,7 +190,7 @@ describe('rate limiting', () => {
     expect(res.status).toBe(204);
   });
 
-  // finding #7057 — DELETE /:username was the only mutating account endpoint
+  // DELETE /:username was the only mutating account endpoint
   // without an IP limiter, so unauthenticated callers could issue unbounded
   // accountAuth lookups (same 401 for missing/wrong token as GET). Shares the
   // GET /:username 60/min IP read bucket; limiter runs before auth.

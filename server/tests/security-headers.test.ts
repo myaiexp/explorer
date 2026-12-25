@@ -3,7 +3,7 @@
 // The test helper loads .env (NODE_ENV=production), so the shared `app` under
 // test exercises the production code path: localhost dev origins are excluded.
 // The non-production describe below constructs a fresh createApp after stubbing
-// NODE_ENV so the localhost allowlist is actually exercised (finding #7928).
+// NODE_ENV so the localhost allowlist is actually exercised.
 import { describe, test, expect, beforeAll } from 'vitest';
 import type { Hono } from 'hono';
 import { app, db } from './helpers.js';
@@ -34,7 +34,7 @@ describe('CORS origin allowlist (production gate)', () => {
     expect(res.headers.get('access-control-allow-origin')).not.toBe('http://localhost:8080');
   });
 
-  test('preflight Allow-Headers is the explicit list, not the request header (finding #7896)', async () => {
+  test('preflight Allow-Headers is the explicit list, not the request header', async () => {
     // Empty/default allowHeaders used to parse Access-Control-Request-Headers
     // with a quadratic regex (CVE-2026-69207). An explicit list skips that path
     // and must never echo attacker-supplied names.
@@ -56,7 +56,7 @@ describe('CORS origin allowlist (production gate)', () => {
   });
 });
 
-describe('CORS origin allowlist (non-production, finding #7928)', () => {
+describe('CORS origin allowlist (non-production)', () => {
   let devApp: Hono;
 
   // createApp reads NODE_ENV at construction time. Stub it, build a fresh app,

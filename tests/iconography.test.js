@@ -1,9 +1,9 @@
 // @vitest-environment node
 // Iconography contract for inline SVGs in index.html — fleet stroke weight + grid.
 // Spec: mase.fi docs/design-cards/iconography (viewBox 20|24, stroke 1.5, round caps).
-// idea #2472: wander icons drifted to mixed 16-grid / stroke-2 weights.
+// Wander icons drifted to mixed 16-grid / stroke-2 weights.
 // Node env required: fs/path under the suite default (jsdom) can leave Node
-// builtins externalized, aborting collection before any test runs (audit #5712).
+// builtins externalized, aborting collection before any test runs.
 
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'fs';

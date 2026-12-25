@@ -1,7 +1,5 @@
 // Isolated junctions-cache test bootstrap — temp cache dir, module reset, app fetch.
-// The HTTP suites and cache.test.ts each owned a copy of this, and the copies
-// had forked (finding #12678): only server.test.ts deleted LOGS_TOKEN, and
-// post() had two signatures. vi.mock stays in the suite file — the overpass
+// Shared by the HTTP suites and the cache store suites. vi.mock stays in the suite file — the overpass
 // mock shape differs — and loadServer's pick callback re-imports whichever
 // mocked modules that file wants back after the reset.
 
@@ -48,7 +46,7 @@ export function cleanupIsolatedState(): void {
 }
 
 // fakeTimers is for the HTTP suites, whose debounced cache save must not touch
-// the disk. cache.test.ts leaves it off: its persistence tests drive the real
+// the disk. The cache*.test.ts files leave it off: their persistence tests drive the real
 // 200ms debounce, and a beforeEach that installed fake timers would change
 // every test that never opted in.
 export function installIsolatedLifecycle(options?: { fakeTimers?: boolean }): void {

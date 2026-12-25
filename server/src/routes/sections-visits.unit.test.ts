@@ -107,7 +107,7 @@ describe('visits PUT', () => {
     expect(await res.json()).toEqual({ error: 'Missing required field: startLat' });
   });
 
-  it('rejects destLat 91 with 400 (scalar range, finding #7775)', async () => {
+  it('rejects destLat 91 with 400 (scalar range)', async () => {
     const { db, ops } = makeFakeDb({ userExists: true });
     const app = sectionsRoutes(db);
     const res = await app.request('/alice/visits/v1', jsonReq('PUT', validTrip({ destLat: 91 })));
@@ -116,7 +116,7 @@ describe('visits PUT', () => {
     expect(ops).toHaveLength(0);
   });
 
-  it('rejects startLng 200 with 400 (scalar range, finding #7775)', async () => {
+  it('rejects startLng 200 with 400 (scalar range)', async () => {
     const { db, ops } = makeFakeDb({ userExists: true });
     const app = sectionsRoutes(db);
     const res = await app.request('/alice/visits/v1', jsonReq('PUT', validTrip({ startLng: 200 })));

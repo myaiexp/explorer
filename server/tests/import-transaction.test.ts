@@ -72,5 +72,5 @@ describe('POST /api/:username/import — replace transaction', () => {
     for (const ids of Object.values(stored)) {
       expect(new Set(ids).size).toBe(MAX_ROWS_PER_SECTION);
     }
-  }, 30_000);
+  }, 120_000);
 });

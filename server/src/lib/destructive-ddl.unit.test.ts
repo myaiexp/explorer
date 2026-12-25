@@ -1,4 +1,4 @@
-// Ported from helm's src/db/destructive-ddl.test.ts (idea #3965), with the
+// Ported from helm's src/db/destructive-ddl.test.ts, with the
 // corpus half re-pointed at wander's own drizzle/ — the scan is only worth
 // having if it is right about THIS repo's migrations.
 import { describe, it, expect } from 'vitest';

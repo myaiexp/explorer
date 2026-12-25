@@ -14,8 +14,7 @@
  * to escape the block. The early returns below are — and always were — the whole
  * malformed-link handling, so these cover every shape the catch pretended to.
  * Out-of-Finland coords are not malformed — they surface the same user-facing
- * error as resolveStart (finding #7780). copyRouteLink's clipboard path is
- * finding #7783.
+ * error as resolveStart. copyRouteLink's clipboard path is covered here too.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';

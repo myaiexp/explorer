@@ -1,6 +1,6 @@
 // Pins jsonResponse's Response subset, and stalledFetch: one AbortError, two stall stages, installed via stubGlobal.
-// The copies in net/elevation/overpass had already forked the error text
-// (finding #12677). A bare fetch with no signal must reject, not hang.
+// The copies in net/elevation/overpass had already forked the error text.
+// A bare fetch with no signal must reject, not hang.
 import { describe, test, expect, afterEach, vi } from 'vitest';
 import { abortError, jsonResponse, stalledFetch } from './fetch-stub.js';
 

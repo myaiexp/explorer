@@ -3,7 +3,7 @@
  * Tests for tests/helpers/load.js — the shared classic-script loader.
  *
  * load.js is now the single place that encodes index.html's load order for the
- * test suite (audit #5443, which replaced ~20 hand-rolled beforeAll bootstraps).
+ * test suite.
  * A single source of truth is only worth having if it stays true, so these are
  * the tripwires: every name in SCRIPT_DEPS must resolve to a real repo-root
  * script, and no edge may contradict the order of the <script> tags in
@@ -56,13 +56,12 @@ describe('SCRIPT_DEPS', () => {
         expect(readScript(mod)).toMatch(new RegExp(`${dep}(\\.js)?`));
     });
 
-    // Reverse completeness (audit #6234 / #5733 class): dropping a real
+    // Reverse completeness: dropping a real
     // collaborator from SCRIPT_DEPS left the forward check green. For every
     // SCRIPT_DEPS key, every other SCRIPT_DEPS-keyed module named in its
     // leading "Loaded after …" header must be listed as a direct dep. Keys are
     // modules the suite loads for real with real collaborators — naming one
-    // in the header without listing it is the omission the #5733 osrm →
-    // loop-quality gap was. (Modules that only resolve collaborators as
+    // in the header without listing it hides a real load-order edge. (Modules that only resolve collaborators as
     // faked globals use freeform "lives in X.js" comments without "Loaded
     // after", so they stay out of this check by design.)
     const SCRIPT_DEPS_KEYS = Object.keys(SCRIPT_DEPS);

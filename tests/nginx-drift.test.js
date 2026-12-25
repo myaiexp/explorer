@@ -1,11 +1,11 @@
 // @vitest-environment node
 /**
- * Pins deploy/check-nginx-drift.sh — the nginx half of idea #4018's answer
- * (idea #4047).
+ * Pins deploy/check-nginx-drift.sh, which compares the
+ * committed nginx confs with the copies a host serves.
  *
  * check-unit-drift.sh closed the gap for systemd units. The nginx snippets have
  * the same shape and the same gap: deploy/nginx-*.conf are the reviewable source
- * of truth that tests/nginx-security.test.js reads, while the live vhost is
+ * of truth that the nginx-*.test.js suites read, while the live vhost is
  * hand-edited to match and nothing compares the two. The class check on
  * 2026-09-01 found nginx-wander.conf HAD drifted — live carried
  * https://tile.openstreetmap.org in the CSP img-src that the repo copy lacked.
@@ -239,7 +239,7 @@ describe('check-nginx-drift.sh', () => {
         });
 
         // Without this the scheme is opt-in, and an author who forgets the header
-        // gets exactly the silence idea #4018 is about.
+        // gets a silent skip, which is what the check exists to prevent.
         test('a conf with no deploy-host header fails rather than being skipped', () => {
             src('a.conf', `# deploy-into: /etc/nginx/vhost\n${BLOCK}`);
             live('etc/nginx/vhost', vhost());

@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Pins the OSRM proxy comment against the wire. nginx does not add a wildcard
-// ACAO (tests/nginx-security.test.js), but osrm-routed emits one and proxy_pass
+// ACAO (tests/nginx-proxy.test.js), but osrm-routed emits one and proxy_pass
 // forwards it — a comment that says the wildcard was dropped is a false contract.
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

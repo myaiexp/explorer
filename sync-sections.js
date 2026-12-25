@@ -43,6 +43,18 @@
         return globalThis.readStoredArray(sectionKey(section));
     }
 
+    // The section's rows, or null when storage holds no list for it. The app stores []
+    // when the last row is deleted, so null means cleared or damaged, not emptied.
+    function storedSection(section) {
+        var raw = localStorage.getItem(sectionKey(section));
+        try {
+            var rows = JSON.parse(raw);
+            return Array.isArray(rows) ? rows : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     // Write-side counterpart to readSection: every section write goes through
     // storage.js's writeStoredArray, NOT a raw setItem. That matters most here —
     // a sync-down carries the full route geometry storage.js trims locally, so
@@ -245,6 +257,7 @@
         DATA_SECTIONS: DATA_SECTIONS,
         sectionKey: sectionKey,
         readSection: readSection,
+        storedSection: storedSection,
         writeSection: writeSection,
         isLocalStorageEmpty: isLocalStorageEmpty,
         normalizeServerRows: normalizeServerRows,

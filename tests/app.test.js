@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Tests for app.js — the composition root. No other suite loads this file,
- * so three wirings were unguarded (finding #7583):
+ * so three wirings were unguarded:
  *   • wander-sync-state-change → refreshDataViews (own-device merge used
  *     to stay invisible until reload; sync.test.js only asserts the event
  *     is dispatched, not that lists/visited/favorites re-render)

@@ -97,7 +97,7 @@ describe('string-length caps', () => {
   });
 
   it('rejects an over-length saved-location value with 400', async () => {
-    // Finding #12623 — the label cap above was pinned; value shares
+    // The label cap above was pinned; value shares
     // MAX_LABEL_LEN. The 1 MiB body cap still accepts 501 characters.
     const { db, ops } = makeFakeDb({ userExists: true });
     const app = sectionsRoutes(db);
@@ -123,7 +123,7 @@ describe('string-length caps', () => {
   });
 
   it('rejects an over-length tripMode with 400', async () => {
-    // Finding #7590 — startLabel/poiCategory/destName were pinned; tripMode
+    // startLabel/poiCategory/destName were pinned; tripMode
     // shares tooLong(MAX_LABEL_LEN) and would 400 in production with no pin.
     const { db, ops } = makeFakeDb({ userExists: true });
     const app = sectionsRoutes(db);

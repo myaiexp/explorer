@@ -1,8 +1,9 @@
 // @vitest-environment node
 /**
- * Pins deploy/check-unit-drift.sh — the answer to idea #4018.
+ * Pins deploy/check-unit-drift.sh, which compares the
+ * committed systemd units with the installed ones.
  *
- * wander-junctions.service ran on shelly for MONTHS as the old pre-#7755 unit
+ * wander-junctions.service ran on shelly for MONTHS as the old unit
  * (no dedicated user, cache still under /home/shelly) while
  * junctions-cache/tests/wander-junctions-service.test.ts asserted the hardened
  * shape and passed on every run. Both were true: the test read the REPO copy,
@@ -156,7 +157,7 @@ describe('check-unit-drift.sh', () => {
     });
 
     // Without this the scheme would be opt-in, and an author who forgets the
-    // header gets exactly the silence idea #4018 is about.
+    // header gets a silent skip, which is what the check exists to prevent.
     test('a unit with no deploy-host header fails rather than being skipped', () => {
         unit('a.service', '[Service]\nExecStart=/bin/true\n', { installed: '[Service]\nExecStart=/bin/true\n' });
         const { code, out } = run();

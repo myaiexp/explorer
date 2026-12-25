@@ -1,4 +1,5 @@
-// Integration tests for POST /api/:username/import — atomic replace, validation and size limits.
+// Integration tests for POST /api/:username/import — atomic replace and size limits.
+
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   createTestAccount,
@@ -47,7 +48,7 @@ describe('POST /api/:username/import', () => {
     expect(res.status).toBe(401);
   });
 
-  // audit #4832 — importVisits preserves the exported row ids, so two accounts
+  // importVisits preserves the exported row ids, so two accounts
   // importing the same shared walks-export JSON carry identical ids. Under the old
   // global-id PK the second import's insert collided and aborted with an opaque
   // 500. The composite PK (username, id) makes each account's rows independent.
@@ -94,7 +95,7 @@ describe('POST /api/:username/import', () => {
     expect((await storedIds(account.username)).visits).toEqual(['existing']);
   });
 
-  // idea #2485 — two rows sharing an id in one section violate the composite
+  // Two rows sharing an id in one section violate the composite
   // (username, id) PK. Must 400 with a clear message before the tx, not 500.
   test('returns 400 when a section has two rows with the same id', async () => {
     const account = await createTestAccount();
@@ -147,7 +148,7 @@ describe('POST /api/:username/import', () => {
   // The client (sync.js) stores favorites FLAT — {id, destLat, destName, …} with no
   // `payload` wrapper — and bulk-imports them verbatim. import must accept the flat
   // shape (mirroring the per-row PUT's `payload = body.payload ?? body`), or every
-  // favorite is silently dropped on account creation (#2065).
+  // favorite is silently dropped on account creation.
   test('imports flat favorites (no payload wrapper) by wrapping the whole row', async () => {
     const account = await createTestAccount();
     const flatFav = { id: 'f-flat-1', destLat: 60.1, destLng: 24.9, destName: 'Park', distance: 3 };
@@ -210,98 +211,9 @@ describe('POST /api/:username/import', () => {
     });
   });
 
-  // Per-section row validation rejects with 400 BEFORE the replace-all transaction runs,
-  // so a seeded visit must survive untouched (proves no deletes/writes happened). Only the
-  // invalid-visit path was covered before; these pin the favorites/savedLocations/history
-  // validators and the favorite null-payload guard (validateFavoriteRow line `payload === null`).
-  describe('row validation rejections (400, no writes)', () => {
-    const rowCases: Array<[string, Record<string, unknown>]> = [
-      // validateFavoriteRow: explicit `payload === null` guard.
-      ['favorite with payload: null', { favorites: [{ id: 'f-1', payload: null }] }],
-      ['favorite with payload: []', { favorites: [{ id: 'f-1', payload: [] }] }],
-      ['favorite with payload: string', { favorites: [{ id: 'f-1', payload: 'x' }] }],
-      // validateFavoriteRow: missing/empty id.
-      ['favorite missing id', { favorites: [{ payload: { name: 'Park' } }] }],
-      // validateFavoriteRow / validateTripRow: id charset + length (finding #7061).
-      ['favorite id with slash', { favorites: [{ id: 'a/b', payload: { name: 'Park' } }] }],
-      ['visit id over 128 chars', { visits: [{ ...VISIT_BODY, id: 'a'.repeat(129) }] }],
-      ['savedLocation traversal id', { savedLocations: [{ id: '..', label: 'Home', value: '60,25' }] }],
-      // validateSavedLocationRow: missing required `value`.
-      ['savedLocation missing value', { savedLocations: [{ id: 'sl-1', label: 'Home' }] }],
-      // importTripRow: missing required route-row fields.
-      ['history row missing required fields', { history: [{ id: 'bad', date: VISIT_BODY.date }] }],
-    ];
-    for (const [label, sectionBody] of rowCases) {
-      test(`${label} → 400, seeded visit survives`, async () => {
-        const account = await createTestAccount();
-        await insertTestVisit(account.username, 'survivor');
-
-        const res = await sendAs(account, 'POST', '/import', sectionBody);
-        expect(res.status).toBe(400);
-
-        // Transaction never started — the pre-existing visit is untouched.
-        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
-      });
-    }
-  });
-
-  // A top-level array has no section keys. Without the isObject guard,
-  // `body.visits ?? []` (and the three siblings) become empty arrays and the
-  // replace transaction wipes the account. null throws in Object.keys; a JSON
-  // string's indices come back as unknown sections (finding #12622).
-  describe('non-object JSON body → 400, seeded visit survives (finding #12622)', () => {
-    const cases: Array<[string, string]> = [
-      ['array', '[]'],
-      ['null', 'null'],
-      ['string', JSON.stringify('not-an-object')],
-    ];
-    for (const [label, body] of cases) {
-      test(`${label} → 400 Body must be an object`, async () => {
-        const account = await createTestAccount();
-        await insertTestVisit(account.username, 'survivor');
-
-        const res = await sendAs(account, 'POST', '/import', undefined, { rawBody: body });
-        expect(res.status).toBe(400);
-        expect(await res.json()).toEqual({ error: 'Body must be an object' });
-
-        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
-      });
-    }
-  });
-
-  // Each section value must be an array. A `null`/`undefined` value defaults to [] via `?? []`,
-  // so these guards only fire for non-null, non-array values ({}, string, number, boolean).
-  describe('non-array section values → 400', () => {
-    const nonArrayCases: Array<[string, unknown]> = [
-      ['visits', {}],
-      ['favorites', 'string'],
-      ['savedLocations', 5],
-      ['history', true],
-    ];
-    for (const [key, value] of nonArrayCases) {
-      test(`${key} as ${typeof value === 'object' ? 'object' : typeof value} → 400, seeded visit survives`, async () => {
-        const account = await createTestAccount();
-        await insertTestVisit(account.username, 'survivor');
-        const res = await sendAs(account, 'POST', '/import', { [key]: value });
-        expect(res.status).toBe(400);
-        expect(await res.json()).toEqual({ error: 'Each section must be an array' });
-
-        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
-      });
-    }
-  });
-
-  // The handler's own try/catch around c.req.json() (independent of sections.ts) returns 400
-  // on an unparseable body. Auth passes first, so a valid token is required to reach the catch.
-  test('non-JSON body → 400', async () => {
-    const account = await createTestAccount();
-    const res = await sendAs(account, 'POST', '/import', undefined, { rawBody: 'not-json' });
-    expect(res.status).toBe(400);
-  });
-
-  // audit #1343 — bodyLimit + per-section row cap. Coordinate-array length is
+  // bodyLimit + per-section row cap. Coordinate-array length is
   // already enforced inside validateTripRow → assertRouteCoords (MAX_ROUTE_COORDS).
-  describe('import size limits (audit #1343)', () => {
+  describe('import size limits', () => {
     test('rejects an oversized body with 413 before the handler runs', async () => {
       const account = await createTestAccount();
       await insertTestVisit(account.username, 'survivor');

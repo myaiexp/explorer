@@ -1,6 +1,6 @@
 /**
  * Tests for history.js — saveToHistory cap + cloud-mirror behavior, plus
- * delete/expand and name-vs-× clicks through real list-item.js (finding #7579).
+ * delete/expand and name-vs-× clicks through real list-item.js.
  *
  * history.js is a non-module script that assigns globalThis.saveToHistory. Its
  * free identifiers (getHistory, syncedPut, syncedDelete, snapshotSession, …)
@@ -37,8 +37,8 @@ beforeEach(() => {
   globalThis.maybeRequestConsent = () => {};
   ({ putCalls, deleteCalls, setWriteOk } = installSyncedMirrorStubs());
 
-  // Real list-item.js so name-vs-× clicks exercise the production handlers
-  // (finding #7579). Other collaborators stay stubbed.
+  // Real list-item.js so name-vs-× clicks exercise the production handlers.
+  // Other collaborators stay stubbed.
   loadScripts('list-item', 'history');
 });
 
@@ -153,7 +153,7 @@ describe('saveToHistory cap mirrors to the cloud', () => {
 
 describe('renderHistorySection: a malformed row does not abort first paint', () => {
   test('skips a row without finite dest coords and still renders the good ones', () => {
-    // Finding #7307: destLat.toFixed on a corrupt local row threw out of
+    // destLat.toFixed on a corrupt local row threw out of
     // app.js's top-level init — the same class visitRenderParts already closed
     // for visits.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

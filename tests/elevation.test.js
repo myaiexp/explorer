@@ -1,9 +1,9 @@
 /**
  * Tests for elevation.js — Open-Meteo sampling + per-coord interpolation, and
- * the user-visible profile chart (finding #7781). Focus: the request goes
- * through net.js's fetchWithTimeout, not bare fetch (audit #5410 / #5444),
+ * the user-visible profile chart. Focus: the request goes
+ * through net.js's fetchWithTimeout, not bare fetch,
  * and the returned array is one altitude per input coord even when the
- * request itself is downsampled (finding #7300 / #7302).
+ * request itself is downsampled.
  *
  * The timeout is load-bearing on the FIT-export path: confirmFITExport AWAITS
  * fetchElevations after the modal has already closed, so without it a stalled
@@ -55,7 +55,7 @@ describe('fetchElevations', () => {
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });
 
-    // Finding #7302: a 3-point route never exercises sampling (step stays 1).
+    // A 3-point route never exercises sampling (step stays 1).
     // 400 coords → step 4 → ~101 Open-Meteo points; the public contract is still
     // one altitude per input coord, interpolated back onto the full polyline.
     test('a long polyline samples the Open-Meteo request but returns one elevation per coord', async () => {
@@ -81,7 +81,7 @@ describe('fetchElevations', () => {
         expect(result[n - 1]).toBe(100 + nLats - 1);
     });
 
-    // Idea #4020: Open-Meteo rejects >100 coordinates with a 400, and
+    // Open-Meteo rejects >100 coordinates with a 400, and
     // fetchElevations turns that into null — a silently missing chart on every
     // route over 100 vertices. The cap is a hard API limit, so it is pinned here
     // across the whole shape of n rather than at one sample length.

@@ -1,5 +1,5 @@
-// Per-bucket cap + window-refill coverage for the write rate-limit pair
-// (audit #1568). Production mounts ipWriteRateLimit BEFORE accountAuth and
+// Per-bucket cap + window-refill coverage for the write rate-limit pair.
+// Production mounts ipWriteRateLimit BEFORE accountAuth and
 // usernameWriteRateLimit AFTER it; this harness stacks them with no auth so
 // the bucket math is isolated from the DB.
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -262,7 +262,7 @@ describe('sweepStaleBuckets — bounded memory', () => {
   });
 });
 
-// Finding #10094: the cap used to be applied only by the 5-minute sweeper, so a
+// The cap used to be applied only by the 5-minute sweeper, so a
 // flood of fresh keys grew each map without bound in between. consume() now
 // enforces it on insert, the same way junctions-cache does.
 describe('consume — cap enforced on insert', () => {

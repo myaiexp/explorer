@@ -1,7 +1,7 @@
 // @vitest-environment node
 // POST /junctions — start-anchored lookups travel in the JSON body so the
-// request line (and therefore nginx access logs) never carries home coords
-// (finding #7559). GET query-string anchors are refused in server.test.ts;
+// request line (and therefore nginx access logs) never carries home coords.
+// GET query-string anchors are refused in server.test.ts;
 // this file covers the POST contract: JSON parse, number coercion, the same
 // bbox/anchor validation as GET used to apply, lookup, and the shared
 // per-IP rate limit.
@@ -35,7 +35,7 @@ describe('POST /junctions — JSON + bbox', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    test('a body over 16k is 413 before JSON.parse (finding #7755)', async () => {
+    test('a body over 16k is 413 before JSON.parse', async () => {
         const { fetch, fetchMock } = await loadServer();
         const fat = { bbox: OK_BBOX, pad: 'x'.repeat(20_000) };
         const { status, body } = await post(fetch, '/junctions', fat);

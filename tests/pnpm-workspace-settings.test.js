@@ -9,7 +9,7 @@
  * on, resolving without the pins. Both overrides this repo carries are security pins —
  * brace-expansion CVE-2026-45149 at the root, esbuild GHSA-67mh-4wv8-2f99 in server/ —
  * so losing them silently reintroduces two known advisories. pnpm-workspace.yaml is read
- * by 10 and 11 alike, which is why the settings live there. Idea #3194.
+ * by 10 and 11 alike, which is why the settings live there.
  *
  * The second half is the trap that comes WITH that move. This repo is four independent
  * pnpm projects, not a workspace (four package.json files, four lockfiles; only
@@ -113,7 +113,7 @@ describe('pnpm settings location', () => {
     });
 
     test.each(['server', 'junctions-cache'])(
-        '%s pins hono at the CORS ReDoS floor (CVE-2026-69207 / finding #7896)',
+        '%s pins hono at the CORS ReDoS floor (CVE-2026-69207)',
         (dir) => {
             const pkg = JSON.parse(readFileSync(join(REPO_ROOT, dir, 'package.json'), 'utf8'));
             const spec = pkg.dependencies.hono;

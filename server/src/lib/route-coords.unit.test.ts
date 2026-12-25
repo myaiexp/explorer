@@ -10,7 +10,7 @@ import {
   LNG_MAX,
 } from './route-coords.js';
 
-// Mutation-proof (audit #1344): each isolated source mutation turns ≥1 test RED.
+// Mutation-proof: each isolated source mutation turns ≥1 test RED.
 //   cap 5000 → 4999      : "accepts exactly MAX_ROUTE_COORDS (5000) pairs at the cap" fails
 //   lat bound 90 → 89    : "accepts latitude boundaries -90 and 90" fails
 // Both verified RED then restored to green.

@@ -25,6 +25,8 @@ export async function databaseBytes(db: Executor): Promise<number> {
 // For the scheduled check, which runs outside the service. Over the warning size it
 // first rebuilds the section tables' indexes: importing many rows and then few leaves
 // index pages nearly empty, which Postgres never merges and no account is charged for.
+// Entries of rows deleted since the oldest transaction still open in any database of the
+// cluster survive the rebuild; the next scheduled check gets them.
 //
 // Plain REINDEX, not CONCURRENTLY: it blocks writes to a table for the seconds it takes,
 // but the pool's timeouts can cancel it and leave nothing behind, where a cancelled

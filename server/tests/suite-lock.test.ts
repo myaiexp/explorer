@@ -1,4 +1,4 @@
-// Pins the cross-process mutex on the shared wander_test database (idea #4042).
+// Pins the cross-process mutex on the shared wander_test database.
 //
 // Every worktree gets a verbatim copy of server/.env, so every session's
 // resolveTestDatabaseUrl() lands on the ONE wander_test database. truncateAll()

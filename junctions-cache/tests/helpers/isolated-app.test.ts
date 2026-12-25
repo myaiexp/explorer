@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Pins the isolated-app bootstrap: env cleanup, temp-dir removal, one post().
-// The lifecycle exists so the HTTP suites cannot fork again (finding #12678):
+// The lifecycle exists so the HTTP suites cannot fork again:
 // LOGS_TOKEN cleanup lived in only one copy, and post() had two signatures.
 
 import { describe, test, expect, vi } from 'vitest';

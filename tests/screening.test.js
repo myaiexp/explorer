@@ -4,8 +4,7 @@
  * screening-cap-pool.test.js.
  *
  * Loading: screening.js depends on the canonical globalThis.haversineM from
- * geo-utils.js (audit #1262 — it no longer relies on loop-quality.js's old
- * implicit global) and on novelty.js's partialShuffle. Those edges live in
+ * geo-utils.js and on novelty.js's partialShuffle. Those edges live in
  * helpers/load.js's SCRIPT_DEPS, so loading 'screening' pulls them in order.
  */
 

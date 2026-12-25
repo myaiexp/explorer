@@ -1,15 +1,14 @@
 /**
  * Tests for sync-accept.js — WanderSync.accept(), which creates the cloud-backup
  * account and uploads what this device already holds. Driven through the real
- * sync.js, so the auth triple and apiFetch are the production ones.
+ * sync.js, so the auth triple and apiFetch are the production ones. Changes made
+ * and storage filling up during the upload are in sync-accept-changes.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, serverTrip, drainFlushPump, seedSync,
-    OUTBOX_KEY, createAccountRoutes, sentRequests, storedSection,
+    installSyncLifecycle, serverTrip, seedSync, createAccountRoutes, sentRequests, storedSection,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
 
 describe('WanderSync.accept', () => {
@@ -160,82 +159,5 @@ describe('WanderSync.accept', () => {
         expect(body.visits.map((v) => v.id)).toEqual(['visit-1', '1714500000000']);
         expect(storedSection('walk_visits'))
             .toEqual([good, { ...numeric, id: '1714500000000' }, unusable]);
-    });
-
-    test('fails, rather than upload ids this device does not hold, when they cannot be stored', async () => {
-        seedSync({
-            stored: { walk_visits: JSON.stringify([serverTrip({ id: 5 })]) },
-            routes: createAccountRoutes(),
-        });
-        const write = vi.spyOn(globalThis, 'writeStoredArray').mockReturnValue(false);
-        await expect(window.WanderSync.accept()).rejects.toThrow(/repaired/);
-        write.mockRestore();
-        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/import'))).toBe(false);
-        expect(window.WanderSync.getState().state).toBe('anonymous');
-    });
-});
-
-// The import carries the sections as they were when it was sent. mergeSection never
-// uploads a local-only row, so a change made during the upload has to be queued.
-describe('changes made while the upload is in flight', () => {
-    // Start accept() and stop it at the import request.
-    async function acceptUntilImport() {
-        seedSync({
-            stored: { walk_visits: JSON.stringify([serverTrip({ id: 'old' })]) },
-            routes: {
-                ...createAccountRoutes(),
-                'PUT /wander/api/rugged-pine-42/visits/new': { status: 204 },
-                'DELETE /wander/api/rugged-pine-42/visits/old': { status: 204 },
-                'DELETE /wander/api/rugged-pine-42': { status: 204 },
-            },
-        });
-        const answer = global.fetch;
-        let respond;
-        global.fetch = vi.fn((url, opts) => (url.endsWith('/import')
-            ? new Promise((resolve) => { respond = (status) => resolve(jsonResponse({}, { status })); })
-            : answer(url, opts)));
-        const accepting = window.WanderSync.accept();
-        await vi.waitFor(() => expect(respond).toBeDefined());
-        return { accepting, respond };
-    }
-    const rowRequests = () => global.fetch.mock.calls
-        .filter(([url]) => url.includes('/visits/'))
-        .map(([url, o]) => [o.method, url.split('/').pop(), o.body && JSON.parse(o.body)]);
-
-    test('are sent, in order, once the account is bound', async () => {
-        const { accepting, respond } = await acceptUntilImport();
-        const row = serverTrip({ id: 'new' });
-        window.WanderSync.mutate('visits', 'put', 'new', row);
-        window.WanderSync.mutate('visits', 'delete', 'old');
-        await drainFlushPump();
-        expect(rowRequests()).toEqual([]);
-
-        respond(204);
-        await accepting;
-        await drainFlushPump();
-        expect(rowRequests()).toEqual([['PUT', 'new', row], ['DELETE', 'old', undefined]]);
-        expect(window.WanderSync.getState().outboxLength).toBe(0);
-    });
-
-    test('are dropped when the import fails, so no later account receives them', async () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const { accepting, respond } = await acceptUntilImport();
-        window.WanderSync.mutate('visits', 'delete', 'old');
-        respond(500);
-        await expect(accepting).rejects.toThrow();
-        window.WanderSync.mutate('visits', 'put', 'new', serverTrip({ id: 'new' }));
-        await drainFlushPump();
-        expect(rowRequests()).toEqual([]);
-        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
-    });
-
-    test('are still sent when the address bar cannot be updated', async () => {
-        const { accepting, respond } = await acceptUntilImport();
-        window.WanderSync.mutate('visits', 'delete', 'old');
-        vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
-        respond(204);
-        await expect(accepting).rejects.toThrow('SecurityError');
-        await drainFlushPump();
-        expect(rowRequests()).toEqual([['DELETE', 'old', undefined]]);
     });
 });

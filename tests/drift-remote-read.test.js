@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Pins deploy/lib/read-installed.sh through every drift script — how a remote
- * read's outcome maps to ok / MISSING / unreachable / ERROR (idea #6279).
+ * read's outcome maps to ok / MISSING / unreachable / ERROR.
  *
  * ssh's ConnectTimeout starts after getaddrinfo, so a dead resolver used to
  * hold `deploy`'s post-deploy hook for as long as the lookup took. The scripts

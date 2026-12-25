@@ -10,7 +10,7 @@ const unit = readFileSync(
     'utf8',
 );
 
-describe('deploy/wander-junctions.service sandbox (finding #7755)', () => {
+describe('deploy/wander-junctions.service sandbox', () => {
     test('runs as a dedicated nologin user, not the interactive shelly account', () => {
         expect(unit).toMatch(/^User=wander-junctions$/m);
         expect(unit).toMatch(/^Group=wander-junctions$/m);
@@ -23,7 +23,7 @@ describe('deploy/wander-junctions.service sandbox (finding #7755)', () => {
         expect(unit).not.toMatch(/CACHE_PATH=\/home\/shelly\//);
     });
 
-    test('keeps the start-anchored snapshot unreadable by other local uids (finding #12871)', () => {
+    test('keeps the start-anchored snapshot unreadable by other local uids', () => {
         // systemd's defaults are StateDirectoryMode=0755 and UMask=0022, and a
         // start resets the directory to that mode — the installer's chmod does
         // not survive. The keys are walker starts at ~111 m.
@@ -45,7 +45,7 @@ describe('deploy/wander-junctions.service sandbox (finding #7755)', () => {
     });
 });
 
-describe('deploy/wander-junctions.service TRUSTED_PROXIES (finding #7754)', () => {
+describe('deploy/wander-junctions.service TRUSTED_PROXIES', () => {
     test('trusts the VPS Tailscale IPv4 so nginx X-Real-IP / last XFF hop is the client key', () => {
         expect(unit).toMatch(/^Environment=TRUSTED_PROXIES=100\.117\.202\.73$/m);
     });
@@ -58,7 +58,7 @@ describe('deploy/wander-junctions.service TRUSTED_PROXIES (finding #7754)', () =
     });
 });
 
-describe('deploy/install-wander-junctions.sh snapshot mode (finding #12871)', () => {
+describe('deploy/install-wander-junctions.sh snapshot mode', () => {
     const script = readFileSync(
         join(dirname(fileURLToPath(import.meta.url)), '../../deploy/install-wander-junctions.sh'),
         'utf8',

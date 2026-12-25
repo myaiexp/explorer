@@ -2,7 +2,7 @@
 /**
  * Tests for poi-types.js — the Overpass filters that describe the
  * destination-type dropdown, plus the one-time populateLocationTypeSelect
- * IIFE (finding #7584).
+ * IIFE.
  *
  * Those filter strings are the dropdown's description of each catalog key.
  * poi-catalog-parity.test.js locksteps them with junctions-cache's

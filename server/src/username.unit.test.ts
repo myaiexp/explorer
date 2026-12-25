@@ -1,4 +1,4 @@
-// Pins generateUsername + wordlists to the client USERNAME_RE (finding #7778).
+// Pins generateUsername + wordlists to the client USERNAME_RE.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,13 +18,13 @@ const syncJs = readFileSync(
   'utf8',
 );
 
-describe('client USERNAME_RE lockstep (finding #7778)', () => {
+describe('client USERNAME_RE lockstep', () => {
   it('still is /^[a-z]+-[a-z]+-\\d{1,2}$/ in sync.js', () => {
     expect(syncJs).toMatch(/var USERNAME_RE = \/\^\[a-z\]\+-\[a-z\]\+-\\d\{1,2\}\$\/;/);
   });
 });
 
-describe('username wordlists (finding #7778)', () => {
+describe('username wordlists', () => {
   it('are non-empty', () => {
     expect(adjectives.length).toBeGreaterThan(0);
     expect(nouns.length).toBeGreaterThan(0);
@@ -41,7 +41,7 @@ describe('username wordlists (finding #7778)', () => {
   });
 });
 
-describe('generateUsername (finding #7778)', () => {
+describe('generateUsername', () => {
   it('always matches the client USERNAME_RE across hundreds of samples', () => {
     for (let i = 0; i < 500; i++) {
       expect(generateUsername()).toMatch(USERNAME_RE);
