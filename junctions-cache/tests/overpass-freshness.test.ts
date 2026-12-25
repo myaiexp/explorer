@@ -54,6 +54,17 @@ describe('osm3s freshness recording', () => {
         expect(f.observedAgeSec).toBe(0);
     });
 
+    // Only a cache miss reaches Overpass, so an exact time on the public /health
+    // would say that one just happened.
+    test('says when to the hour, not to the second', async () => {
+        vi.setSystemTime(new Date('2026-09-01T12:47:31Z'));
+        await query({ local: [okJson({ osm3s: { timestamp_osm_base: '2026-09-01T11:00:00Z' }, elements: [] })] });
+
+        const f = getFreshness();
+        expect(f.observedAt).toBe('2026-09-01T12:00:00.000Z');
+        expect(f.observedAgeSec).toBe(47 * 60 + 31);
+    });
+
     test('does NOT record a public-fallback answer — that timestamp is not ours', async () => {
         usePublic();
         await query({

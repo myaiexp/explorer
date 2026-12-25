@@ -2,14 +2,14 @@
 # Bootstrap installer for shelly: OSRM-foot service for Finland.
 #
 # Run via:
-#   scp -r deploy/shelly-osrm shelly:/tmp/ && ssh shelly 'bash /tmp/shelly-osrm/install.sh'
+#   scp -r deploy/shelly-osrm shelly: && ssh shelly 'bash shelly-osrm/install.sh'
 #
 # It needs the units and osrm-refresh.sh sitting beside it, so it cannot be
 # piped in over `bash -s` — stdin leaves BASH_SOURCE unset and they become
 # unreachable. Copying the directory keeps them single-sourced from the repo.
 #
 # Idempotent: safe to rerun, and rerunning is how an image bump in
-# osrm-refresh.sh lands. Whenever `current` was not built by the pinned image,
+# osrm-refresh.sh lands. Whenever the current set was not built by the pinned image,
 # it runs a refresh, which builds a set with that image, swaps image and data
 # together, and smoke-tests. Pass --update-data to rebuild regardless.
 set -euo pipefail
@@ -51,7 +51,7 @@ if ! systemctl is-active --quiet docker; then
 fi
 sudo pacman -S --needed --noconfirm wget curl >/dev/null
 
-# 2. System user that owns the data (and that the container runs as).
+# 2. System user that owns the set files (and that the container runs as).
 if ! id -u osrm >/dev/null 2>&1; then
     log "creating system user osrm"
     sudo useradd --system --no-create-home --shell /usr/sbin/nologin osrm
@@ -59,9 +59,25 @@ else
     log "user osrm already exists"
 fi
 
-# 3. Directory tree.
-sudo mkdir -p "$DATA_ROOT/pbf" "$DATA_ROOT/processed"
-sudo chown osrm:osrm "$DATA_ROOT" "$DATA_ROOT/pbf" "$DATA_ROOT/processed"
+# 3. Directory tree. osrm gets the download directory only: root starts a
+#    container from stamps/ and deletes under processed/, so an osrm-writable
+#    directory on either path would hand osrm root's choices. The refresh gives
+#    osrm each set directory as it creates it. The data root goes first: once it
+#    is root's, osrm cannot swap what is checked below it.
+sudo install -d -o root -g root -m 0755 "$DATA_ROOT"
+for d in pbf processed stamps; do
+    if [[ -L $DATA_ROOT/$d ]]; then
+        log "ERROR: $DATA_ROOT/$d is a symlink; root will not follow it" >&2
+        exit 1
+    fi
+done
+# A stamp osrm wrote would choose the image and the mount, so none is adopted.
+if [[ -n $(sudo find "$DATA_ROOT/stamps" ! -user root -print -quit 2>/dev/null) ]]; then
+    log "ERROR: $DATA_ROOT/stamps holds files root did not write; inspect and remove them" >&2
+    exit 1
+fi
+sudo install -d -o root -g root -m 0755 "$DATA_ROOT/processed" "$DATA_ROOT/stamps"
+sudo install -d -o osrm -g osrm -m 0755 "$DATA_ROOT/pbf"
 
 # 4. Units and the refresh script. osrm-foot is enabled but not started here:
 #    with no stamped set yet it refuses to start, so until the first refresh
@@ -77,7 +93,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable osrm-foot.service
 sudo systemctl enable --now osrm-refresh.timer
 
-# 5. Build when `current` was not built by the pinned image. Through the unit,
+# 5. Build when the current set was not built by the pinned image. Through the unit,
 #    not the script directly, so it cannot overlap a timer-started refresh;
 #    `start` on a oneshot blocks until it finishes (a Finland build is ~20 min).
 if [[ $UPDATE_DATA -eq 1 ]] || ! sudo /usr/local/bin/osrm-refresh --check; then

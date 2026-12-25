@@ -5,7 +5,7 @@
 // return and name the array `candidates`.
 
 import { describe, test, expect, vi, type Mock } from 'vitest';
-import { installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
+import { cacheOutcomes, installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
 import { POOL_CAP } from '../src/lib/pool.js';
 import type { OverpassElement } from '../src/overpass.js';
 
@@ -58,10 +58,8 @@ describe('anchored POST /junctions', () => {
         const { status, body } = await post(fetch, '/junctions', { bbox: BBOX, ...START, maxKm: 9.5 });
         expect(status).toBe(200);
         expect(body).toEqual({
-            cache: 'miss',
             count: 2,
             total: 3,
-            overpassMs: expect.any(Number),
             junctions: JUNCTIONS,
         });
         expect(lines(logMock, 'INFO')).toContainEqual({
@@ -74,6 +72,7 @@ describe('anchored POST /junctions', () => {
             count: 2,
             total: 3,
             overpass_ms: expect.any(Number),
+            entries: 1,
         });
     });
 
@@ -100,9 +99,7 @@ describe('bbox /junctions', () => {
         const res = await fetch(new Request(`http://localhost/junctions?bbox=${BBOX}`));
         const body = await res.json() as Record<string, unknown>;
         expect(body).toEqual({
-            cache: 'miss',
             count: 2,
-            overpassMs: expect.any(Number),
             junctions: JUNCTIONS,
         });
         const [line] = lines(logMock, 'INFO').filter(l => l.event === 'lookup');
@@ -111,17 +108,35 @@ describe('bbox /junctions', () => {
         expect(line).not.toHaveProperty('start');
     });
 
-    test('a cache hit omits overpassMs from both artifacts', async () => {
+    test('a cache hit logs no overpass_ms', async () => {
         const { fetch, junctionsMock, logMock } = await loadServer();
         junctionsMock.mockResolvedValue(JUNCTIONS);
         await fetch(new Request(`http://localhost/junctions?bbox=${BBOX}`));
         logMock.mockClear();
-        const res = await fetch(new Request(`http://localhost/junctions?bbox=${BBOX}`));
-        const body = await res.json() as Record<string, unknown>;
-        expect(body).toEqual({ cache: 'hit', count: 2, junctions: JUNCTIONS });
+        await fetch(new Request(`http://localhost/junctions?bbox=${BBOX}`));
         const [line] = lines(logMock, 'INFO').filter(l => l.event === 'lookup');
         expect(line!.cache).toBe('hit');
         expect(line!.overpass_ms).toBeUndefined();
+    });
+});
+
+// The cache is keyed by walkers' starts, so a body that differs between a hit and
+// a miss tells any caller whether someone already looked up walks from there.
+describe('a response never says whether the cache already held the start', () => {
+    test.each([
+        ['/junctions', { bbox: BBOX, ...START, maxKm: 9.5 }],
+        ['/junctions', { bbox: BBOX }],
+        ['/pois', { ...START, minKm: 1, maxKm: 5, types: ['park'] }],
+        ['/roads', { ...START, minKm: 1, maxKm: 5 }],
+    ])('POST %s %j', async (path, request) => {
+        const { fetch, junctionsMock, queryMock, logMock } = await loadServer();
+        junctionsMock.mockResolvedValue(JUNCTIONS);
+        queryMock.mockResolvedValue(poolElements('roads', 1));
+        const miss = await post(fetch, path, request);
+        const hit = await post(fetch, path, request);
+        expect(cacheOutcomes(logMock)).toEqual(['miss', 'hit']);
+        expect(miss.body.count).toBeGreaterThan(0);
+        expect(hit).toEqual(miss);
     });
 });
 
@@ -137,10 +152,8 @@ describe.each([
         const { status, body } = await post(fetch, path, request);
         expect(status).toBe(200);
         expect(body).toEqual({
-            cache: 'miss',
             count: POOL_CAP,
             total: POOL_CAP + 20,
-            overpassMs: expect.any(Number),
             candidates: expect.any(Array),
         });
         expect(body.candidates).toHaveLength(POOL_CAP);
@@ -155,6 +168,7 @@ describe.each([
             count: POOL_CAP,
             total: POOL_CAP + 20,
             overpass_ms: expect.any(Number),
+            entries: 1,
         });
     });
 

@@ -80,7 +80,6 @@ describe('fetchPOIsInRadius — request shape', () => {
 describe('fetchPOIsInRadius — response normalization', () => {
     test('fetchPOIsInRadius maps the response candidates array through', async () => {
         installCannedFetch(jsonResponse({
-            cache: 'hit',
             count: 2,
             total: 40,
             candidates: [
@@ -165,10 +164,10 @@ describe('failure vs empty', () => {
     });
 
     test('an empty candidates array resolves to [] — the no-results branch, not the error branch', async () => {
-        installCannedFetch(jsonResponse({ cache: 'hit', count: 0, total: 0, candidates: [] }));
+        installCannedFetch(jsonResponse({ count: 0, total: 0, candidates: [] }));
         await expect(fetchPOIsInRadius(START.lat, START.lng, 1, 5, ['park']))
             .resolves.toEqual([]);
-        installCannedFetch(jsonResponse({ cache: 'hit', count: 0, total: 0, candidates: [] }));
+        installCannedFetch(jsonResponse({ count: 0, total: 0, candidates: [] }));
         await expect(fetchRoadsInRadius(START.lat, START.lng, 1, 5))
             .resolves.toEqual([]);
     });

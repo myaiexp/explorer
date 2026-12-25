@@ -56,7 +56,6 @@ describe('installIsolatedLifecycle', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.ok).toBe(true);
-        expect(body.cacheEntries).toBe(0);
     });
 });
 

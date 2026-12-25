@@ -4,9 +4,9 @@
  *
  * The native AUR binary and the weekly dataset moved on separate schedules —
  * pacman at 04:00 or a reboot could start a newer binary on the old graph and
- * crash-loop it, which is why shelly sat on IgnorePkg. The fix makes every set
- * carry the image that built it (osrm.env, written last), and the unit serve
- * whatever `current`'s stamp names, so the two can only move together.
+ * crash-loop it, which is why shelly sat on IgnorePkg. The fix gives every set
+ * a stamp naming the image that built it (written last), and the unit serves
+ * whatever the current stamp names, so the two can only move together.
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -14,16 +14,35 @@ import { dirname, resolve } from 'node:path';
 import { SCRIPT } from './helpers/osrm-refresh-fixture.js';
 
 const UNIT = resolve(dirname(SCRIPT), 'osrm-foot.service');
+const INSTALLER = resolve(dirname(SCRIPT), 'install.sh');
 
 describe('osrm-foot.service serves each set with the image that built it', () => {
     const unit = readFileSync(UNIT, 'utf8');
 
-    test('reads the image and the set from current\'s stamp', () => {
+    test('reads the image and the set from the current stamp', () => {
         // No leading `-`: an unstamped set must refuse to start, not be guessed at.
-        expect(unit).toMatch(/^EnvironmentFile=\/srv\/osrm\/finland\/processed\/current\/osrm\.env$/m);
+        expect(unit).toMatch(/^EnvironmentFile=\/srv\/osrm\/finland\/stamps\/current\.env$/m);
         expect(unit).toContain('/srv/osrm/finland/processed/${OSRM_SET}:/data:ro');
         expect(unit).toMatch(/^\s+\$\{OSRM_IMAGE\} \\$/m);
         expect(unit).toMatch(/--user \$\{OSRM_USER\}/);
+    });
+
+    // systemd starts this container as root with the image, uid and mount the
+    // stamp names. An osrm-writable directory anywhere on that path would let the
+    // osrm uid choose all three; on processed/ it could redirect root's deletes.
+    test('the installer leaves osrm owning the download directory and nothing above it', () => {
+        const script = readFileSync(INSTALLER, 'utf8');
+        const owners = {};
+        for (const [, owner, paths] of script.matchAll(/^sudo install -d -o (\S+) -g \1 -m 0755 (.+)$/gm)) {
+            for (const path of paths.match(/"[^"]+"/g)) owners[path.slice(1, -1)] = owner;
+        }
+        expect(owners).toEqual({
+            '$DATA_ROOT': 'root',
+            '$DATA_ROOT/processed': 'root',
+            '$DATA_ROOT/stamps': 'root',
+            '$DATA_ROOT/pbf': 'osrm',
+        });
+        expect(script).not.toMatch(/chown/);
     });
 
     // The trial load exists to fail where the unit would. A sandbox flag added

@@ -1,7 +1,7 @@
 // The log lines and JSON response every Overpass-backed route emits for a lookup.
 
 import type { Context } from 'hono';
-import { overpassMsOf, type AnchoredLookupResult, type LookupResult } from '../cache.js';
+import { cacheSize, overpassMsOf, type AnchoredLookupResult, type LookupResult } from '../cache.js';
 import { log, type Fields } from '../log.js';
 import { ClientShareError } from '../overpass-limit.js';
 
@@ -17,8 +17,12 @@ export type LookupResponse = {
     logFields: Fields;                      // context for the INFO and the ERROR line
 };
 
-// `total` is on anchored results only, and overpassMs on anything but a cache
+// `total` is on anchored results only, and overpass_ms on anything but a cache
 // hit; an undefined field is left out of both the log line and the JSON.
+//
+// Hit or miss goes to the log and never into the JSON: this API is public and
+// the cache is keyed by walkers' starts, so a `hit` would tell any caller that
+// someone recently looked up walks from there.
 export async function respondLookup(
     c: Context,
     lookup: () => Promise<LookupResult | AnchoredLookupResult>,
@@ -28,9 +32,11 @@ export async function respondLookup(
         const result = await lookup();
         const count = result.points.length;
         const total = 'total' in result ? result.total : undefined;
-        const overpassMs = overpassMsOf(result);
-        log('INFO', { event, ...logFields, cache: result.cache, count, total, overpass_ms: overpassMs });
-        return c.json({ cache: result.cache, count, total, overpassMs, [pointsKey]: result.points });
+        log('INFO', {
+            event, ...logFields, cache: result.cache, count, total,
+            overpass_ms: overpassMsOf(result), entries: cacheSize(),
+        });
+        return c.json({ count, total, [pointsKey]: result.points });
     } catch (e) {
         const err = e as Error;
         if (e instanceof ClientShareError) {

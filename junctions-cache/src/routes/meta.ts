@@ -2,7 +2,6 @@
 
 import type { Hono, Context } from 'hono';
 import { timingSafeEqual } from 'node:crypto';
-import { cacheSize } from '../cache.js';
 import { ipRateLimit } from '../rate-limit.js';
 import { getRecentLogs } from '../log.js';
 import { isLocalDown } from '../overpass-target.js';
@@ -35,10 +34,11 @@ export function registerMetaRoutes(app: Hono): void {
     // a wedged local instance whose Geofabrik updater stopped (dataAgeSec past
     // two days; diffs are daily, so just over a day is normal). Both keep
     // returning 200s otherwise. Reported, not probed — see overpass-freshness.ts
-    // on why /health never queries Overpass.
+    // on why /health never queries Overpass. No cache-entry count: it is public,
+    // and a count that grows only on a miss says whether a start was cached. The
+    // lookup log lines carry it.
     app.get('/health', healthRateLimit, c => c.json({
         ok: true,
-        cacheEntries: cacheSize(),
         overpass: { local: !isLocalDown(), ...getFreshness() },
     }));
 

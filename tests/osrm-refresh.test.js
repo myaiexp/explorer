@@ -12,10 +12,10 @@ import { join } from 'node:path';
 import { DIGEST_REF, pinnedImage, createRefreshFixture } from './helpers/osrm-refresh-fixture.js';
 
 describe('osrm-refresh.sh', () => {
-    let dir, processed, run, set, point, current, sets, calls;
+    let dir, processed, stamps, run, set, point, current, sets, stamped, calls;
 
     beforeEach(() => {
-        ({ dir, processed, run, set, point, current, sets, calls } = createRefreshFixture());
+        ({ dir, processed, stamps, run, set, point, current, sets, stamped, calls } = createRefreshFixture());
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -27,7 +27,7 @@ describe('osrm-refresh.sh', () => {
 
         const fresh = current();
         expect(fresh).not.toBe('20200101T000000Z');
-        const stamp = readFileSync(join(processed, fresh, 'osrm.env'), 'utf8');
+        const stamp = readFileSync(join(stamps, `${fresh}.env`), 'utf8');
         expect(stamp).toContain(`OSRM_IMAGE=${DIGEST_REF}\n`);
         expect(stamp).toContain(`OSRM_IMAGE_PIN=${pinnedImage()}\n`);
         expect(stamp).toContain(`OSRM_SET=${fresh}\n`);
@@ -53,6 +53,25 @@ describe('osrm-refresh.sh', () => {
         const { code, out } = run();
         expect(code, out).toBe(0);
         expect(sets()).toEqual(['20200108T000000Z', current()].sort());
+        expect(stamped()).toEqual(sets());
+    });
+
+    // Root starts a container from the stamp and deletes by path here, so the
+    // osrm uid may write only the download directory and inside its own set.
+    test('the osrm user writes nothing root acts on: no stamp, no pointer, no set directory entry', () => {
+        set('20200101T000000Z', { pin: pinnedImage() });
+        point('20200101T000000Z');
+        const { code, out } = run();
+        expect(code, out).toBe(0);
+        const data = join(dir, 'data');
+        const asOsrm = calls().split('\n').filter((l) => l.startsWith('runuser '));
+        const paths = asOsrm.flatMap((l) => l.split(' ')).filter((w) => w.startsWith(data));
+        expect(paths.length).toBeGreaterThan(0);
+        const own = [join(data, 'pbf') + '/', join(processed, current()) + '/'];
+        expect(paths.filter((p) => !own.some((prefix) => p.startsWith(prefix)))).toEqual([]);
+        // Root creates the set directory, then hands over that directory alone.
+        expect(calls().split('\n').filter((l) => l.startsWith('chown ')))
+            .toEqual([`chown 957:957 ${join(processed, current())}`]);
     });
 
     test('a set the image cannot load is never stamped or swapped in', () => {
@@ -62,6 +81,7 @@ describe('osrm-refresh.sh', () => {
         expect(code).not.toBe(0);
         expect(current()).toBe('20200101T000000Z');
         expect(sets()).toEqual(['20200101T000000Z']);
+        expect(stamped()).toEqual(['20200101T000000Z']);
         expect(calls()).not.toMatch(/systemctl restart/);
     });
 
@@ -82,6 +102,7 @@ describe('osrm-refresh.sh', () => {
         expect(code).not.toBe(0);
         expect(current()).toBe('20200101T000000Z');
         expect(sets()).toEqual(['20200101T000000Z']);
+        expect(stamped()).toEqual(['20200101T000000Z']);
         expect(calls().match(/systemctl restart osrm-foot\.service/g)).toHaveLength(2);
     });
 
@@ -119,6 +140,6 @@ describe('osrm-refresh.sh', () => {
         expect(code).not.toBe(0);
         const fresh = current();
         expect(fresh).not.toBe('20200101T000000Z');
-        expect(existsSync(join(processed, fresh, 'osrm.env'))).toBe(true);
+        expect(existsSync(join(stamps, `${fresh}.env`))).toBe(true);
     });
 });

@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 
 const tmpDirs: string[] = [];
 
@@ -83,6 +83,12 @@ export async function loadServer<T extends object>(
         const app = createApp();
         return { ...extra, fetch: app.fetch as AppFetch };
     });
+}
+
+// hit / miss / coalesced per answered lookup, in order. Read off the mocked log:
+// the response never says, because it would tell a stranger who walked where.
+export function cacheOutcomes(logMock: Mock): unknown[] {
+    return logMock.mock.calls.map(c => c[1]).filter(f => 'cache' in f).map(f => f.cache);
 }
 
 export type PostOptions = {

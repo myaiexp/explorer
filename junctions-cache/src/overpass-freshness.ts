@@ -14,7 +14,10 @@
 // outbound load and — since every query in this service latches the target on
 // failure — let a health check reroute production traffic to the public
 // fallback. Instead observedAt reports when the reading was taken, so an
-// operator can tell "the data is old" from "we have not asked lately".
+// operator can tell "the data is old" from "we have not asked lately". To the
+// hour only: a lookup asks Overpass only when the cache misses, so an exact time
+// would tell any caller whether the start it just tried was already cached. What
+// the hour still gives away: README.md, "Abuse controls".
 //
 // LOCAL ONLY. A public-fallback answer's timestamp describes overpass-api.de,
 // not our instance, so recording it would report someone else's freshness as
@@ -25,9 +28,11 @@
 // "unknown", never an error.
 export type Osm3sHeader = { timestamp_osm_base?: string };
 
+const HOUR_MS = 60 * 60 * 1000;
+
 let dataTimestampMs: number | null = null;   // parsed timestamp_osm_base
 let dataTimestamp: string | null = null;     // the raw ISO string, as served
-let observedAtMs: number | null = null;      // when we read it
+let observedAtMs: number | null = null;      // when we read it, rounded down to the hour
 
 // Record the data timestamp from a LOCAL Overpass answer. Ignores a missing or
 // unparseable value rather than clearing what we already knew — an answer whose
@@ -39,7 +44,7 @@ export function recordLocalDataTimestamp(osm3s: Osm3sHeader | undefined): void {
     if (Number.isNaN(ms)) return;
     dataTimestamp = raw;
     dataTimestampMs = ms;
-    observedAtMs = Date.now();
+    observedAtMs = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
 }
 
 export type Freshness = {
@@ -47,7 +52,7 @@ export type Freshness = {
     // until the first local answer since start-up.
     dataTimestamp: string | null;
     dataAgeSec: number | null;
-    // When that reading was taken. A large observedAgeSec with a small
+    // The hour that reading was taken in. A large observedAgeSec with a small
     // dataAgeSec means the number is simply old news, not that data is stale.
     observedAt: string | null;
     observedAgeSec: number | null;

@@ -1,12 +1,12 @@
 // @vitest-environment node
 // POST /pois — the candidate-pool endpoint. Covers the wire contract (annulus +
-// POOL_CAP, name presence, cache/total/count), the cache-key scheme (per-kind
+// POOL_CAP, name presence, total/count), the cache-key scheme (per-kind
 // namespacing, re-sampling on a hit) and the shared guards (query-string anchor,
 // body cap, unknown POI key, Overpass failure, rate limit on both pool
 // endpoints). POST /roads is in roads-route.test.ts.
 
 import { describe, test, expect, vi } from 'vitest';
-import { installIsolatedLifecycle, post } from './helpers/isolated-app.js';
+import { cacheOutcomes, installIsolatedLifecycle, post } from './helpers/isolated-app.js';
 import { POI_FILTERS } from '../src/poi-catalog.js';
 import { POOL_CAP, haversineKm } from '../src/lib/pool.js';
 import { MAX_POST_BYTES } from '../src/lib/post-body.js';
@@ -78,23 +78,20 @@ describe('POST /pois', () => {
     });
 
     test('a second request from the same start hits the cache', async () => {
-        const { fetch, queryMock } = await loadServer();
+        const { fetch, queryMock, logMock } = await loadServer();
         queryMock.mockResolvedValue([node(2)]);
-        const first = await post(fetch, '/pois', POI_BODY);
-        const second = await post(fetch, '/pois', POI_BODY);
-        expect(first.body.cache).toBe('miss');
-        expect(second.body.cache).toBe('hit');
-        expect(second.body.overpassMs).toBeUndefined();
+        await post(fetch, '/pois', POI_BODY);
+        await post(fetch, '/pois', POI_BODY);
+        expect(cacheOutcomes(logMock)).toEqual(['miss', 'hit']);
         expect(queryMock).toHaveBeenCalledTimes(1);
     });
 
     test('a different maxKm keys separately', async () => {
-        const { fetch, queryMock } = await loadServer();
+        const { fetch, queryMock, logMock } = await loadServer();
         queryMock.mockResolvedValue([node(2)]);
-        const first = await post(fetch, '/pois', POI_BODY);
-        const second = await post(fetch, '/pois', { ...POI_BODY, maxKm: 9 });
-        expect(first.body.cache).toBe('miss');
-        expect(second.body.cache).toBe('miss');
+        await post(fetch, '/pois', POI_BODY);
+        await post(fetch, '/pois', { ...POI_BODY, maxKm: 9 });
+        expect(cacheOutcomes(logMock)).toEqual(['miss', 'miss']);
         expect(queryMock).toHaveBeenCalledTimes(2);
     });
 
@@ -106,18 +103,16 @@ describe('POST /pois', () => {
         expect(wide.body.total).toBe(2);
         // Same start and same ceil(maxKm) bucket, but a set filtered to [1,5] km
         // cannot answer a [0,5] km request — so it must be its own entry.
-        expect(narrow.body.cache).toBe('miss');
         expect(narrow.body.total).toBe(1);
         expect(queryMock).toHaveBeenCalledTimes(2);
     });
 
     test('the same keys in a different order hit the same entry', async () => {
-        const { fetch, queryMock } = await loadServer();
+        const { fetch, queryMock, logMock } = await loadServer();
         queryMock.mockResolvedValue([node(2)]);
-        const first = await post(fetch, '/pois', { ...ANCHOR, types: ['park', 'cafe'] });
-        const second = await post(fetch, '/pois', { ...ANCHOR, types: ['cafe', 'park'] });
-        expect(first.body.cache).toBe('miss');
-        expect(second.body.cache).toBe('hit');
+        await post(fetch, '/pois', { ...ANCHOR, types: ['park', 'cafe'] });
+        await post(fetch, '/pois', { ...ANCHOR, types: ['cafe', 'park'] });
+        expect(cacheOutcomes(logMock)).toEqual(['miss', 'hit']);
         expect(queryMock).toHaveBeenCalledTimes(1);
     });
 
@@ -130,7 +125,6 @@ describe('POST /pois', () => {
         let differed = false;
         for (let i = 0; i < 8; i++) {
             const again = await post(fetch, '/pois', POI_BODY);
-            expect(again.body.cache).toBe('hit');
             expect(again.body.total).toBe(250);
             if (JSON.stringify(again.body.candidates[0]) !== head) differed = true;
         }
@@ -200,10 +194,8 @@ describe('cache-key namespacing across query kinds', () => {
             exclude: 'default',
         });
 
-        expect(roads.body.cache).toBe('miss');
         expect(roads.body.candidates).toEqual([{ lat: road.lat, lng: road.lng }]);
-        // A shared key would have served the road centroids here as a 'hit'.
-        expect(junctions.body.cache).toBe('miss');
+        // A shared key would have served the road centroids here.
         expect(junctions.body.junctions).toEqual([{ lat: junction.lat, lng: junction.lng }]);
         expect(junctionsMock).toHaveBeenCalledTimes(1);
     });

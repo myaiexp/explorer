@@ -2,7 +2,7 @@
 # Bootstrap installer for shelly: self-hosted Overpass API over the Finland extract.
 #
 # Run via:
-#   scp -r deploy/shelly-overpass shelly:/tmp/ && ssh shelly 'bash /tmp/shelly-overpass/install.sh'
+#   scp -r deploy/shelly-overpass shelly: && ssh shelly 'bash shelly-overpass/install.sh'
 #
 # It needs wander-overpass.service sitting beside it, so it cannot be piped in
 # over `bash -s` — stdin leaves BASH_SOURCE unset and the unit unreachable.

@@ -1,6 +1,6 @@
 /**
- * A throwaway data root and PATH stubs (docker, runuser, systemctl, curl, wget,
- * id) for driving deploy/shelly-osrm/osrm-refresh.sh through its OSRM_DATA_ROOT
+ * A throwaway data root and PATH stubs (docker, runuser, chown, systemctl, curl,
+ * wget, id) for driving deploy/shelly-osrm/osrm-refresh.sh through its OSRM_DATA_ROOT
  * seam.
  */
 
@@ -44,7 +44,13 @@ case "$1" in
 esac
 exit 0
 `,
-    runuser: '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n',
+    runuser: `#!/bin/sh
+printf 'runuser %s\\n' "$*" >> "$STUB_LOG"
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+`,
+    chown: '#!/bin/sh\nprintf \'chown %s\\n\' "$*" >> "$STUB_LOG"\n',
     // STUB_FAIL_FIRST_RESTART: the first restart fails, later ones succeed.
     systemctl: `#!/bin/sh
 printf 'systemctl %s\\n' "$*" >> "$STUB_LOG"
@@ -60,7 +66,9 @@ exit 0
 export function createRefreshFixture() {
     const dir = mkdtempSync(join(tmpdir(), 'osrm-refresh-'));
     const processed = join(dir, 'data', 'processed');
+    const stamps = join(dir, 'data', 'stamps');
     mkdirSync(processed, { recursive: true });
+    mkdirSync(stamps);
     mkdirSync(join(dir, 'data', 'pbf'));
     mkdirSync(join(dir, 'bin'));
     for (const [name, body] of Object.entries(STUBS)) {
@@ -99,15 +107,17 @@ export function createRefreshFixture() {
         writeFileSync(join(processed, name, 'finland-latest.osrm'), '');
         if (pin) {
             writeFileSync(
-                join(processed, name, 'osrm.env'),
+                join(stamps, `${name}.env`),
                 `OSRM_IMAGE=${ref}\nOSRM_IMAGE_PIN=${pin}\nOSRM_SET=${name}\n`,
             );
         }
     }
-    const point = (name) => symlinkSync(name, join(processed, 'current'));
-    const current = () => readlinkSync(join(processed, 'current'));
-    const sets = () => readdirSync(processed).filter((n) => n !== 'current').sort();
+    const point = (name) => symlinkSync(`${name}.env`, join(stamps, 'current.env'));
+    const current = () => readlinkSync(join(stamps, 'current.env')).replace(/\.env$/, '');
+    const sets = () => readdirSync(processed).sort();
+    const stamped = () => readdirSync(stamps)
+        .filter((n) => n !== 'current.env').map((n) => n.replace(/\.env$/, '')).sort();
     const calls = () => readFileSync(log, 'utf8');
 
-    return { dir, processed, run, set, point, current, sets, calls };
+    return { dir, processed, stamps, run, set, point, current, sets, stamped, calls };
 }

@@ -19,8 +19,8 @@ type ServeOptions = { fetch: AppFetch; port: number; hostname: string };
 
 installIsolatedLifecycle();
 
-// Imports the entry over a one-entry snapshot. /health is requested from inside
-// serve(): asking after the import resolves would also pass if the load came
+// Imports the entry over a one-entry snapshot. The cache is counted from inside
+// serve(): counting after the import resolves would also pass if the load came
 // after serve(), because the import waits for index.ts's top-level awaits.
 async function start(env: { HOST?: string; PORT?: string } = {}) {
     const file = tmpCacheFile();
@@ -36,22 +36,20 @@ async function start(env: { HOST?: string; PORT?: string } = {}) {
 
     return resetCacheModules(file, async () => {
         const { serve } = await import('@hono/node-server');
-        let health: Promise<Response> | undefined;
+        const { cacheSize } = await import('../src/cache.js');
+        let loaded: number | undefined;
         const serveMock = serve as unknown as Mock;
-        serveMock.mockImplementation((options: ServeOptions) => {
-            health = options.fetch(new Request('http://localhost/health'));
-        });
+        serveMock.mockImplementation(() => { loaded = cacheSize(); });
         await import('../src/index.js');
         expect(serveMock).toHaveBeenCalledOnce();
         const { port, hostname } = serveMock.mock.calls[0]![0] as ServeOptions;
-        return { port, hostname, health: await (await health!).json() };
+        return { port, hostname, loaded };
     });
 }
 
 describe('process entry', () => {
     test('the snapshot is already loaded when serve() is called', async () => {
-        const { health } = await start();
-        expect(health).toMatchObject({ ok: true, cacheEntries: 1 });
+        expect((await start()).loaded).toBe(1);
     });
 
     test('binds loopback on 5001 unless told otherwise', async () => {

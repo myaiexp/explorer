@@ -3,7 +3,7 @@
 // floods distinct lookups is refused with 429 and never blocks another client.
 
 import { describe, test, expect, vi, type Mock } from 'vitest';
-import { installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
+import { cacheOutcomes, installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
 import type { OverpassElement } from '../src/overpass.js';
 
 vi.mock('../src/overpass.js', async importOriginal => ({
@@ -81,7 +81,7 @@ describe('a client flooding distinct lookups', () => {
             post(fetch, '/roads', poolBody(500), { client: '2001:db8:8:1::1' }),
             settle().then(() => 'still waiting' as const),
         ]);
-        expect(neighbour).toMatchObject({ status: 200, body: { cache: 'miss' } });
+        expect(neighbour).toMatchObject({ status: 200 });
         await drain();
     });
 
@@ -92,7 +92,7 @@ describe('a client flooding distinct lookups', () => {
             post(fetch, '/pois', { ...poolBody(500), types: ['park'] }, { client: WALKER }),
             settle().then(() => 'still waiting' as const),
         ]);
-        expect(walker).toMatchObject({ status: 200, body: { cache: 'miss' } });
+        expect(walker).toMatchObject({ status: 200 });
         await drain();
     });
 
@@ -108,7 +108,7 @@ describe('a client flooding distinct lookups', () => {
     });
 
     test('still gets cache hits, and may join a lookup already in flight', async () => {
-        const { fetch, queryMock, drain } = await flooded(0);
+        const { fetch, queryMock, logMock, drain } = await flooded(0);
         queryMock.mockResolvedValueOnce([]);
         await post(fetch, '/roads', poolBody(700), { client: FLOODER });
         const flood = Array.from({ length: PER_CLIENT }, (_, i) =>
@@ -116,9 +116,11 @@ describe('a client flooding distinct lookups', () => {
         await settle();
         const joined = post(fetch, '/roads', poolBody(0), { client: FLOODER });
         const hit = await post(fetch, '/roads', poolBody(700), { client: FLOODER });
-        expect(hit).toMatchObject({ status: 200, body: { cache: 'hit' } });
+        expect(hit.status).toBe(200);
+        expect(cacheOutcomes(logMock)).toEqual(['miss', 'hit']);
         await drain();
-        expect(await joined).toMatchObject({ status: 200, body: { cache: 'coalesced' } });
+        expect((await joined).status).toBe(200);
+        expect(cacheOutcomes(logMock)).toContain('coalesced');
         expect((await Promise.all(flood)).map(r => r.status)).toEqual(Array(PER_CLIENT).fill(200));
     });
 

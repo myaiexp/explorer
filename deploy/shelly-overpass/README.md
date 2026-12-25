@@ -9,8 +9,8 @@ The local-down latch that sends traffic to public Overpass while this instance i
 ## Install
 
 ```bash
-scp -r deploy/shelly-overpass shelly:/tmp/
-ssh shelly 'bash /tmp/shelly-overpass/install.sh'
+scp -r deploy/shelly-overpass shelly:
+ssh shelly 'bash shelly-overpass/install.sh'
 ```
 
 The script reads `wander-overpass.service` from beside itself, so it cannot be

@@ -71,7 +71,8 @@ fi
 #    was written with (0644 under the old umask) until something rewrites it,
 #    and a startup prune's debounced save may not have landed yet. sudo test,
 #    because the installing user cannot see into the 0750 directory. The keys
-#    are walker starts at ~111 m.
+#    are walker starts at ~111 m. As the service user, which owns the directory:
+#    chmod follows a symlink, so root's would land on whatever one pointed at.
 if sudo test -f "$STATE_DIR/cache.json"; then
-    sudo chmod 0600 "$STATE_DIR/cache.json"
+    sudo -u wander-junctions chmod 0600 "$STATE_DIR/cache.json"
 fi

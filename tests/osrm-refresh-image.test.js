@@ -4,7 +4,7 @@
  * calls the current dataset stale.
  *
  * osrm-routed accepts a dataset only when its major.minor matches the binary
- * that built it, so every set carries the image that built it (osrm.env).
+ * that built it, so every set's stamp records the image that built it.
  */
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'node:fs';

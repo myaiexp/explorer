@@ -22,20 +22,29 @@ re-pushed upstream cannot change what is pulled or run. Each refresh:
    `/srv/osrm/finland/processed/` with it;
 2. trial-loads it (`osrm-routed --trial=1`) with the same user, read-only mount
    and dropped caps the unit uses;
-3. writes `osrm.env` into the set **last**: `OSRM_IMAGE` (digest),
-   `OSRM_IMAGE_PIN` (tag), `OSRM_SET`, `OSRM_USER`;
-4. swaps `current` atomically, restarts `osrm-foot`, and smoke-tests a route,
+3. writes the set's stamp **last**, `/srv/osrm/finland/stamps/<set>.env`:
+   `OSRM_IMAGE` (digest), `OSRM_IMAGE_PIN` (tag), `OSRM_SET`, `OSRM_USER`;
+4. points `stamps/current.env` at it atomically, restarts `osrm-foot`, and smoke-tests a route,
    rolling back to the previous stamped set if that fails;
 5. keeps two stamped sets (current + rollback) and deletes everything else,
    including sets left without a stamp by a killed run. Since that would also
    delete a concurrent run's staging set, a second refresh exits 75 while
    `/srv/osrm/finland/.refresh.lock` is held.
 
-`osrm-foot.service` takes its image and mount from `current/osrm.env`, so any
+`osrm-foot.service` takes its image and mount from `stamps/current.env`, so any
 start (reboot, crash, refresh) runs the set with the image that built it. A set
 without a stamp refuses to start. Package updates and reboots at any hour
-cannot change what serves, and a refresh killed by a reboot leaves `current`
-untouched.
+cannot change what serves, and a refresh killed by a reboot leaves the current
+set untouched.
+
+## Who may write what
+
+systemd starts the container as root from the stamp, and the refresh deletes old
+sets as root. So `/srv/osrm/finland`, `processed/` and `stamps/` belong to root,
+and `osrm` (the uid that downloads, builds and serves) owns only `pbf/` and the
+inside of each set directory. Were `stamps/` osrm's, that uid could pick the
+image, the uid and the host directory root mounts. `install.sh` sets this
+ownership on every run.
 
 ## No request log
 
@@ -48,13 +57,14 @@ are in the VPS's nginx access log.
 ## Install / upgrade
 
 ```bash
-scp -r deploy/shelly-osrm shelly:/tmp/
-ssh shelly 'bash /tmp/shelly-osrm/install.sh'
+scp -r deploy/shelly-osrm shelly:
+ssh shelly 'bash shelly-osrm/install.sh'
 ```
 
 Copied, not piped through `bash -s`: the script reads the units from beside
-itself. It installs the script and units, then runs `osrm-refresh --check`. If
-`current` was not built by the pinned image, it starts `osrm-refresh.service`
+itself. Into the home directory, not `/tmp`, where any local uid could have made
+`/tmp/shelly-osrm` first and had its own script run with sudo. It installs the script and units, then runs `osrm-refresh --check`. If
+the current set was not built by the pinned image, it starts `osrm-refresh.service`
 and waits (~20 min). The old set keeps serving until the swap.
 
 **To upgrade osrm-backend**, bump `IMAGE` (as of 2026-10-24, 26.x publishes
@@ -68,8 +78,8 @@ happen in any order.
 ## Operations
 
 ```bash
-ssh shelly 'cat /srv/osrm/finland/processed/current/osrm.env'   # what is serving
-ssh shelly 'sudo osrm-refresh --check'                          # built by the pin?
+ssh shelly 'cat /srv/osrm/finland/stamps/current.env'   # what is serving
+ssh shelly 'sudo osrm-refresh --check'                  # built by the pin?
 ssh shelly 'journalctl -u osrm-refresh -n 50 --no-pager'
 ```
 

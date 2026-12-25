@@ -73,7 +73,8 @@ describe('deploy/install-wander-junctions.sh snapshot mode', () => {
         // the migration copy look like the snapshot is missing.
         expect(script).toMatch(/chmod 0750 "\$STATE_DIR"/);
         expect(script).toMatch(/sudo test -f "\$STATE_DIR\/cache\.json"/);
-        expect(script).toMatch(/chmod 0600 "\$STATE_DIR\/cache\.json"/);
+        // As the owner: root's chmod would follow a symlink planted there.
+        expect(script).toMatch(/sudo -u wander-junctions chmod 0600 "\$STATE_DIR\/cache\.json"/);
         const privileged = script.match(/sudo test -f "\$STATE_DIR\/cache\.json"/g) ?? [];
         expect(privileged).toHaveLength(2);
     });

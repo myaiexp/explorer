@@ -19,6 +19,7 @@ export async function loadServer() {
         return {
             fetchMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
             getRecentLogs: logMod.getRecentLogs as unknown as Mock,
+            logMock: logMod.log as unknown as Mock,
             freshness,
             target,
         };

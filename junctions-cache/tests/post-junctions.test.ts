@@ -63,7 +63,7 @@ describe('POST /junctions — JSON + bbox', () => {
         fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX });
         expect(status).toBe(200);
-        expect(body.cache).toBe('miss');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(body.total).toBeUndefined();
     });
 });
@@ -74,7 +74,6 @@ describe('POST /junctions — start-anchored', () => {
         fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR });
         expect(status).toBe(200);
-        expect(body.cache).toBe('miss');
         expect(typeof body.total).toBe('number');
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });

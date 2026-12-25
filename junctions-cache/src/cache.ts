@@ -23,7 +23,7 @@ import { isKnownTooBig, markTooBig } from './too-big.js';
 import { readFresh, setEntry, prune, bumpAndSave, type CachedPoint } from './cache-store.js';
 
 // Re-exported so cache.js stays the module's public face for consumers that
-// only need to boot the store or report its size (index.ts, /health).
+// only need to boot the store or report its size (index.ts, routes/respond.ts).
 export { loadCache, cacheSize } from './cache-store.js';
 export type { CachedPoint, Entry } from './cache-store.js';
 

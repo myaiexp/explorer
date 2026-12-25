@@ -16,7 +16,7 @@
 // assert what getRecentLogs receives and so runs don't spew structured lines).
 
 import { describe, test, expect, vi } from 'vitest';
-import { installIsolatedLifecycle } from './helpers/isolated-app.js';
+import { cacheOutcomes, installIsolatedLifecycle } from './helpers/isolated-app.js';
 import { get, loadServer } from './helpers/meta-routes.js';
 
 vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
@@ -34,12 +34,28 @@ const OK_BBOX = '60,24,60.5,24.5';
 // ── GET /health ──────────────────────────────────────────────────────────────
 
 describe('GET /health', () => {
-    test('returns 200 with ok:true and the live cache-entry count', async () => {
+    test('returns 200 with ok:true', async () => {
         const { fetch } = await loadServer();
         const { status, body } = await get(fetch, '/health');
         expect(status).toBe(200);
         expect(body.ok).toBe(true);
-        expect(body.cacheEntries).toBe(0); // fresh cache ⇒ 0
+    });
+
+    // /health is public. A field that moves only when a lookup missed would tell
+    // a caller whether someone else had already looked up walks from that start.
+    test('reads the same after a miss as before it, within the hour', async () => {
+        const { fetch, fetchMock, freshness } = await loadServer();
+        fetchMock.mockImplementation(async () => {
+            freshness.recordLocalDataTimestamp({ timestamp_osm_base: '2026-09-01T11:00:00Z' });
+            return [{ lat: 60.2, lng: 24.2 }];
+        });
+        vi.setSystemTime(new Date('2026-09-01T12:10:00Z'));
+        await get(fetch, '/junctions?bbox=61,25,61.1,25.1');
+        vi.setSystemTime(new Date('2026-09-01T12:40:00Z'));
+        const before = await get(fetch, '/health');
+        await get(fetch, `/junctions?bbox=${OK_BBOX}`);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect((await get(fetch, '/health')).body).toEqual(before.body);
     });
 
     // A wedged Geofabrik updater or a stuck fallback latch are both
@@ -144,7 +160,7 @@ describe('GET /junctions — bbox guard, exclude, parsing', () => {
         // 2°×2° = 4 deg², all coords in range
         const { status, body } = await get(fetch, '/junctions?bbox=60,24,62,26');
         expect(status).toBe(200);
-        expect(body.cache).toBe('miss');
+        expect(body.count).toBe(1);
     });
 });
 
@@ -156,28 +172,24 @@ describe('GET /junctions — legacy bbox lookup', () => {
         fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}`);
         expect(status).toBe(200);
-        expect(body.cache).toBe('miss');
         expect(body.count).toBe(1);
-        expect(typeof body.overpassMs).toBe('number');
         expect(body.junctions).toEqual([{ lat: 60.2, lng: 24.2 }]);
         expect(body.total).toBeUndefined(); // legacy mode carries no `total`
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    test('second identical request is served from cache — no second fetch, no overpassMs', async () => {
+    test('second identical request is served from cache — no second fetch', async () => {
         const { fetch, fetchMock } = await loadServer();
         fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         await get(fetch, `/junctions?bbox=${OK_BBOX}`);              // miss
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}`); // hit
         expect(status).toBe(200);
-        expect(body.cache).toBe('hit');
         expect(body.count).toBe(1);
-        expect(body.overpassMs).toBeUndefined();
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    test('a concurrent waiter is cache=coalesced and still carries overpassMs', async () => {
-        const { fetch, fetchMock } = await loadServer();
+    test('a concurrent waiter joins the fetch in flight', async () => {
+        const { fetch, fetchMock, logMock } = await loadServer();
         let resolveFetch: (v: { lat: number; lng: number }[]) => void = () => {};
         fetchMock.mockReturnValue(new Promise(r => { resolveFetch = r; }));
 
@@ -190,10 +202,7 @@ describe('GET /junctions — legacy bbox lookup', () => {
 
         expect(r1.status).toBe(200);
         expect(r2.status).toBe(200);
-        expect(r1.body.cache).toBe('miss');
-        expect(r2.body.cache).toBe('coalesced');
-        expect(typeof r1.body.overpassMs).toBe('number');
-        expect(typeof r2.body.overpassMs).toBe('number');
+        expect(cacheOutcomes(logMock).sort()).toEqual(['coalesced', 'miss']);
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 

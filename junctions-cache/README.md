@@ -60,6 +60,7 @@ pnpm typecheck       # tsc over src + tests via tsconfig.test.json
 - **Per-client share of that cap** (`MAX_PER_CLIENT`, same file, keyed on the IPv4 address or the IPv6 /48 — the rate limits start from the /64, and one customer can hold a whole /48): one client holds at most one of the 2 slots and at most 4 fetches queued plus running; past that → 429 and a `lookup_refused` / `pool_lookup_refused` log line. So one client sending slow distinct lookups cannot block another client's miss. A fetch counts until it finishes, even if its client has disconnected. Cache hits and joins of an in-flight fetch are never counted. The frontend runs one build at a time and sends its lookups in sequence, so a browser normally has one.
 - **POI types are catalog KEYS, never filter strings.** `/pois` takes a list of keys such as `["cafe"]`, or the string `"all"`, and resolves it through `src/poi-catalog.ts`; an unknown key or a bare `"cafe"` is a 400. Accepting a raw Overpass filter from a client would make this service an arbitrary-query injection point against our own instance. `poi-catalog.ts` is a twin of the frontend's `poi-types.js`, guarded by the repo-root `tests/poi-catalog-parity.test.js` in both directions.
 - **`LOGS_TOKEN`** (env var): `/logs` is **closed by default** — it echoes anchored-lookup events that include the walker's `start` at ~110 m precision (≈ home) and roaming radius, and is publicly reachable via the VPS proxy at `/api/junctions/logs`. Set `LOGS_TOKEN` to reopen it behind an `Authorization: Bearer <LOGS_TOKEN>` (constant-time check); unset ⇒ `401`. journald (see [Logs](#logs)) is the primary, already-authenticated log path, so leaving it closed loses nothing operationally.
+- **Responses do not say whether the cache was hit.** The keys are walkers' starts at about 111 m, so an explicit hit would tell anyone who suspects an address that someone recently looked up walks from it. `cache`, `overpass_ms` and the entry count are in the log line only, and `/health` gives `observedAt` to the hour. Accepted remainder: a hit still answers faster than a miss, and it still answers 200 where a miss is refused or fails (429 past the client's Overpass share, 502 when the queue is full or Overpass is down). On `/health`, the first miss of an hour moves `observedAt`, and the first after a daily data update moves `dataTimestamp`. Hiding the timing would mean delaying every hit, which is what the cache is for, and while it stands the rest adds nothing. No answer names a user.
 
 ## Endpoints
 
@@ -79,13 +80,12 @@ Start and radius travel in the POST body because a query string lands in nginx a
 ```json
 {
     "ok": true,
-    "cacheEntries": 20,
     "overpass": {
         "local": true,                              // false ⇒ serving the public fallback (latch live)
         "dataTimestamp": "2026-09-01T11:00:00Z",    // osm3s.timestamp_osm_base from the local instance
         "dataAgeSec": 3600,                         // past two days ⇒ the updater has likely wedged (diffs are daily, so just over a day is normal)
-        "observedAt": "2026-09-01T12:00:00.000Z",   // when that reading was taken…
-        "observedAgeSec": 0                         // …so old news reads differently from stale data
+        "observedAt": "2026-09-01T12:00:00.000Z",   // the hour that reading was taken in…
+        "observedAgeSec": 0                         // …and its age, so old news reads differently from stale data
     }
 }
 ```
@@ -122,19 +122,11 @@ Response:
 
 ```json
 {
-    "cache": "hit" | "miss" | "coalesced",
     "count": 1834,
     "total": 30412,
-    "overpassMs": 2345,
     "junctions": [{ "lat": 62.123, "lng": 21.456 }, ...]
 }
 ```
-
-| `cache` | meaning | `overpassMs` |
-| --- | --- | --- |
-| `hit` | served from the in-memory store | omitted |
-| `miss` | this request originated the Overpass fetch | wait including throttle-queue |
-| `coalesced` | joined another request's in-flight Overpass fetch | this waiter's wait |
 
 `total` is the size of the underlying cached set (anchored mode only); `count` is the filtered slice returned in `junctions`.
 
@@ -151,10 +143,8 @@ POST /roads  { "startLat": 62.24, "startLng": 25.75, "minKm": 0, "maxKm": 3.85, 
 
 ```json
 {
-    "cache": "hit" | "miss" | "coalesced",
     "count": 45,
     "total": 312,
-    "overpassMs": 304,
     "candidates": [{ "lat": 62.25, "lng": 25.76, "name": "Kahvila" }, ...]
 }
 ```
@@ -175,7 +165,13 @@ One stdout line per request, captured by journald on shelly:
 ssh shelly journalctl -u wander-junctions -f -o cat
 ```
 
-Format: ISO timestamp + level + key=value pairs.
+Format: ISO timestamp + level + key=value pairs. An answered lookup also logs `entries` (cache entries held) and how the cache answered it:
+
+| `cache` | meaning | `overpass_ms` |
+| --- | --- | --- |
+| `hit` | served from the in-memory store | omitted |
+| `miss` | this request originated the Overpass fetch | wait including throttle-queue |
+| `coalesced` | joined another request's in-flight Overpass fetch | this waiter's wait |
 
 ## Deploy
 

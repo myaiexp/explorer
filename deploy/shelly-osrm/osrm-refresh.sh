@@ -4,14 +4,18 @@
 # smoke-test (rolling back on failure), GC old sets. Runs as root from
 # osrm-refresh.service; drops to the osrm user for data work.
 #
+# Root starts containers from the stamps and deletes under DATA_ROOT, so osrm
+# must not be able to write either: DATA_ROOT, processed/ and stamps/ are root's
+# (install.sh), and osrm owns only pbf/ and the inside of each set directory.
+#
 #   osrm-refresh            refresh now
-#   osrm-refresh --check    exit 0 if `current` was built by the pinned image,
+#   osrm-refresh --check    exit 0 if the current set was built by the pinned image,
 #                           3 if not (install.sh uses this to decide a rebuild)
 #
 # osrm-routed loads only a set built by its own major.minor
 # (FingerPrint::IsDataCompatible). So the image is pinned HERE and nowhere
-# else: each set records the digest that built it in osrm.env, and
-# osrm-foot.service runs whatever image `current`'s stamp names. Bumping IMAGE
+# else: each set's stamp records the digest that built it, and
+# osrm-foot.service runs whatever image the current stamp names. Bumping IMAGE
 # and IMAGE_DIGEST is the whole upgrade — the next refresh builds with it, and
 # image and data swap together. See deploy/shelly-osrm/README.md.
 set -euo pipefail
@@ -26,10 +30,10 @@ IMAGE_REF=${IMAGE%:*}@$IMAGE_DIGEST
 DATA_ROOT=${OSRM_DATA_ROOT:-/srv/osrm/finland}
 PBF_DIR=$DATA_ROOT/pbf
 PROCESSED_DIR=$DATA_ROOT/processed
-CURRENT_LINK=$PROCESSED_DIR/current
-# Written as the LAST step of a build. A set without it never finished, or
-# predates the stamp; it is never served and never counts toward KEEP.
-STAMP_FILE=osrm.env
+# <set>.env, written as the LAST step of a build. A set without one never
+# finished; it is never served and never counts toward KEEP.
+STAMPS_DIR=$DATA_ROOT/stamps
+CURRENT_LINK=$STAMPS_DIR/current.env  # -> <set>.env, read by osrm-foot.service
 GEOFABRIK_URL="https://download.geofabrik.de/europe/finland-latest.osm.pbf"
 KEEP=2  # finished sets to keep, current included — the other is the rollback
 SMOKE_URL="http://100.69.160.113:5000/route/v1/foot/24.9384,60.1699;24.9405,60.1717?overview=false"
@@ -42,17 +46,21 @@ as_osrm() { runuser -u osrm -- "$@"; }
 
 # KEY's value in a set's stamp; empty when the set or the key is absent.
 stamp_value() {
-    local file=$PROCESSED_DIR/$1/$STAMP_FILE
+    local file=$STAMPS_DIR/$1.env
     [[ -f $file ]] || return 0
     sed -n "s/^$2=//p" "$file" | head -n 1
 }
-current_set() { readlink "$CURRENT_LINK" 2>/dev/null || true; }
+current_set() {
+    local target
+    target=$(readlink "$CURRENT_LINK" 2>/dev/null) || return 0
+    echo "${target%.env}"
+}
 
 # Atomic: rename(2) over the old link, so a start racing the swap reads either
-# the old set or the new one, never a missing `current`.
+# the old set or the new one, never a missing link.
 point_current_at() {
-    as_osrm ln -sfn "$1" "$CURRENT_LINK.next"
-    as_osrm mv -T "$CURRENT_LINK.next" "$CURRENT_LINK"
+    ln -sfn "$1.env" "$CURRENT_LINK.next"
+    mv -T "$CURRENT_LINK.next" "$CURRENT_LINK"
 }
 
 smoke() {
@@ -119,12 +127,15 @@ osrm_run() {
         -v "$STAGING:/data" -w /data "$IMAGE_REF" "$@"
 }
 
-# Whatever happens, never delete the set `current` points at: with no finished
-# set to roll back to, a set that failed its smoke test is still the only one
-# the unit can start.
+# Whatever happens, never delete the current set: with no finished set to roll
+# back to, a set that failed its smoke test is still the only one the unit can
+# start.
 cleanup() {
     rm -f "$STAGING_PBF"
-    if [[ $(current_set) != "$STAMP" ]]; then rm -rf "$STAGING"; fi
+    if [[ $(current_set) != "$STAMP" ]]; then
+        rm -f "$STAMPS_DIR/$STAMP.env" "$STAMPS_DIR/$STAMP.env.tmp"
+        rm -rf "$STAGING"
+    fi
 }
 trap cleanup EXIT
 trap 'exit 143' TERM INT
@@ -133,7 +144,8 @@ log "downloading $GEOFABRIK_URL"
 as_osrm wget -q -O "$STAGING_PBF" "$GEOFABRIK_URL"
 
 log "building $STAGING with $IMAGE_REF"
-as_osrm mkdir -p "$STAGING"
+mkdir "$STAGING"
+chown "$OSRM_IDS" "$STAGING"
 as_osrm cp "$STAGING_PBF" "$STAGING/finland-latest.osm.pbf"
 osrm_run osrm-extract -p /opt/foot.lua finland-latest.osm.pbf
 osrm_run osrm-partition finland-latest.osrm
@@ -154,8 +166,8 @@ docker run --rm --network none --user "$OSRM_IDS" \
 # its owner — no world-readable fallback user exists.
 printf 'OSRM_IMAGE=%s\nOSRM_IMAGE_PIN=%s\nOSRM_SET=%s\nOSRM_USER=%s\n' \
     "$IMAGE_REF" "$IMAGE" "$STAMP" "$OSRM_IDS" \
-    | as_osrm tee "$STAGING/$STAMP_FILE.tmp" >/dev/null
-as_osrm mv "$STAGING/$STAMP_FILE.tmp" "$STAGING/$STAMP_FILE"
+    >"$STAMPS_DIR/$STAMP.env.tmp"
+mv "$STAMPS_DIR/$STAMP.env.tmp" "$STAMPS_DIR/$STAMP.env"
 
 log "promoting staging pbf"
 as_osrm mv "$STAGING_PBF" "$PBF_DIR/finland-latest.osm.pbf"
@@ -179,11 +191,14 @@ log "garbage-collecting processed sets (keep $KEEP finished, current included)"
 CURRENT=$(current_set)
 kept=0
 while IFS= read -r d; do
-    if [[ $d == "$CURRENT" ]] || { [[ -f $PROCESSED_DIR/$d/$STAMP_FILE ]] && ((kept < KEEP - 1)); }; then
+    if [[ $d == "$CURRENT" ]] || { [[ -f $STAMPS_DIR/$d.env ]] && ((kept < KEEP - 1)); }; then
         [[ $d == "$CURRENT" ]] || kept=$((kept + 1))
         continue
     fi
     log "  removing $PROCESSED_DIR/$d"
+    # Stamp first: killed in between, this leaves an unstamped set for the next
+    # GC, not a stamp naming a set that is gone.
+    rm -f "$STAMPS_DIR/$d.env"
     rm -rf "${PROCESSED_DIR:?}/$d"
 done < <(find "$PROCESSED_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r)
 
