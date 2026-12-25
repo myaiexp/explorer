@@ -2,6 +2,7 @@
 import { config } from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { dbNameOf, withDbSuffix } from '../src/lib/db-url.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Load server/.env into process.env so the app under test sees the real config —
@@ -12,24 +13,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // URL derived below, and nothing else in the test suite reads DATABASE_URL.
 const envFile = config({ path: resolve(__dirname, '../.env'), override: true }).parsed ?? {};
 
-// Database name of a postgres URL: strip scheme://authority and any ?query/#frag,
-// leaving the last path segment. String-based so it can't throw on socket-style
-// URLs (e.g. postgresql://user@/db?host=/var/run/postgresql) the way `new URL` does.
-export function dbNameOf(url: string): string {
-  const path = url
-    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '') // drop scheme://authority
-    .replace(/[?#].*$/, ''); // drop query/fragment
-  return path.replace(/^\/+/, '');
-}
+export { dbNameOf };
 
 // Swap a postgres URL's database name to `<name>_test` (idempotent).
 export function toTestUrl(url: string): string {
-  const name = dbNameOf(url);
-  if (!name || name.endsWith('_test')) return url;
-  const cut = url.search(/[?#]/); // preserve any ?query when re-appending
-  const path = cut === -1 ? url : url.slice(0, cut);
-  const query = cut === -1 ? '' : url.slice(cut);
-  return `${path}_test${query}`;
+  return withDbSuffix(url, '_test');
 }
 
 // Core of resolveTestDatabaseUrl, parameterized so tests don't mutate process.env.

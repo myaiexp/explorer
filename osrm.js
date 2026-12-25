@@ -20,7 +20,13 @@ const SELF_HOSTED_RETRY_MS = 5 * 60 * 1000;
 // Minimum spacing between consecutive requests to the public fallback.
 const PUBLIC_MIN_GAP_MS = 1100;
 
-// A tiny local sleep backs the public-fallback throttle. NOT named `sleep`:
+// nginx answers 429 when one visitor's calls to /api/ outrun its limit (5 a second,
+// burst 10): the page asked too fast and OSRM is fine. One pause refills five
+// requests, about the six snaps a loop build sends at once.
+const RATE_LIMIT_PAUSE_MS = 1000;
+const RATE_LIMIT_RETRIES = 3;
+
+// A tiny local sleep backs the public-fallback throttle and the 429 pause. NOT named `sleep`:
 // these are classic scripts sharing one global scope, so a bare `sleep` here
 // would silently redefine any other file's.
 // tests/global-collisions.test.js is the enforcement.
@@ -45,8 +51,8 @@ function isSelfHostedDown() {
 }
 
 // Latch self-hosted as down for SELF_HOSTED_RETRY_MS. A timeout, a network
-// error, or an HTTP failure that is not an OSRM answer (5xx, or a 4xx whose
-// body is not an OSRM code). A business code — NoRoute, NoTable, NoSegment,
+// error, or an HTTP failure that is not an OSRM answer (5xx, or a 4xx other than
+// 429 whose body is not an OSRM code). A business code — NoRoute, NoTable, NoSegment,
 // including the HTTP 400 osrm-routed actually returns — is the engine
 // answering about this destination and must not latch.
 function markSelfHostedDown() {
@@ -126,7 +132,11 @@ async function fetchOsrm(base, suffix, parse, label) {
         err.osrmBusiness = true;
         throw err;
     }
-    if (!res.ok) throw new Error(`${label} http ${res.status}`);
+    if (!res.ok) {
+        const err = new Error(`${label} http ${res.status}`);
+        err.rateLimited = res.status === 429;
+        throw err;
+    }
     return parse(data);
 }
 
@@ -134,14 +144,17 @@ async function fetchOsrm(base, suffix, parse, label) {
 // is true for route and nearest (a failed public attempt is null — there is
 // nowhere further to fall back) and false for table (screening has to see
 // a total outage as a throw). A business code never latches and never asks
-// public: swallowing it returns null, otherwise it is rethrown as-is.
+// public: swallowing it returns null, otherwise it is rethrown as-is. A 429 is
+// retried on self-hosted after a pause; when the retries run out, this request
+// alone goes to public.
 async function withOsrmFallback(selfBase, publicBase, suffix, parse, swallow, label) {
     const once = (base) => fetchOsrm(base, suffix, parse, label);
     const viaPublic = () => throttlePublic(() => once(publicBase).catch((err) => {
         if (swallow) return null;
         throw err;
     }));
-    if (!isSelfHostedDown()) {
+    // The latch is read again after each pause: a parallel request can set it.
+    for (let retries = 0; !isSelfHostedDown(); retries++) {
         try {
             return await once(selfBase);
         } catch (err) {
@@ -149,8 +162,13 @@ async function withOsrmFallback(selfBase, publicBase, suffix, parse, swallow, la
                 if (swallow) return null;
                 throw err;
             }
-            markSelfHostedDown();
-            return viaPublic();
+            if (!err || !err.rateLimited) {
+                markSelfHostedDown();
+            } else if (retries < RATE_LIMIT_RETRIES) {
+                await throttleSleep(RATE_LIMIT_PAUSE_MS);
+            } else {
+                break;
+            }
         }
     }
     return viaPublic();

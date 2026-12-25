@@ -3,8 +3,8 @@
 // ssh's ConnectTimeout covers the TCP handshake, not getaddrinfo. The drift
 // scripts run that ssh inside a command substitution, and execFileSync's
 // timeout SIGTERMs only its direct child — bash dies, the ssh grandchild is
-// reparented, and the lookup keeps going. The direct child is therefore GNU
-// timeout, which owns the process group and forwards the signal. Its own
+// reparented, and the lookup keeps going. The direct child is therefore
+// coreutils' timeout, which owns the process group and forwards the signal. Its own
 // timer sits behind the caller's bound, so a refused host still fails inside
 // ConnectTimeout and reports unreachable; only a stuck resolver hits this.
 // The scripts bound their own ssh too (deploy/lib/read-installed.sh, 20s),
@@ -20,7 +20,7 @@ export function execDriftScript(script, env, timeoutMs = DRIFT_SUBPROCESS_TIMEOU
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
         throw new Error('drift subprocess timeout must be a positive number of milliseconds');
     }
-    // Backstop only. Node's timeout is the one that fires; GNU timeout's own
+    // Backstop only. Node's timeout is the one that fires; the timeout binary's own
     // timer is there so a signal that `timeout` itself ignores still ends the tree.
     const backstopSec = Math.ceil(timeoutMs / 1000) + 5;
     try {
@@ -34,12 +34,14 @@ export function execDriftScript(script, env, timeoutMs = DRIFT_SUBPROCESS_TIMEOU
                 timeout: timeoutMs,
             },
         );
-        return { code: 0, out: stdout, signal: null };
+        return { code: 0, out: stdout, timedOut: false };
     } catch (e) {
         return {
             code: e.status ?? null,
             out: `${e.stdout ?? ''}${e.stderr ?? ''}`,
-            signal: e.signal ?? null,
+            // Node's own verdict. How the timeout binary ends once signalled differs:
+            // GNU's dies of the signal, uutils' exits 124.
+            timedOut: e.code === 'ETIMEDOUT',
         };
     }
 }

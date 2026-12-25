@@ -34,8 +34,8 @@ function annulusKey(anchor: PoolAnchor): string {
 }
 
 // Kind prefixes are 'p' and 'r' against junctions' 's'. Roads and junctions take
-// the same exclude preset over the same bbox but run different queries
-// (`out center` versus `out body; >; out skel qt;`), so a shared key would serve
+// the same exclude preset over the same bbox but run different queries, so a
+// shared key would serve
 // junction points as road candidates.
 export async function getPoisAnchored(
     client: string,

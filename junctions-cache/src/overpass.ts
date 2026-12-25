@@ -62,13 +62,17 @@ export const HIGHWAY_EXCLUDE: Record<ExcludePreset, string> = {
 
 export type Bbox = { minLat: number; minLng: number; maxLat: number; maxLng: number };
 
+// Asks only for what parseJunctions reads, because the answer has to fit in
+// OVERPASS_MAX_BYTES: node lists without tags, and coordinates only for nodes that
+// more than one way uses. That is about a third of the bytes of the full geometry.
+// way_cnt counts ways of every kind, so parseJunctions still counts the roads.
 function buildQuery(bbox: Bbox, exclude: ExcludePreset): string {
     const { minLat, minLng, maxLat, maxLng } = bbox;
     return `
 [out:json][timeout:15];
 way["highway"]["highway"!~"${HIGHWAY_EXCLUDE[exclude]}"](${minLat},${minLng},${maxLat},${maxLng});
-out body;
->;
+out skel;
+node(w)(way_cnt:2-);
 out skel qt;`.trim();
 }
 

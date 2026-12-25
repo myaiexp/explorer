@@ -11,14 +11,14 @@
  */
 import { test, expect, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execDriftScript, DRIFT_SUBPROCESS_TIMEOUT_MS, installFailingSsh } from './drift-exec.js';
 
-// TASK_COMM_LEN is 16 including the trailing NUL, so the marker is 15 chars
-// and pgrep -x matches this copy of sleep rather than any other sleeper.
+// TASK_COMM_LEN is 16 including the trailing NUL, so the marker is under 16 chars
+// and pgrep -x matches the hanging process by this name alone.
 const MARKER = 'wander-drift-h';
 // This file lives in tests/helpers/, so one level up is the tests directory.
 const TESTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,12 +68,15 @@ test('installFailingSsh exits 255 and records the host, without a lookup', () =>
     }
 });
 
-test('a stuck command-substitution child is signalled and not orphaned', () => {
+test('a stuck command-substitution child is cut off and not orphaned', () => {
     const dir = mkdtempSync(join(tmpdir(), 'drift-exec-'));
     const marker = join(dir, MARKER);
     const hang = join(dir, 'hang.sh');
-    const sleepBin = execFileSync('bash', ['-c', 'command -v sleep'], { encoding: 'utf8' }).trim();
-    copyFileSync(sleepBin, marker);
+    // Hangs inside bash itself, so the process keeps the marker's name and has no
+    // running child. A renamed copy of sleep is no substitute: uutils coreutils is
+    // one binary that picks its program by name and exits at once under any other.
+    // The pipe is opened read-write, so the read never sees end of file.
+    writeFileSync(marker, '#!/bin/bash\nread -rt "$1" <> <(:)\n', { mode: 0o755 });
     // Same shape as read_installed: the remote command is a grandchild of the
     // script's bash, inside $(). 8s is past the 5s assertion, so a missing
     // timeout fails the test instead of passing by finishing.
@@ -85,7 +88,7 @@ test('a stuck command-substitution child is signalled and not orphaned', () => {
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
-    expect(result.signal).toBe('SIGTERM');
+    expect(result.timedOut).toBe(true);
     expect(Date.now() - start).toBeLessThan(5_000);
     expect(markerPids()).toEqual([]);
 });

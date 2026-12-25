@@ -21,7 +21,7 @@ One Generate end to end (geocode → candidate pool → water screening → loop
 - **Script order is the dependency graph.** Frontend scripts are classic `defer`d tags sharing `globalThis`. The tag order in `index.html` is authoritative. Before reordering, check the scripts' header comments, `app.js`'s top-level calls and `SCRIPT_DEPS` (`tests/helpers/script-deps.js`); the last is only the subset tests enforce, so a green suite does not prove a reorder safe.
 - **`tests/helpers/load.js` is the only way a test loads a repo-root browser script.**
 - **`app.js` owns no feature** and nothing calls back into it; every route build goes through `withLoading` (`loading.js`), which is the one-build-at-a-time mutex.
-- **`server/.env` is production.** Helm copies it into every worktree, so `pnpm dev` and `pnpm start` read and write prod with no guard, and `pnpm db:migrate` can hit it (it refuses destructive DDL from a worktree). Tests derive `wander_test` and hard-throw on any other name — `server/README.md`, `tests/README.md`.
+- **`server/.env` is production.** Helm copies it into every worktree, so `pnpm start` runs on it with no guard, and `pnpm db:migrate` can hit it (it refuses destructive DDL from a worktree). `pnpm dev` derives `wander_dev`; tests derive `wander_test` and hard-throw on any other name — `server/README.md`, `tests/README.md`.
 - **The name was `explorer` until 2026-09-01.** Everything below the UI is now `wander`, except `docs/plans/` (records, never rewritten) and the permanent `/explorer` URL, kept because cloud-backup links travel as `/explorer/<username>#t=<token>`. The app reads either prefix and writes only `/wander/` (`parseUrlAccount` / `canonicalisePath` in `sync-init.js`).
 - **Comments state the current contract and the non-obvious why.** Ticket tags (`finding #N`, `idea #N`) and accounts of removed code go in the commit message: neither resolves from the repo.
 - **Four independent pnpm lockfiles** (root, `server/`, `junctions-cache/`, `tools/`) so pnpm does not hoist — `tests/README.md`. Only `server/` (server build) and `junctions-cache/` (shelly hook) are installed on deploy.
@@ -33,7 +33,7 @@ python3 -m http.server 8080     # frontend, repo root — pools, junctions and s
 pnpm test                       # frontend vitest; `pnpm test:related <file>` for a scoped run
 
 cd server
-pnpm dev                        # PROD database, unguarded — override in server/README.md
+pnpm dev                        # on wander_dev, migrated at start
 pnpm typecheck                  # strict tsc over src, tests and scripts
 pnpm test                       # vitest against wander_test; waits for a sibling session's run
 pnpm test:coverage              # fails under the coverage floor (root and junctions-cache have one too)

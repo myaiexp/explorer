@@ -1,7 +1,7 @@
 // Transient #notification toast — single showToast helper + named variant wrappers.
 // Loaded before app.js; the ~30 call sites call showError/showSuccess/showWarning.
 
-// Per-variant config. `styles` is the exact set of inline style writes applied
+// Per-variant config. Backgrounds are opaque because the toast lies over the map. `styles` is the exact set of inline style writes applied
 // on show (insertion order = write order); every variant writes the same three
 // props, so a toast that replaces another leaves none of its palette behind.
 // `reset` lists the style props the hide-timeout clears — none for 'error',
@@ -15,7 +15,7 @@ const TOAST_VARIANTS = {
     success: {
         styles: {
             color: '#86efac',
-            background: 'rgba(34, 197, 94, 0.15)',
+            background: 'rgb(37, 61, 46)',
             borderColor: 'rgba(34, 197, 94, 0.3)',
         },
         timeout: 4000,
@@ -24,7 +24,7 @@ const TOAST_VARIANTS = {
     warning: {
         styles: {
             color: '#fcd34d',
-            background: 'rgba(245, 158, 11, 0.15)',
+            background: 'rgb(68, 55, 33)',
             borderColor: 'rgba(245, 158, 11, 0.3)',
         },
         timeout: 5000,

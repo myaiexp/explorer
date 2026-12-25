@@ -31,14 +31,26 @@
 
 /* ── Notification (error / success / warning) ──────────────────────────── */
 
+/* Over the map, the one area that never scrolls: inside the panel a toast is off
+   screen on a phone. The side gaps clear Leaflet's corner buttons. */
 .notification {
     display: none;
+    position: absolute;
+    top: 10px;
+    left: 66px;
+    right: 66px;
+    width: fit-content;
+    max-width: 420px;
+    margin-inline: auto;
+    z-index: 1050;
+    pointer-events: none;
     padding: 8px 10px;
     border-radius: var(--radius);
     font-size: 13px;
-    background: rgba(239, 68, 68, 0.15);
+    background: rgb(67, 42, 42);
     color: #fca5a5;
     border: 1px solid rgba(239, 68, 68, 0.3);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .notification.active {
