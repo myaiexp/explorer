@@ -2,11 +2,12 @@
 /**
  * Tests for export.js — mergeRouteCoords, exportGPX, the FIT modal guards,
  * and confirmFITExport. Filename sanitization of triggerDownload
- * lives in export-download.test.js; this file drives the GPX/FIT bodies.
+ * lives in export-download.test.js, and where turn cues land on the course in
+ * export-course-points.test.js; this file drives the GPX/FIT bodies.
  *
  * export.js is a non-module browser script; helpers/load.js evaluates it so
- * free identifiers (getCurrentSession, fetchElevations, FitEncoder, showError)
- * resolve to the stubs installed on globalThis.
+ * free identifiers (getCurrentSession, fetchElevations, FitEncoder,
+ * FitCoursePoints, showError) resolve to the stubs installed on globalThis.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
@@ -28,10 +29,8 @@ beforeEach(() => {
     ({ errors } = installToastStubs());
     globalThis.getCurrentSession = () => null;
     globalThis.fetchElevations = vi.fn(() => Promise.resolve([10, 20, 30]));
-    globalThis.FitEncoder = {
-        osrmStepsToCoursePoints: vi.fn(() => [{ type: 'generic' }]),
-        encodeCourse: vi.fn(() => new Uint8Array([1, 2, 3])),
-    };
+    globalThis.FitCoursePoints = { osrmStepsToCoursePoints: vi.fn((_coords, [step]) => [step]) };
+    globalThis.FitEncoder = { encodeCourse: vi.fn(() => new Uint8Array([1, 2, 3])) };
 
     URL.createObjectURL = vi.fn((blob) => {
         lastBlob = blob;
@@ -209,10 +208,7 @@ describe('confirmFITExport', () => {
         expect(arg.elevations).toBeNull();
         expect(arg.coords).toHaveLength(3);
         expect(arg.name).toBe('Park <X>');
-        expect(FitEncoder.osrmStepsToCoursePoints).toHaveBeenCalledWith(
-            arg.coords,
-            [{ name: 'out' }, { name: 'ret' }],
-        );
+        expect(arg.coursePoints).toEqual([{ name: 'out' }, { name: 'ret' }]);
     });
 
     test('successful elevations are forwarded to encodeCourse', async () => {

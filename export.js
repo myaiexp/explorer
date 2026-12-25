@@ -1,7 +1,7 @@
 // Route file export — GPX + Garmin FIT course files and the FIT modal open/close.
 // Reads the active route via getCurrentSession() (session-state.js) and turns it
-// into a downloadable file; uses FitEncoder (fit-encoder.js) and fetchElevations
-// (elevation.js). The buttons are bound in page-controls.js; the FIT modal owns
+// into a downloadable file; uses FitEncoder (fit-encoder.js), FitCoursePoints
+// (fit-course-points.js) and fetchElevations (elevation.js). The buttons are bound in page-controls.js; the FIT modal owns
 // its own Escape wiring at the bottom of this file.
 
 function exportGPX() {
@@ -49,8 +49,13 @@ async function confirmFITExport() {
     const coords = mergeRouteCoords(routeCoords, returnRouteCoords);
     if (coords.length < 2) { showError('No route data to export.'); return; }
 
-    const steps = [...(routeSteps || []), ...(returnRouteSteps || [])];
-    const coursePoints = FitEncoder.osrmStepsToCoursePoints(coords, steps);
+    // Leg by leg: a round trip often comes back along streets it went out on. The
+    // merged course always ends with the whole return leg.
+    const returnStart = coords.length - (returnRouteCoords || []).length;
+    const coursePoints = [
+        ...FitCoursePoints.osrmStepsToCoursePoints(routeCoords, routeSteps),
+        ...FitCoursePoints.osrmStepsToCoursePoints(returnRouteCoords, returnRouteSteps, returnStart),
+    ];
 
     let elevations = null;
     try { elevations = await fetchElevations(coords); } catch { /* optional */ }

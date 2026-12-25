@@ -49,13 +49,7 @@ function expandElevations(coords, sampledElevations, sampleIndices) {
     if (sampledElevations.length === coords.length) return sampledElevations;
 
     const n = coords.length;
-    const cum = new Float64Array(n);
-    for (let i = 1; i < n; i++) {
-        cum[i] = cum[i - 1] + haversineM(
-            coords[i - 1][0], coords[i - 1][1],
-            coords[i][0], coords[i][1],
-        );
-    }
+    const cum = cumulativeMeters(coords);
 
     const out = new Array(n);
     let s = 0;

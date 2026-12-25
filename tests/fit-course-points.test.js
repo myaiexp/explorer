@@ -1,11 +1,11 @@
 // @vitest-environment node
 /**
- * Tests for fit-encoder.js turning OSRM steps into FIT course points.
+ * Tests for fit-course-points.js — turning OSRM steps into FIT course points.
  */
 
 import { describe, test, expect } from 'vitest';
 import {
-    installFitEncoderSuite, enc, internals, CP,
+    installFitEncoderSuite, cues, CP,
 } from './helpers/fit-encoder-suite.js';
 
 installFitEncoderSuite();
@@ -13,7 +13,7 @@ installFitEncoderSuite();
 // ── osrmStepToType ───────────────────────────────────────────────────────────
 
 describe('osrmStepToType', () => {
-    const t = (type, modifier) => internals.osrmStepToType({ maneuver: { type, modifier } });
+    const t = (type, modifier) => cues._internals.osrmStepToType({ maneuver: { type, modifier } });
 
     test('depart / arrive → null (no course point emitted)', () => {
         expect(t('depart', '')).toBeNull();
@@ -41,24 +41,8 @@ describe('osrmStepToType', () => {
     test('unknown / missing modifier → GENERIC', () => {
         expect(t('turn', 'banana')).toBe(CP.GENERIC);
         expect(t('new name', '')).toBe(CP.GENERIC);
-        expect(internals.osrmStepToType(null)).toBe(CP.GENERIC);
-        expect(internals.osrmStepToType({})).toBe(CP.GENERIC);
-    });
-});
-
-// ── nearestCoordIndex ────────────────────────────────────────────────────────
-
-describe('nearestCoordIndex', () => {
-    const coords = [[60.10, 24.90], [60.20, 24.90], [60.30, 24.90]];
-
-    test('returns the index of the closest coordinate', () => {
-        expect(internals.nearestCoordIndex(coords, 60.19, 24.90)).toBe(1);
-        expect(internals.nearestCoordIndex(coords, 60.31, 24.90)).toBe(2);
-        expect(internals.nearestCoordIndex(coords, 60.05, 24.90)).toBe(0);
-    });
-
-    test('exact match returns that index', () => {
-        expect(internals.nearestCoordIndex(coords, 60.20, 24.90)).toBe(1);
+        expect(cues._internals.osrmStepToType(null)).toBe(CP.GENERIC);
+        expect(cues._internals.osrmStepToType({})).toBe(CP.GENERIC);
     });
 });
 
@@ -68,8 +52,8 @@ describe('osrmStepsToCoursePoints', () => {
     const coords = [[60.10, 24.90], [60.20, 24.90], [60.30, 24.90]];
 
     test('empty / missing steps → []', () => {
-        expect(enc.osrmStepsToCoursePoints(coords, [])).toEqual([]);
-        expect(enc.osrmStepsToCoursePoints(coords, null)).toEqual([]);
+        expect(cues.osrmStepsToCoursePoints(coords, [])).toEqual([]);
+        expect(cues.osrmStepsToCoursePoints(coords, null)).toEqual([]);
     });
 
     test('drops depart/arrive and steps without a location; snaps to nearest', () => {
@@ -79,7 +63,7 @@ describe('osrmStepsToCoursePoints', () => {
             { name: 'No Loc', maneuver: { type: 'turn', modifier: 'right' } }, // no location → dropped
             { name: 'End St', maneuver: { type: 'arrive', modifier: '', location: [24.90, 60.30] } },
         ];
-        const out = enc.osrmStepsToCoursePoints(coords, steps);
+        const out = cues.osrmStepsToCoursePoints(coords, steps);
         expect(out).toEqual([{ index: 1, type: CP.LEFT, name: 'Main Rd' }]);
     });
 
@@ -87,8 +71,74 @@ describe('osrmStepsToCoursePoints', () => {
         const steps = [
             { name: 'A very long street name indeed', maneuver: { type: 'turn', modifier: 'right', location: [24.90, 60.20] } },
         ];
-        const out = enc.osrmStepsToCoursePoints(coords, steps);
+        const out = cues.osrmStepsToCoursePoints(coords, steps);
         expect(out[0].name).toBe('A very long str'); // 15 chars
         expect(out[0].name.length).toBe(15);
+    });
+
+    test('a location between vertices snaps to the closest one', () => {
+        const at = (lat) => cues.osrmStepsToCoursePoints(coords, [
+            { name: '', maneuver: { type: 'turn', modifier: 'left', location: [24.90, lat] } },
+        ])[0].index;
+        expect([60.05, 60.19, 60.31].map(at)).toEqual([0, 1, 2]);
+    });
+
+    test('indices are shifted by where the leg starts in the course', () => {
+        const steps = [{ name: '', maneuver: { type: 'turn', modifier: 'left', location: [24.90, 60.20] } }];
+        expect(cues.osrmStepsToCoursePoints(coords, steps, 10)[0].index).toBe(11);
+    });
+});
+
+// ── a leg that passes the same point more than once ──────────────────────────
+
+describe('a leg that revisits a point', () => {
+    const at = (lat, lng = 24.90) => [lat, lng];
+    const [A, B, C, D] = [at(60.100), at(60.101), at(60.102), at(60.103)];
+
+    // One step per leg vertex index in `turns`, with the distances OSRM would report.
+    // `scale` stands for OSRM measuring the same path slightly differently.
+    function indicesOf(coords, turns, scale = 1) {
+        const walked = globalThis.cumulativeMeters(coords);
+        const stops = [0, ...turns, coords.length - 1];
+        const steps = stops.map((stop, k) => ({
+            name: '',
+            distance: k + 1 < stops.length ? (walked[stops[k + 1]] - walked[stop]) * scale : 0,
+            maneuver: {
+                type: k === 0 ? 'depart' : k + 1 < stops.length ? 'turn' : 'arrive',
+                modifier: 'left',
+                location: [coords[stop][1], coords[stop][0]],
+            },
+        }));
+        return cues.osrmStepsToCoursePoints(coords, steps).map((cue) => cue.index);
+    }
+
+    test('an out-and-back turns at the shared corner once in each direction', () => {
+        expect(indicesOf([A, B, C, B, A], [1, 3])).toEqual([1, 3]);
+    });
+
+    test('a turn made only on the second pass is not put on the first', () => {
+        // Nothing marks the first pass of B: the route went straight on there.
+        expect(indicesOf([A, B, C, D, C, B, A], [5])).toEqual([5]);
+    });
+
+    test('a turn made only on the first pass is not put on the second', () => {
+        expect(indicesOf([A, B, C, D, C, B, A], [1])).toEqual([1]);
+    });
+
+    test('a long street walked both ways keeps every turn despite a 1% distance mismatch', () => {
+        const out = Array.from({ length: 200 }, (_, i) => at(60.1 + i * 0.0002));
+        const coords = [...out, ...out.slice(0, -1).reverse()];
+        const turns = Array.from({ length: 79 }, (_, k) => (k + 1) * 5);
+        expect(indicesOf(coords, turns, 1.01)).toEqual(turns);
+        expect(indicesOf(coords, turns, 0.99)).toEqual(turns);
+    });
+
+    test('a step without a location still counts towards the distance walked', () => {
+        const hop = globalThis.haversineM(...A, ...B);
+        const steps = [
+            { distance: 4 * hop, maneuver: { type: 'turn', modifier: 'right' } },
+            { distance: hop, maneuver: { type: 'turn', modifier: 'left', location: [B[1], B[0]] } },
+        ];
+        expect(cues.osrmStepsToCoursePoints([A, B, C, D, C, B, A], steps)[0].index).toBe(5);
     });
 });

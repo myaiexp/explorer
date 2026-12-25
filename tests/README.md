@@ -83,7 +83,8 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `generate.js` | `generate.test.js`, `generate-route-options.test.js`, `generate-surprise.test.js`, `generate-warnings.test.js`, `generate-history-gate.test.js` (what is saved when a leg is missing), `generate-degraded.test.js` (self-hosted OSRM down) |
 | `destination-resolve.js` | `destination-resolve.test.js`, `best-loop.test.js`, `destination-route-build.test.js` |
 | `route-restore.js` | `route-restore.test.js` (`restoreResult`), `build-and-display.test.js` |
-| `fit-encoder.js` | `fit-encoder.test.js`, `fit-primitives.test.js` (bytes, CRC, time), `fit-course-points.test.js` |
+| `fit-encoder.js` | `fit-encoder.test.js`, `fit-primitives.test.js` (bytes, CRC, time) |
+| `export.js` | `export.test.js` (stubbed encoder), `export-download.test.js` (file names), `export-course-points.test.js` (where turn cues land, real encoder) |
 | `sync-accept.js` | `sync-accept.test.js`, `sync-accept-changes.test.js` (rows changed, or storage full, during the first upload) |
 | `deploy/nginx-*.conf` | `nginx-security.test.js` (headers, CSP), `nginx-proxy.test.js` (proxied locations), `csp-coverage.test.js` (the CSP allows everything the app loads), `nginx-osrm-fi.test.js` |
 | `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js`, `pool-radius-limit.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
@@ -98,7 +99,8 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
 | `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), `sync-tabs-race.test.js` (changed while something is in flight), and the toast half in `cloud-backup-ui.test.js` |
 | `sync-delete.js` | `sync-delete.test.js`, `sync-tabs-race.test.js` (deleting while another tab changes the consent record) |
-| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, `sync-adopt.test.js` (a link's account) and `sync-url-prefix.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
+| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, `sync-adopt.test.js` (a link's account), `sync-adopt-changes.test.js` (rows saved while that account downloads) and `sync-url-prefix.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
+| `sync-load.js` | no own file — the download and its rollback are in `sync-apply-failure.test.js` and `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness

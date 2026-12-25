@@ -3,8 +3,8 @@
 // recognise a navigable course: file_id, file_creator, course, lap,
 // event(start/stop), record (per coord), course_point (per turn cue).
 // Spec reference: https://developer.garmin.com/fit/protocol/
-// Loaded after geo-utils.js — cumulative distance and nearest-coord lookups
-// call globalThis.haversineM directly (no local alias).
+// The turn cues it writes come from fit-course-points.js.
+// Loaded after geo-utils.js (cumulativeMeters).
 
 (function (global) {
     'use strict';
@@ -21,12 +21,6 @@
         STRING:  { id: 0x07 }
     };
     const M = { FILE_ID: 0, FILE_CREATOR: 49, COURSE: 31, LAP: 19, EVENT: 21, RECORD: 20, COURSE_POINT: 32 };
-    const CP = {
-        GENERIC: 0, SUMMIT: 1, LEFT: 6, RIGHT: 7, STRAIGHT: 8,
-        LEFT_FORK: 16, RIGHT_FORK: 17, MIDDLE_FORK: 18,
-        SLIGHT_LEFT: 19, SHARP_LEFT: 20, SLIGHT_RIGHT: 21, SHARP_RIGHT: 22,
-        U_TURN: 23
-    };
 
     // ── ByteWriter: growable little-endian byte buffer ───────────────────────
     function ByteWriter() {
@@ -101,13 +95,7 @@
             : null;
         const coursePoints = input.coursePoints || [];
 
-        // Cumulative distance per coord
-        const cumDist = new Float64Array(coords.length);
-        for (let i = 1; i < coords.length; i++) {
-            cumDist[i] = cumDist[i - 1] + globalThis.haversineM(
-                coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]
-            );
-        }
+        const cumDist = globalThis.cumulativeMeters(coords);
         const totalDist = cumDist[coords.length - 1];
         const totalElapsed = Math.round(totalDist / WALK_MPS);
 
@@ -238,53 +226,5 @@
         return out;
     }
 
-    // ── OSRM step → course_point mapping ─────────────────────────────────────
-    function osrmStepToType(step) {
-        if (!step || !step.maneuver) return CP.GENERIC;
-        const { type = '', modifier = '' } = step.maneuver;
-        if (type === 'depart' || type === 'arrive') return null;
-        if (type === 'fork') {
-            if (modifier.includes('right')) return CP.RIGHT_FORK;
-            if (modifier.includes('left'))  return CP.LEFT_FORK;
-            return CP.MIDDLE_FORK;
-        }
-        switch (modifier) {
-            case 'uturn':         return CP.U_TURN;
-            case 'sharp right':   return CP.SHARP_RIGHT;
-            case 'right':         return CP.RIGHT;
-            case 'slight right':  return CP.SLIGHT_RIGHT;
-            case 'straight':      return CP.STRAIGHT;
-            case 'slight left':   return CP.SLIGHT_LEFT;
-            case 'left':          return CP.LEFT;
-            case 'sharp left':    return CP.SHARP_LEFT;
-            default:              return CP.GENERIC;
-        }
-    }
-
-    function nearestCoordIndex(coords, lat, lng) {
-        let bestIdx = 0, bestDist = Infinity;
-        for (let i = 0; i < coords.length; i++) {
-            const d = globalThis.haversineM(coords[i][0], coords[i][1], lat, lng);
-            if (d < bestDist) { bestDist = d; bestIdx = i; }
-        }
-        return bestIdx;
-    }
-
-    function osrmStepsToCoursePoints(coords, steps) {
-        if (!steps || !steps.length) return [];
-        const out = [];
-        for (const step of steps) {
-            const type = osrmStepToType(step);
-            if (type === null) continue;
-            const loc = step.maneuver && step.maneuver.location;
-            if (!loc) continue;
-            const [lng, lat] = loc;
-            const idx = nearestCoordIndex(coords, lat, lng);
-            const name = (step.name || '').slice(0, 15);
-            out.push({ index: idx, type, name });
-        }
-        return out;
-    }
-
-    global.FitEncoder = { encodeCourse, osrmStepsToCoursePoints, CP, _internals: { ByteWriter, crc16, writeDefinition, toSemicircles, toFitTime, osrmStepToType, nearestCoordIndex, FIT_EPOCH, SEMICIRCLE, WALK_MPS, T, M } };
+    global.FitEncoder = { encodeCourse, _internals: { ByteWriter, crc16, writeDefinition, toSemicircles, toFitTime, FIT_EPOCH, SEMICIRCLE, WALK_MPS, T, M } };
 })(typeof window !== 'undefined' ? window : globalThis);

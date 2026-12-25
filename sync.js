@@ -8,6 +8,7 @@
 //   • sync-consent.js  — the stored consent record all tabs share, and following a
 //                        change another tab made to it
 //   • sync-init.js     — the load-time consent/URL state machine (Cases 1–5)
+//   • sync-load.js     — the account download those cases share
 //   • sync-accept.js   — account creation + the first upload of this device, with
 //                        its stored rows repaired by sync-repair.js
 //   • sync-delete.js   — account deletion, and unbinding this device from it
@@ -118,15 +119,13 @@
     // reads the consent record and the URL, downloads the account, and reports
     // the outcome back through setAuth/setToken.
     var initMachine = globalThis.createSyncInit({
-        apiFetch: apiFetch,
-        readConsentRecord: consent.read,
-        writeConsentRecord: consent.write,
-        restoreFromConsent: consent.restore,
-        boundElsewhere: consent.boundElsewhere,
+        loadAccount: globalThis.createSyncLoad({ apiFetch: apiFetch }),
+        consent: consent,
         setAuth: setAuth,
         setToken: setToken,
         fireStateChange: fireStateChange,
         readOutbox: function () { return flushWorker.peek(); },
+        enqueue: function (entry) { flushWorker.enqueue(entry); },
         usernamePattern: USERNAME_RE
     });
 
@@ -201,7 +200,7 @@
                 // back, so previous === _username and that account's queue stays.
                 if (_state === 'accepted' && _username && _username !== previous) {
                     if (previous) { flushWorker.clear(); }
-                    consent.forgetMissed();
+                    consent.forgetMissed();   // replaced, or queued by the state machine
                 } else if (_state === 'accepted' && !consent.boundElsewhere(previous)) {
                     // Changes made while the failed switch was downloading.
                     consent.replayMissed();

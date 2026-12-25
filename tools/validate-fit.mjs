@@ -6,11 +6,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import { Decoder, Stream } from '@garmin/fitsdk';
 
-// Load the browser-style encoder into the current realm (it self-registers on globalThis).
-const src = readFileSync(new URL('../fit-encoder.js', import.meta.url), 'utf8');
-new Script(src).runInThisContext();
+// Load the browser scripts into the current realm (they self-register on globalThis).
+for (const file of ['geo-utils.js', 'fit-encoder.js', 'fit-course-points.js']) {
+    new Script(readFileSync(new URL('../' + file, import.meta.url), 'utf8')).runInThisContext();
+}
 const FE = globalThis.FitEncoder;
-if (!FE) { console.error('FitEncoder did not register'); process.exit(1); }
+const CP = globalThis.FitCoursePoints?.CP;
+if (!FE || !CP) { console.error('The FIT scripts did not register'); process.exit(1); }
 
 // Synthetic course: 5 coords across central Helsinki, ~1 km
 const coords = [
@@ -22,8 +24,8 @@ const coords = [
 ];
 const elevations = [10, 15, 20, 12, 8];
 const coursePoints = [
-    { index: 1, type: FE.CP.RIGHT, name: 'Aleksanterinkatu' },
-    { index: 3, type: FE.CP.LEFT,  name: 'Mannerheimintie' }
+    { index: 1, type: CP.RIGHT, name: 'Aleksanterinkatu' },
+    { index: 3, type: CP.LEFT,  name: 'Mannerheimintie' }
 ];
 
 const bytes = FE.encodeCourse({ name: 'Validator route', coords, coursePoints, elevations });

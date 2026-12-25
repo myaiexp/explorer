@@ -178,9 +178,9 @@
         return writeSection(section, rows);
     }
 
-    // outbox is the flush worker's queue. A queued mutation has not reached the
-    // server, so the snapshot in serverRows predates it and timestamps cannot
-    // arbitrate. A queued delete keeps the server row out: a row re-added here
+    // outbox is the flush worker's queue, plus any change about to join it. A queued
+    // mutation has not reached the server, so the snapshot in serverRows predates it
+    // and timestamps cannot arbitrate. A queued delete keeps the server row out: a row re-added here
     // survives the DELETE in localStorage alone, with nothing to re-queue or
     // remove it. A queued put keeps the local row: app-written rows carry no
     // updatedAt, so last-write-wins would hand them to the stale server copy.

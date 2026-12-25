@@ -106,17 +106,38 @@
 
         function forgetMissed() { _missed = new Map(); }
 
-        // Queue the missed rows as they are now. The puts carry no data: the outbox
-        // reads the local row when it sends one.
-        function replayMissed() {
-            var missed = _missed;
-            forgetMissed();
-            missed.forEach(function (ids, section) {
+        // The missed rows as they are now. The puts carry no data: the outbox reads the
+        // local row when it sends one.
+        function missedChanges() {
+            var changes = [];
+            _missed.forEach(function (ids, section) {
                 var stored = new Set(Sections.readSection(section).map(function (row) {
                     return row && String(row.id);
                 }));
                 ids.forEach(function (id) {
-                    enqueue({ section: section, op: stored.has(id) ? 'put' : 'delete', id: id });
+                    changes.push({ section: section, op: stored.has(id) ? 'put' : 'delete', id: id });
+                });
+            });
+            return changes;
+        }
+
+        function replayMissed() {
+            var changes = missedChanges();
+            forgetMissed();
+            changes.forEach(enqueue);
+        }
+
+        // For a device that was empty when it began loading an account from a link:
+        // what the account has to be sent once bound. While nothing is bound that is
+        // every stored row, whichever tab saved it. Once another tab has loaded the
+        // link, storage holds the account's own rows, and that tab queues its changes.
+        function unsentChanges() {
+            if (account()) { return missedChanges(); }
+            return Sections.DATA_SECTIONS.flatMap(function (section) {
+                return Sections.readSection(section).filter(function (row) {
+                    return row && row.id;
+                }).map(function (row) {
+                    return { section: section, op: 'put', id: row.id, data: row };
                 });
             });
         }
@@ -159,6 +180,7 @@
             miss: miss,
             forgetMissed: forgetMissed,
             replayMissed: replayMissed,
+            unsentChanges: unsentChanges,
             destroy: function () { window.removeEventListener('storage', onStorage); }
         };
     };

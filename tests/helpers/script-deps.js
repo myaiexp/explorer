@@ -21,7 +21,8 @@ export const SCRIPT_DEPS = {
     'loop-quality': ['geo-utils'],
     'novelty':      ['geo-utils'],
     'screening':    ['geo-utils', 'novelty'],  // novelty supplies partialShuffle (capPool dep)
-    'fit-encoder':  ['geo-utils'],             // haversineM
+    'fit-encoder':  ['geo-utils'],             // cumulativeMeters
+    'fit-course-points': ['geo-utils'],        // haversineM, cumulativeMeters
     // Sampling interpolates with haversineM; fetch goes through fetchWithTimeout.
     'elevation':    ['net', 'geo-utils'],
     // fetchWithTimeout, plus haversineKm for snapToRoad's distance check.
@@ -62,11 +63,12 @@ export const SCRIPT_DEPS = {
     // Both read SyncOutbox when their IIFE runs.
     'sync-quota-hold': ['sync-outbox'],
     'sync-flush':   ['sync-outbox', 'sync-quota-hold'],
-    'sync':         ['sync-flush', 'sync-sections', 'sync-consent', 'sync-init', 'sync-accept', 'sync-delete'],
+    'sync':         ['sync-flush', 'sync-sections', 'sync-consent', 'sync-load', 'sync-init', 'sync-accept', 'sync-delete'],
     // Missed changes are replayed against the stored sections.
     'sync-consent': ['sync-sections'],
-    // The state machine reads the section helpers directly (mergeSection /
-    // populateSection / wipeSections), so it needs them loaded too.
+    // The download wipes, snapshots and restores the sections; the state machine
+    // merges or populates them.
+    'sync-load':    ['sync-sections'],
     'sync-init':    ['sync-sections'],
     // Stored rows go through the real normalizeVisit / idOrNull rules.
     'sync-repair':  ['visit-shape'],

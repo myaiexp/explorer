@@ -3,7 +3,7 @@
  *
  * renderHistorySection shows the first three stored rows as the recent routes, in
  * stored order, so the synced-down section has to be written newest-first. Driven
- * through the init paths that select each applier: Case 2 merges, Case 3 populates.
+ * through the init paths that write it: Case 2 merges into local rows, Case 3 into none.
  */
 
 import { describe, test, expect, vi } from 'vitest';

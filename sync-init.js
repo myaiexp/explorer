@@ -1,10 +1,9 @@
 // Cloud-backup consent/URL state machine — the five cases that decide what
-// account this browser is bound to on load, plus the account download they
-// share. Runs exactly once per page load.
+// account this browser is bound to on load. Runs exactly once per page load.
 //
-// Like sync-flush.js it holds no state of its own — the host injects an
-// authenticated apiFetch, the consent-record accessors, and two auth setters, so
-// the auth triple (_state/_username/_token) keeps a single owner in sync.js.
+// Like sync-flush.js it holds no state of its own — the host injects the account
+// download, the consent record, and two auth setters, so the auth triple
+// (_state/_username/_token) keeps a single owner in sync.js.
 //
 // Load order: sync-sections.js BEFORE this (the section helpers are read off
 // globalThis.SyncSections at construction); this BEFORE sync.js.
@@ -18,30 +17,28 @@
         'and this page’s address is that link, so do not share it.';
 
     // deps:
-    //   apiFetch(method, segments, body) → Promise<Response>, Bearer-authenticated
-    //   readConsentRecord()  → the stored { state, username?, token? } or null
-    //   writeConsentRecord(obj)
-    //   restoreFromConsent(record)  set the auth triple from a record. The single
-    //                               answer to "what is this device bound to when we
-    //                               are NOT adopting a URL account?": every such path
-    //                               goes through it
-    //   boundElsewhere(username)  the record names an account other than username
+    //   loadAccount(username, hooks)  download an account, from sync-load.js
+    //   consent              the shared record, from sync-consent.js. Its restore() is
+    //                        the single answer to "what is this device bound to when
+    //                        we are NOT adopting a URL account?": every such path goes
+    //                        through it
     //   setAuth(state, username, token)  replace the whole auth triple
     //   setToken(token)                  set the token alone, before a fetch that
     //                                    needs it and might yet be rolled back
     //   fireStateChange()
     //   readOutbox()         → the queued mutations, oldest first
+    //   enqueue(mutation)    queue a mutation for the bound account
     //   usernamePattern      RegExp the URL segment must match to be a username
     globalThis.createSyncInit = function (deps) {
-        var apiFetch = deps.apiFetch;
-        var readConsentRecord = deps.readConsentRecord;
-        var writeConsentRecord = deps.writeConsentRecord;
-        var restoreFromConsent = deps.restoreFromConsent;
-        var boundElsewhere = deps.boundElsewhere;
+        var loadAccount = deps.loadAccount;
+        var consentRecord = deps.consent;
+        var restoreFromConsent = consentRecord.restore;
+        var boundElsewhere = consentRecord.boundElsewhere;
         var setAuth = deps.setAuth;
         var setToken = deps.setToken;
         var fireStateChange = deps.fireStateChange;
         var readOutbox = deps.readOutbox;
+        var enqueue = deps.enqueue;
         var usernamePattern = deps.usernamePattern;
 
         var Sections = globalThis.SyncSections;
@@ -86,98 +83,12 @@
             }
         }
 
-        // Guarded toast — this module owns no DOM of its own and toast.js may not
-        // be loaded (unit tests, or before the deferred script runs), so resolve the
-        // helper off globalThis at call time and no-op if it isn't there.
-        function notifyError(message) {
-            if (typeof globalThis.showError === 'function') { globalThis.showError(message); }
-        }
-
-        // ── Account download ────────────────────────────────────────────────────
-
-        // Download an account's four sections and apply each via hooks.applySection
-        // (mergeSection on the user's own device, populateSection on a fresh load).
-        // Shared by the three load paths below — they differ only in the hooks, which
-        // are named rather than positional so a call site reads without a trip to
-        // this definition (and so beforeApply's ordering isn't implied by its slot).
-        //
-        // hooks:
-        //   applySection(section, rows) → false on a write that didn't land. Required.
-        //   beforeApply()  runs once the download has SUCCEEDED and before any section
-        //                  is written — the account-switch path wipes local data here,
-        //                  deferred so a failed fetch can't destroy the user's walks
-        //                  before the replacement has actually arrived.
-        //   onSuccess()    after a successful download (bind + persist consent).
-        //   onFail()       on a non-ok response, a network error, an apply that could
-        //                  not be completed after a destructive beforeApply, or an
-        //                  onSuccess that threw — roll back the tentative auth state.
-        function loadAccount(username, hooks) {
-            var applySection = hooks.applySection;
-            var beforeApply = hooks.beforeApply;
-            var onSuccess = hooks.onSuccess;
-            var onFail = hooks.onFail;
-
-            return apiFetch('GET', [username]).then(function (res) {
-                if (!res.ok) { if (onFail) { onFail(); } return; }
-                return res.json().then(function (data) {
-                    // What this device held before the wipe and the writes below, so
-                    // a load that fails after this point can be undone.
-                    var snapshot = Sections.snapshotSections();
-                    function undoApply() {
-                        var restored = Sections.restoreSections(snapshot);
-                        notifyError(restored
-                            ? 'Could not load that account — your previous data was restored.'
-                            : 'Could not load that account, and some local data could not be restored.');
-                        if (onFail) { onFail(); }
-                    }
-                    if (beforeApply) { beforeApply(); }
-
-                    // Apply every section even when one fails. A section that overflows
-                    // quota returns false (storage.js has already trimmed what it can and
-                    // toasted); aborting the loop there would strand the remaining
-                    // sections for no benefit.
-                    var applied = true;
-                    Sections.DATA_SECTIONS.forEach(function (s) {
-                        if (!Array.isArray(data[s])) { return; }
-                        try {
-                            if (applySection(s, data[s]) === false) { applied = false; }
-                        } catch (e) {
-                            applied = false;
-                            console.warn('[sync] could not apply section ' + s, e);
-                        }
-                    });
-
-                    // The wipe already ran, so a partial apply here IS data loss.
-                    if (!applied && beforeApply) { undoApply(); return; }
-                    if (!applied) {
-                        // Nothing was wiped, so a failed write leaves that section's
-                        // previous value in place — degraded, not lost. storage.js has
-                        // already toasted; carry on so the sections that did land render.
-                        console.warn('[sync] account ' + username + ' applied only partially (storage full)');
-                    }
-                    // Binding writes the consent record, which can hit a full quota.
-                    // Unbound, the device must not keep the other account's rows.
-                    try {
-                        if (onSuccess) { onSuccess(); }
-                    } catch (e) {
-                        console.warn('[sync] could not bind account ' + username, e);
-                        undoApply();
-                    }
-                });
-            }).catch(function (e) {
-                // Fetch/JSON failures only — apply and bind errors are handled above, so
-                // this does not swallow a data-loss bug as if it were a network blip.
-                console.warn('[sync] could not load account ' + username, e);
-                if (onFail) { onFail(); }
-            });
-        }
-
         // ── The state machine ───────────────────────────────────────────────────
 
         // Runs once per page load. Resolves when the auth triple has settled; the
         // caller kicks the flush pump off that.
         function run() {
-            var consent = readConsentRecord();
+            var consent = consentRecord.read();
             var urlAccount = parseUrlAccount();
             var urlUser = urlAccount ? urlAccount.username : null;
             var urlToken = parseUrlToken();
@@ -193,7 +104,7 @@
                 if (boundElsewhere(urlUser) && boundElsewhere(storedUser)) {
                     throw new Error('another tab bound this device meanwhile');
                 }
-                writeConsentRecord({ state: 'accepted', username: urlUser, token: urlToken });
+                consentRecord.write({ state: 'accepted', username: urlUser, token: urlToken });
                 setAuth('accepted', urlUser, urlToken);
                 fireStateChange();
             }
@@ -201,6 +112,33 @@
             // whatever this device was already bound to. Nulling only the token
             // would leave an accepted device stranded at 'anonymous'.
             function rollbackAdopt() { restoreFromConsent(consent); }
+
+            // The device was empty when the user agreed, but the page stays usable
+            // during the download: keep the rows saved since, and queue them, because
+            // no later merge uploads a local-only row.
+            function adoptOntoEmptyDevice() {
+                var changes = [];
+                var adopted = false;
+                return loadAccount(urlUser, {
+                    beforeApply: function () { changes = consentRecord.unsentChanges(); },
+                    applySection: function (section, rows) {
+                        // An imported backup file can hold rows the account has. As in
+                        // any import the existing row wins; the file's may be older, or
+                        // without the route.
+                        var known = new Set(rows.map(function (row) { return row && String(row.id); }));
+                        changes = changes.filter(function (change) {
+                            return change.section !== section || change.op === 'delete' ||
+                                !known.has(String(change.id));
+                        });
+                        // The outbox is empty unless another tab has loaded this link.
+                        return Sections.mergeSection(section, rows, readOutbox().concat(changes));
+                    },
+                    onSuccess: function () { bindAdoptedAccount(); adopted = true; },
+                    onFail: rollbackAdopt
+                }).then(function () {
+                    if (adopted) { changes.forEach(enqueue); }
+                });
+            }
 
             // ── Case 1: no URL segment ──────────────────────────────────────────
             if (!urlUser) {
@@ -221,9 +159,8 @@
                 setAuth('accepted', urlUser, consent.token || urlToken || null);
                 // Own device: merge server rows into local (last-write-wins, except
                 // where a queued mutation says otherwise). The outbox is this
-                // account's: init() clears it on every switch, which is why only
-                // this path reads it. A failed GET is silently ignored — state is
-                // already 'accepted'.
+                // account's: init() clears it on every switch. A failed GET is
+                // silently ignored — state is already 'accepted'.
                 // fireStateChange on success so the UI re-renders the merged rows
                 // (the adopt paths below already fire it via bindAdoptedAccount).
                 return loadAccount(urlUser, {
@@ -263,11 +200,7 @@
                     return Promise.resolve();
                 }
                 setToken(urlToken);
-                return loadAccount(urlUser, {
-                    applySection: Sections.populateSection,
-                    onSuccess: bindAdoptedAccount,
-                    onFail: rollbackAdopt
-                });
+                return adoptOntoEmptyDevice();
             }
 
             // Case 4/5: URL segment + token with non-empty localStorage or different stored user
@@ -283,12 +216,11 @@
             }
 
             // Confirmed — download first, wipe-and-populate only once the account
-            // data has actually landed: wipeSections as beforeApply runs in
-            // loadAccount's success path, so a failed GET leaves the device untouched.
+            // data has actually landed, so a failed GET leaves the device untouched.
             setToken(urlToken);
             return loadAccount(urlUser, {
                 applySection: Sections.populateSection,
-                beforeApply: Sections.wipeSections,
+                wipeFirst: true,
                 onSuccess: bindAdoptedAccount,
                 onFail: rollbackAdopt
             });

@@ -3,7 +3,9 @@
 <head><meta charset="UTF-8"><title>FIT smoke</title></head>
 <body>
 <pre id="out">PENDING</pre>
+<script src="../geo-utils.js"></script>
 <script src="../fit-encoder.js"></script>
+<script src="../fit-course-points.js"></script>
 <script>
 (function () {
     var routeCoords = [[60.17, 24.93], [60.171, 24.932], [60.172, 24.934], [60.171, 24.937]];
@@ -30,8 +32,9 @@
     }
 
     var coords = merge(routeCoords, returnRouteCoords);
-    var steps = routeSteps.concat(returnRouteSteps);
-    var cps = FitEncoder.osrmStepsToCoursePoints(coords, steps);
+    var cps = FitCoursePoints.osrmStepsToCoursePoints(routeCoords, routeSteps).concat(
+        FitCoursePoints.osrmStepsToCoursePoints(
+            returnRouteCoords, returnRouteSteps, coords.length - returnRouteCoords.length));
     var bytes = FitEncoder.encodeCourse({ name: 'Smoke test', coords: coords, coursePoints: cps });
 
     var hex = '';

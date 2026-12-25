@@ -95,3 +95,19 @@ describe('kmToDegLng', () => {
         expect(globalThis.kmToDegLng(10, 0)).toBe(globalThis.kmToDegLat(10));
     });
 });
+
+describe('cumulativeMeters', () => {
+    test('adds up each hop, starting from 0', () => {
+        const coords = [[60.10, 24.90], [60.11, 24.90], [60.11, 24.92], [60.10, 24.90]];
+        const cum = globalThis.cumulativeMeters(coords);
+        expect(cum).toHaveLength(4);
+        expect(cum[0]).toBe(0);
+        for (let i = 1; i < coords.length; i++) {
+            expect(cum[i] - cum[i - 1]).toBeCloseTo(globalThis.haversineM(...coords[i - 1], ...coords[i]), 6);
+        }
+    });
+
+    test('an empty path has no distances', () => {
+        expect(globalThis.cumulativeMeters([])).toHaveLength(0);
+    });
+});
