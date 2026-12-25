@@ -34,10 +34,12 @@ Self-hosted. `index.html` links `fonts/fonts.css?v=__COMMIT__`. The files (`font
 }
 ```
 
-Tinted backgrounds for status indicators use low-opacity versions of semantic colors:
+Tinted backgrounds are semantic colours at `0.15` opacity, with no border:
 
-- Error bg: `rgba(239, 68, 68, 0.15)` with `rgba(239, 68, 68, 0.3)` border
-- Badge backgrounds: the badge's own colour at `0.15` (see Badges)
+- Badges: the badge's own colour (see Badges)
+- Delete button (`.history-delete`) on hover: `rgba(239, 68, 68, 0.15)`, with the `×` in `--error`
+
+Status messages sit over the map, so they use the opaque mixes listed under Notifications instead.
 
 ### Route color
 
@@ -204,8 +206,6 @@ The base `label` rule still applies, so the row's text is uppercase with `0.04em
 }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-/* Active/destructive toggle state: */
-.btn-primary.active { background: var(--error); }
 ```
 
 **Ghost** — transparent with border:
@@ -222,7 +222,12 @@ The base `label` rule still applies, so the row's text is uppercase with `0.04em
     transition: color 0.15s, border-color 0.15s;
 }
 .btn-ghost:hover { color: var(--text); border-color: var(--text-secondary); }
+/* Active-cancel toggle state: */
+.btn-ghost.active { background: var(--error); color: #fff; border-color: var(--error); }
+.btn-ghost.active:hover { background: #dc2626; border-color: #dc2626; }
 ```
+
+`#pickDestBtn` is the button that takes `.active`: "Pick on map" turns red and reads "Cancel" while pick mode is on (`pick-mode.js`). `.btn-primary.active` shares both rules, but no primary button uses it.
 
 **Icon button** — `.icon-btn` sits beside an input: 36px wide, as tall as the row, filled with `--surface`:
 
@@ -448,6 +453,7 @@ The preferences modal (`#prefsModal`, z-index 10000 with the FIT modal) hosts a 
     background: rgb(67, 42, 42);
     color: #fca5a5;
     border: 1px solid rgba(239,68,68,0.3);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
 }
 .notification.active { display: block; animation: slideDownFade 0.18s ease-out both; }
 ```
@@ -489,7 +495,7 @@ Thin, unobtrusive, on the panel's scroll container:
 ## Design Principles
 
 1. **Dark but not heavy** — `#1a1a1a` bg with `#252525` surfaces creates clear layering without high contrast fatigue.
-2. **Borders over shadows** — `1px solid #333` everywhere instead of drop shadows. Shadows only for floating menus (`box-shadow: 0 8px 24px rgba(0,0,0,0.4)`).
+2. **Borders over shadows** — `1px solid #333` everywhere instead of drop shadows. Only elements that float over other content add one, `box-shadow: 0 8px 24px` in black: the overflow menu at `0.4` opacity; the consent toast, loading card and notification at `0.5`. The modal has none, because its backdrop dims the page behind it.
 3. **Accent sparingly** — blue accent only on primary CTA, focused inputs, and active states. Don't scatter it.
 4. **Uppercase labels** — small `12px` uppercase labels with wide tracking identify form fields without taking space.
 5. **No spinners on number inputs** — hide native browser spinners, replace with custom `+`/`-` buttons if needed, or leave clean.
