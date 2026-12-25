@@ -2,7 +2,8 @@
  * Tests for sync-flush.js auth hard-stop (401/403) — audit #6223.
  *
  * Entry-level 4xx (400) still drops the head; 401/403 must keep the durable
- * queue, toast once, and freeze the pump until init rebinds and resume()s.
+ * queue, toast once, and freeze the pump until the device is bound to an
+ * account again.
  * Sibling of sync-flush.test.js (enqueue / backoff / drain / path encoding).
  */
 

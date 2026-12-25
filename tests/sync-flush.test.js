@@ -1,11 +1,13 @@
 /**
- * Tests for sync-flush.js — the durable outbox and its single-flight backoff pump.
+ * Tests for sync-flush.js — the single-flight backoff pump, driven over the
+ * real sync-outbox.js queue.
  *
  * The worker has no public surface of its own (sync.js builds it and injects an
  * authenticated apiFetch + getUsername), so it is driven here through
- * WanderSync.mutate / init / _outbox. Everything asserted below is the worker's
- * behaviour: queue persistence, HTTP-status handling, the backoff ladder, FIFO
- * drain, and the single-flight guard. Consent/URL state lives in sync.test.js.
+ * WanderSync.mutate / init / _outbox. The assertions cover the pump together
+ * with the outbox it drains: queue persistence, HTTP-status handling, the backoff
+ * ladder, FIFO drain, and the single-flight guard. Consent/URL state lives in
+ * sync.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
