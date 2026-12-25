@@ -96,7 +96,7 @@
     // Compare the rows stored now with the ones prepareRows prepared. Returns:
     //   local    every row given, under the id the cloud knows it by
     //   changed  whether local differs from the rows given
-    //   puts     ids of the rows added or edited since
+    //   puts     the rows of local added or edited since
     //   deletes  ids of the uploaded rows no longer here
     // Only ids are repaired in local. Everything else stays as stored, because some
     // repairs discard data (a route over the point cap is uploaded without its line).
@@ -118,11 +118,10 @@
         var puts = [];
         var local = rows.map(function (row, i) {
             if (!isRow(row)) { return row; }
-            if (ids[i] === null) {
-                ids[i] = claimId(row, taken);
-                puts.push(ids[i]);
-            }
-            return withId(row, ids[i]);
+            if (ids[i] !== null) { return withId(row, ids[i]); }
+            var changed = withId(row, claimId(row, taken));
+            puts.push(changed);
+            return changed;
         });
         return {
             local: local,

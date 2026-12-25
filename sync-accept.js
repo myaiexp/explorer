@@ -1,7 +1,7 @@
 // Cloud-backup account creation — create an account and upload this device.
 // accept() is the one-time handoff from anonymous to accepted: POST /accounts,
-// import all four local sections with their rows repaired (sync-repair.js), and once
-// the account is bound, bring storage and account back in line (settle()).
+// import all four local sections with their rows repaired (sync-repair.js), then store
+// the repaired ids with the consent record and queue what changed during the import.
 //
 // It holds no account state — the host injects an authenticated apiFetch, the shared
 // consent record, and the two auth setters, so the auth triple
@@ -47,7 +47,7 @@
 
         // The import payload, how many rows it leaves out, and what each section held.
         // Writes nothing here: at a full quota a write trims old routes, and until the
-        // import has succeeded this device has the only copy of them.
+        // import has succeeded nothing else has a copy of them.
         function preparePayload() {
             var out = { payload: {}, skipped: 0, sent: {} };
             Sections.DATA_SECTIONS.forEach(function (section) {
@@ -59,24 +59,45 @@
             return out;
         }
 
-        // Once bound: store the ids the cloud knows the rows by, and queue what changed
-        // during the import. No later merge uploads a local-only row. The changes are
-        // read off storage, which every tab writes, rather than collected as they are
-        // made: the tab that made one may be closed by now.
-        function settle(sent) {
-            Sections.DATA_SECTIONS.forEach(function (section) {
+        // What changed on this device during the import, for each section still stored.
+        // Read off storage, which every tab writes, rather than collected as the changes
+        // are made: the tab that made one may be closed by now.
+        function changesSince(sent) {
+            return Sections.DATA_SECTIONS.flatMap(function (section) {
                 var stored = Sections.storedSection(section);
-                if (stored === null) { return; }
-                var rows = Repair.settleRows(section, sent[section], stored);
-                // Not fatal: the next load's merge brings the cloud's ids.
-                if (rows.changed && !Sections.writeSection(section, rows.local)) {
-                    console.warn('[sync] could not store the repaired ids of ' + section);
-                }
-                // The puts carry no data: the outbox reads the local row when it sends one.
-                rows.puts.forEach(function (id) { enqueue({ section: section, op: 'put', id: id }); });
-                rows.deletes.forEach(function (id) { enqueue({ section: section, op: 'delete', id: id }); });
+                return stored === null ? [] : [Object.assign({ section: section },
+                    Repair.settleRows(section, sent[section], stored))];
             });
-            consent.forgetMissed();   // all of them are in the import or the queue
+        }
+
+        // Store the ids the cloud knows the rows by, and the record that binds this
+        // device: both or neither. Bound with rows still missing their ids, the next
+        // load's merge would drop those rows. Either write may trim old routes to make
+        // room, so a failure puts every section back as it was.
+        function bindDevice(changes, record) {
+            var before = Sections.snapshotSections();
+            var stored = changes.every(function (rows) {
+                return !rows.changed || Sections.writeSection(rows.section, rows.local);
+            });
+            if (stored && consent.writeMakingRoom(record)) { return; }
+            if (!Sections.restoreSections(before)) {
+                console.warn('[sync] could not put back the rows of an abandoned backup');
+            }
+            throw new Error('Storage is full');
+        }
+
+        // No later merge uploads a local-only row, so the changes go through the queue.
+        // A put carries its row, as read before anything was trimmed to make room.
+        function queueChanges(changes) {
+            changes.forEach(function (rows) {
+                rows.puts.forEach(function (row) {
+                    enqueue({ section: rows.section, op: 'put', id: row.id, data: row });
+                });
+                rows.deletes.forEach(function (id) {
+                    enqueue({ section: rows.section, op: 'delete', id: id });
+                });
+            });
+            consent.forgetMissed();   // the import or the queue has them
         }
 
         // Resolves to what preparePayload returned. async, so a throw while reading
@@ -121,20 +142,21 @@
                     // only copy of that token, so this account is the one to give up.
                     if (consent.account()) { throw new Error('Another tab enabled cloud backup first'); }
                     var record = { state: 'accepted', username: username, token: token, created: true };
-                    if (!consent.writeMakingRoom(record)) { throw new Error('Storage is full'); }
-                    return uploaded;
+                    var changes = changesSince(uploaded.sent);
+                    bindDevice(changes, record);
+                    return { changes: changes, skipped: uploaded.skipped };
                 }).catch(function (e) {
                     discardAccount(username);
                     throw e;
-                }).then(function (uploaded) {
+                }).then(function (bound) {
                     // Past the rollback: the record is stored, so an error from here on
                     // must not delete the account it names.
                     setAuth('accepted', username, token);
-                    settle(uploaded.sent);
+                    queueChanges(bound.changes);
                     // Carry the secret in the fragment so the link itself is the credential.
                     history.replaceState(null, '', '/wander/' + username + '#t=' + token);
                     fireStateChange();
-                    return { skipped: uploaded.skipped };
+                    return { skipped: bound.skipped };
                 });
             });
         }

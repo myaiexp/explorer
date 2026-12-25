@@ -145,7 +145,7 @@ describe('changes made while the upload is in flight', () => {
 
 describe('with localStorage full', () => {
     // More walks than keep their geometry when space runs out, one of them with an id to repair.
-    const route = [[62, 25], [62.01, 25.01]];
+    const route = Array.from({ length: 100 }, (_, i) => [62 + i / 1000, 25]);
     const walks = Array.from({ length: 60 }, (_, i) => serverTrip({
         id: i === 3 ? 1714500000000 : `v${i}`,
         date: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
@@ -153,12 +153,12 @@ describe('with localStorage full', () => {
     }));
     const withRoute = (rows) => rows.filter((row) => row.routeCoords).length;
 
-    // Nothing may grow past what is stored when this is called.
-    function fillStorage() {
+    // Nothing may grow more than `room` characters past what is stored when this is called.
+    function fillStorage(room = 0) {
         const real = Storage.prototype.setItem;
         const size = () => Object.keys(localStorage)
             .reduce((sum, key) => sum + key.length + localStorage.getItem(key).length, 0);
-        const quota = size();
+        const quota = size() + room;
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
             const old = localStorage.getItem(key);
             const grown = value.length - (old === null ? -key.length : old.length);
@@ -190,14 +190,34 @@ describe('with localStorage full', () => {
         expect(rowRequests()).toEqual([]);
     });
 
-    test('with no route to trim, the upload is given up and nothing here changes', async () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const few = walks.slice(0, 5);
-        const { accepting, respond } = await acceptUntilImport({ walk_visits: few });
+    // storage.js may trim a row before the outbox sends it.
+    test('a walk added during the upload is sent with its route', async () => {
+        const upload = await acceptUntilImport({ walk_visits: walks });
+        const late = serverTrip({ id: 'late', date: '2025-01-01T00:00:00Z', routeCoords: route });
+        store('walk_visits', [...walks, late]);
         fillStorage();
+        await finish(upload);
+        expect(stored('walk_visits').find((v) => v.id === 'late').routeCoords).toBeNull();
+        expect(rowRequests()).toEqual([['PUT', 'visits/late', late]]);
+    });
+
+    // A bound device whose rows have no ids would lose them in the next load's merge.
+    test.each([
+        ['nothing', 0],
+        ['the account record but not the repaired ids', 200],
+        ['the repaired ids but not the account record', 460],
+    ])('with no route to trim and room for %s, the upload is given up and nothing here changes', async (_, room) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const places = Array.from({ length: 10 }, (_, i) => ({ label: 'x', value: `St ${i}` }));
+        const few = walks.slice(0, 5);
+        const { accepting, respond } = await acceptUntilImport({ walk_visits: few, walk_saved_locations: places });
+        fillStorage(room);
         respond(204);
         await expect(accepting).rejects.toThrow(/storage is full/i);
         expect(stored('walk_visits')).toEqual(few);
+        expect(stored('walk_saved_locations')).toEqual(places);
+        expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', token: null });
+        expect(global.fetch.mock.calls.at(-1)).toMatchObject([ACCOUNT, { method: 'DELETE' }]);
     });
 });

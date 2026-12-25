@@ -57,8 +57,8 @@
             localStorage.setItem(BACKUP_KEY, JSON.stringify(record));
         }
 
-        // For a record whose account already holds every row on this device: when
-        // storage is full, trims old routes to make room. False when that is not enough.
+        // For a record whose account has just received this device's rows: when storage
+        // is full, trims old routes to make room. False when that is not enough.
         function writeMakingRoom(record) {
             return globalThis.safeSetItem(BACKUP_KEY, JSON.stringify(record));
         }

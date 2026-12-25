@@ -193,7 +193,9 @@ describe('settleRows after a change', () => {
     function change(rows, edit, section = 'savedLocations') {
         const { sent } = prepareRows(section, rows);
         const now = edit(rows.map((row) => ({ ...row })));
-        return { ids: sent.map((row) => row.id), now, ...settleRows(section, sent, now) };
+        const out = settleRows(section, sent, now);
+        for (const row of out.puts) expect(out.local).toContain(row);
+        return { ids: sent.map((row) => row.id), now, ...out, puts: out.puts.map((row) => row.id) };
     }
 
     test('an added row is put, a removed one deleted, and nothing else is touched', () => {
