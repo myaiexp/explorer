@@ -76,7 +76,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `history.js`, `favorites.js`, `saved-locations.js` | their own suites, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
 | `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` |
 | `visits-io.js` | `visits-import.test.js`, `export-download.test.js` (export contents, export → import round trip) |
-| `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js` |
+| `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js`, `osrm-rate-limit.test.js` (429 from our own nginx) |
 | `loop-builders.js` | `loop-builders.test.js`, `junction-loop.test.js` (shared setup: `helpers/loop-builders-suite.js`) |
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |
 | `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
