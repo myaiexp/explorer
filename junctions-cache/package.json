@@ -5,7 +5,7 @@
     "type": "module",
     "scripts": {
         "dev": "tsx watch src/index.ts",
-        "build": "tsc",
+        "build": "sh ../scripts/build-dist.sh tsconfig.json",
         "start": "node dist/index.js",
         "test": "vitest run",
         "test:coverage": "vitest run --coverage",

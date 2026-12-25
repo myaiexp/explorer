@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "sh scripts/build.sh",
+    "build": "sh ../scripts/build-dist.sh tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "dev": "tsx scripts/dev.ts",
     "start": "node dist/index.js",
