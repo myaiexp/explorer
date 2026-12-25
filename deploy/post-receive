@@ -1,0 +1,54 @@
+#!/bin/bash
+# post-receive for shelly's bare wander repo: check out master, rebuild junctions-cache when it changed.
+# deploy-host: shelly
+# deploy-as: /home/shelly/wander.git/hooks/post-receive
+#
+# Read by deploy/check-hook-drift.sh, which compares this file with that path on
+# every deploy. Nothing installs it: after a change, copy it over by hand
+# (deploy/README.md § Junctions-cache on shelly).
+#
+# WORK_TREE, REPO_DIR and PNPM are overridable for tests/shelly-post-receive.test.js;
+# git sets none of them.
+set -e
+
+WORK_TREE="${WORK_TREE:-/home/shelly/Projects/wander}"
+REPO_DIR="${REPO_DIR:-/home/shelly/wander.git}"
+PNPM="${PNPM:-/home/shelly/.local/share/pnpm/pnpm}"
+SVC=wander-junctions
+
+NEED_REBUILD=0
+DEPLOYED=""
+# The last push whose steps all succeeded.
+PREV_HEAD=$(cat "$WORK_TREE/.last-deploy-sha" 2>/dev/null || echo "")
+
+while read -r _oldrev newrev refname; do
+    if [ "$refname" = "refs/heads/master" ]; then
+        export GIT_DIR="$REPO_DIR"
+        export GIT_WORK_TREE="$WORK_TREE"
+        git checkout -f master
+
+        # No marker is the first deploy. git diff also fails, and so rebuilds, when
+        # the marker names a commit this repo does not have.
+        if [ -z "$PREV_HEAD" ] || ! git diff --quiet "$PREV_HEAD" "$newrev" -- junctions-cache/; then
+            NEED_REBUILD=1
+        fi
+        DEPLOYED="$newrev"
+    fi
+done
+
+if [ "$NEED_REBUILD" = "1" ]; then
+    echo ">>> rebuilding junctions-cache"
+    cd "$WORK_TREE/junctions-cache"
+    "$PNPM" install --frozen-lockfile
+    "$PNPM" build
+    sudo /bin/systemctl restart "$SVC.service"
+    echo ">>> $SVC restarted"
+else
+    echo ">>> junctions-cache unchanged, skipping rebuild"
+fi
+
+# Last, so a build or restart that failed is tried again by the next push. git
+# ignores this hook's exit status, so nothing else would notice.
+if [ -n "$DEPLOYED" ]; then
+    echo "$DEPLOYED" > "$WORK_TREE/.last-deploy-sha"
+fi

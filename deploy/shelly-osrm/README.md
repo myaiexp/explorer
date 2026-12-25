@@ -2,7 +2,7 @@
 
 `osrm-foot.service` serves foot routing for Finland on `100.69.160.113:5000`
 (tailnet), proxied by the VPS at `https://mase.fi/api/osrm-fi/`. Weekly
-`osrm-refresh.timer` (Sun 03:00) rebuilds the graph from Geofabrik.
+`osrm-refresh.timer` (Mon 10:00, outside shelly's quiet hours) rebuilds the graph from Geofabrik.
 
 ## Binary and data move together
 
@@ -10,7 +10,7 @@ osrm-routed loads only a set built by its own major.minor
 (`FingerPrint::IsDataCompatible`; observed 2026-10-24: 26.10 on a 26.8 set
 exits 8 on `osrm_fingerprint.meta`). A distro-packaged binary breaks that: pacman
 (shelly's 04:00 `omarchy-auto-update`) or a reboot can start a newer binary on
-last Sunday's graph and crash-loop it. Sunday's refresh cannot repair that,
+last week's graph and crash-loop it. The weekly refresh cannot repair that,
 because it extracts before restarting and a reboot never gets that far. So
 osrm-backend runs from the official image, pinned in exactly one place:
 `IMAGE=` (tag) and `IMAGE_DIGEST=` (what that tag resolved to when it was
@@ -34,7 +34,7 @@ re-pushed upstream cannot change what is pulled or run. Each refresh:
 `osrm-foot.service` takes its image and mount from `current/osrm.env`, so any
 start (reboot, crash, refresh) runs the set with the image that built it. A set
 without a stamp refuses to start. Package updates and reboots at any hour
-cannot change what serves, and a refresh killed at 04:00 leaves `current`
+cannot change what serves, and a refresh killed by a reboot leaves `current`
 untouched.
 
 ## No request log

@@ -1,6 +1,6 @@
 # Read the installed copy of a deploy file, locally or over ssh — sourced by
-# check-unit-drift.sh and check-nginx-drift.sh, which both compare a repo file
-# against the copy on the host its header names.
+# the check-*-drift.sh scripts, which compare a repo file against the copy on the
+# host its header names.
 #
 # The caller's ssh runs INSIDE a `while read` loop fed by find, and without -n
 # ssh drains that stdin and the loop silently stops after the first remote file,

@@ -219,10 +219,69 @@ describe('a toast shown while another is still up', () => {
 
     test('an error carries nothing over from a success palette', () => {
         globalThis.showSuccess('a');
+        vi.advanceTimersByTime(1000);
         globalThis.showError('b');
         expect(fakeEl.style.color).toBe('');
         expect(fakeEl.style.background).toBe('');
         expect(fakeEl.style.borderColor).toBe('');
+    });
+});
+
+// The browser paints between tasks, so of two toasts shown in one task only the
+// last would ever be on screen.
+describe('toasts shown in the same task', () => {
+    test('are shown together, each for its own time', () => {
+        globalThis.showError('Storage is full.');
+        globalThis.showWarning('Mostly water.');
+        expect(fakeEl.textContent).toBe('Storage is full. Mostly water.');
+        vi.advanceTimersByTime(9999);                   // 5000 + 5000
+        expect(fakeEl._active()).toBe(true);
+        vi.advanceTimersByTime(1);
+        expect(fakeEl._active()).toBe(false);
+    });
+
+    test.each([
+        ['showError', 'showWarning', ''],
+        ['showWarning', 'showError', ''],
+        ['showSuccess', 'showWarning', '#fcd34d'],
+        ['showWarning', 'showSuccess', '#fcd34d'],
+        ['showSuccess', 'showError', ''],
+    ])('%s then %s takes the look of the more serious one', (first, second, color) => {
+        globalThis[first]('a');
+        globalThis[second]('b');
+        expect(fakeEl.style.color).toBe(color);
+    });
+
+    test('an awaited step between them does not split them', async () => {
+        globalThis.showWarning('a');
+        await Promise.resolve();
+        globalThis.showWarning('b');
+        expect(fakeEl.textContent).toBe('a b');
+    });
+
+    test('the same message twice is shown once', () => {
+        globalThis.showError('Storage is full.');
+        globalThis.showError('Storage is full.');
+        expect(fakeEl.textContent).toBe('Storage is full.');
+        vi.advanceTimersByTime(5000);
+        expect(fakeEl._active()).toBe(false);
+    });
+
+    test('a toast from a later task replaces them', () => {
+        globalThis.showError('a');
+        globalThis.showWarning('b');
+        vi.advanceTimersByTime(1);
+        globalThis.showSuccess('c');
+        expect(fakeEl.textContent).toBe('c');
+        vi.advanceTimersByTime(4000);
+        expect(fakeEl._active()).toBe(false);
+    });
+
+    test('a toast taken down in between is not brought back', () => {
+        globalThis.showError('a');
+        fakeEl.classList.remove('active');
+        globalThis.showWarning('b');
+        expect(fakeEl.textContent).toBe('b');
     });
 });
 

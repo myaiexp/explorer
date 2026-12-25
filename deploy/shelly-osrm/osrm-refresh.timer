@@ -1,15 +1,19 @@
 # deploy-host: shelly
 # Read by deploy/check-unit-drift.sh, which diffs this file against
 # /etc/systemd/system/ on that host every deploy. `local` is the VPS.
-# Trigger weekly OSRM-foot refresh at Sun 03:00 UTC.
+# Weekly OSRM-foot refresh, Monday 10:00 shelly time (Europe/Helsinki). By day,
+# because from 23:00 to 08:00 the machine caps every job to a fraction of one CPU
+# (helm docs/quiet-hosts.md): the build would run for hours, and the 04:00 updater
+# can reboot in the middle of it. Not at the weekend, when people plan walks: the
+# build takes every core on the machine that also answers the routes.
 [Unit]
 Description=Weekly OSRM-foot Finland data refresh
 
 [Timer]
-OnCalendar=Sun 03:00:00
+OnCalendar=Mon 10:00:00
 # Persistent intentionally OFF: catching up a missed weekly run on boot would
-# re-download Finland (~700 MB) and burn ~25 min preprocessing right after a
-# restart. Skip the missed run; the next Sunday is fine.
+# re-download Finland (~700 MB) and burn up to half an hour preprocessing right after a
+# restart. Skip the missed run; the next Monday is fine.
 Unit=osrm-refresh.service
 
 [Install]

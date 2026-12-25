@@ -50,6 +50,10 @@
             <div class="map-area">
                 <div id="map"></div>
                 <div class="notification" id="notification"></div>
+                <div class="loading" id="loading">
+                    <div class="loading-pulse"></div>
+                    <p>Finding your random destination…</p>
+                </div>
             </div>
 
             <!-- Controls panel -->
@@ -137,7 +141,7 @@
 
                     <label class="checkbox-option">
                         <input type="checkbox" id="winterMode">
-                        <span>Winter mode <span class="hint">(prefers plowed roads; affects road destinations and smart routing)</span></span>
+                        <span>Winter mode <span class="hint">(prefers plowed roads; affects road destinations and round trips)</span></span>
                     </label>
 
                     <label class="checkbox-option">
@@ -146,11 +150,6 @@
                     </label>
 
                     <button type="button" class="btn-ghost btn-full" id="pickDestBtn">Pick on map</button>
-
-                    <div class="loading" id="loading">
-                        <div class="loading-pulse"></div>
-                        <p>Finding your random destination...</p>
-                    </div>
 
                     <!-- Result card (inside panel) -->
                     <div class="result-card" id="resultPanel">

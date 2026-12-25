@@ -9,10 +9,18 @@ Canonical nginx snippets, systemd units, and the shelly OSRM-foot tree for Wande
 `deploy` pushes to every configured remote, and `shelly` (the bare repo the remote URL names) is one of them, so each land reaches shelly with no separate step. The VPS `deploy` restarts only `wander-api`; shelly's own `hooks/post-receive` does the rest. On a push to `master` it:
 
 1. checks `master` out into the shelly checkout (the `WorkingDirectory` in `wander-junctions.service`), on every push;
-2. diffs `junctions-cache/` between the commit recorded by the previous push (a `.last-deploy-sha` file in that checkout) and the new tip — the first push, with no marker, always counts as changed — then records the new tip;
-3. only when `junctions-cache/` changed: `pnpm install --frozen-lockfile`, `pnpm build`, and `sudo systemctl restart wander-junctions`.
+2. diffs `junctions-cache/` between the last push that succeeded (a `.last-deploy-sha` file in that checkout) and the new tip; with no marker, or one naming an unknown commit, it counts as changed;
+3. only when `junctions-cache/` changed: `pnpm install --frozen-lockfile`, `pnpm build`, and `sudo systemctl restart wander-junctions`;
+4. records the new tip. A failed step 3 stops before this, so the next push tries it again.
 
-The hook lives only in shelly's bare repo: it is not committed here, and neither drift check compares it, so read it on shelly before relying on anything beyond the above. It never installs the unit — see **Config drift**.
+The hook is `deploy/post-receive`. A push does not update it: after a change, copy it over, and `check-hook-drift.sh` fails the deploy until that is done. It never installs the unit — see **Config drift**.
+
+```bash
+scp -p deploy/post-receive shelly:wander.git/hooks/post-receive.new
+ssh shelly 'mv wander.git/hooks/post-receive.new wander.git/hooks/post-receive'
+```
+
+Two steps, because a push that runs the hook while scp is writing it would run half a script.
 
 The project was renamed `explorer` → `wander` (2026-09-01). The webroot is `/var/www/html/wander`. Design docs under `docs/plans/` predate the rename and still say `explorer` throughout — they are records of what was built, not current state.
 
@@ -36,7 +44,9 @@ The project was renamed `explorer` → `wander` (2026-09-01). The webroot is `/v
 - `install-wander-junctions.sh` — idempotent shelly installer for that unit + user.
 - `check-unit-drift.sh` — diffs every committed unit against the copy installed on its `# deploy-host:`. Run by `scripts/post-deploy.sh`; pinned by `tests/unit-drift.test.js`.
 - `check-nginx-drift.sh` — the same check for the nginx snippets, whose comparison differs enough to be its own script (see **Config drift** below). Run by `scripts/post-deploy.sh`; pinned by `tests/nginx-drift.test.js`.
-- `lib/read-installed.sh` — the installed-copy read both drift scripts source: local or bounded ssh, and the exit codes that tell MISSING, unreachable and ERROR apart. Pinned through both scripts by `tests/drift-remote-read.test.js`.
+- `post-receive` — shelly's git hook, see **Junctions-cache on shelly**. Pinned by `tests/shelly-post-receive.test.js`.
+- `check-hook-drift.sh` — compares that hook with the installed copy, byte for byte. Run by `scripts/post-deploy.sh`; pinned by `tests/hook-drift.test.js`.
+- `lib/read-installed.sh` — the installed-copy read every drift script sources: local or bounded ssh, and the exit codes that tell MISSING, unreachable and ERROR apart. Pinned through all of them by `tests/drift-remote-read.test.js`.
 - `shelly-osrm/` — self-hosted OSRM-foot on shelly: the pinned osrm-backend image, the weekly refresh that builds each set with it, and the unit that serves each set with the image recorded in its `osrm.env` stamp. Its own README covers the stamp contract and how to upgrade.
 - `shelly-overpass/` — self-hosted Overpass API (pinned `wiktorn/overpass-api` container over the Geofabrik Finland extract) on shelly's `127.0.0.1:5002`, the upstream `wander-junctions` queries before falling back to public Overpass. Unit + installer + its own README. Loopback-only: junctions-cache runs natively on that host and is the sole consumer.
 
@@ -44,9 +54,9 @@ The project was renamed `explorer` → `wander` (2026-09-01). The webroot is `/v
 
 **A unit change is not deployed until you install it, and `check-unit-drift.sh` is what tells you.** `deploy` and the shelly hook restart units but never install them, and the unit tests (`server/tests/wander-api-service.test.ts`, `junctions-cache/tests/wander-junctions-service.test.ts`) read the *repo* copy — they prove the intent, never the deployment.
 
-So `scripts/post-deploy.sh` runs `check-unit-drift.sh` on every deploy: it diffs each `*.service`/`*.timer`/`*.socket` under `deploy/` plus every `<unit>.d/*.conf` drop-in, against `/etc/systemd/system/` on the host that unit's own `# deploy-host:` header names (`local` = VPS, otherwise an ssh destination). Both sides drop what systemd ignores first — `#`/`;` comment lines, blank lines, trailing whitespace — so a comment-only edit is not DRIFT. A drop-in installed on the host that the repo does not commit as `deploy/<unit>.d/*.conf` is DRIFT, named in the report (`check-nginx-drift.sh` skips those dirs). A unit added later joins the check automatically; one with no header **fails** rather than being skipped, since opt-in would reproduce the same silence. DRIFT, MISSING and a read ERROR (any ssh status that is neither the remote "no such file" sentinel nor a connection failure) fail the hook; an unreachable host only warns, because ssh being down is not evidence about drift. Both scripts read remote copies through `deploy/lib/read-installed.sh`, which wraps ssh in GNU `timeout` (20 s): `ConnectTimeout` starts after `getaddrinfo`, so without it a dead resolver holds the hook for as long as the lookup takes. A host that times out or refuses is dialled once per run, not once per file. It reports — installing stays deliberate, since a unit change usually wants its installer (users, state migration).
+So `scripts/post-deploy.sh` runs `check-unit-drift.sh` on every deploy: it diffs each `*.service`/`*.timer`/`*.socket` under `deploy/` plus every `<unit>.d/*.conf` drop-in, against `/etc/systemd/system/` on the host that unit's own `# deploy-host:` header names (`local` = VPS, otherwise an ssh destination). Both sides drop what systemd ignores first — `#`/`;` comment lines, blank lines, trailing whitespace — so a comment-only edit is not DRIFT. A drop-in installed on the host that the repo does not commit as `deploy/<unit>.d/*.conf` is DRIFT, named in the report (`check-nginx-drift.sh` skips those dirs). A unit added later joins the check automatically; one with no header **fails** rather than being skipped, since opt-in would reproduce the same silence. DRIFT, MISSING and a read ERROR (any ssh status that is neither the remote "no such file" sentinel nor a connection failure) fail the hook; an unreachable host only warns, because ssh being down is not evidence about drift. The drift scripts read remote copies through `deploy/lib/read-installed.sh`, which wraps ssh in GNU `timeout` (20 s): `ConnectTimeout` starts after `getaddrinfo`, so without it a dead resolver holds the hook for as long as the lookup takes. A host that times out or refuses is dialled once per run, not once per file. It reports — installing stays deliberate, since a unit change usually wants its installer (users, state migration).
 
-The nginx snippets have the same gap and get the same treatment from `check-nginx-drift.sh`, which the hook runs straight after (both always run, then one combined exit, so neither report hides behind the other). The comparison is different enough to be its own script: a unit is a whole file, while most of these are *fragments* embedded in `sites-enabled/default`, a vhost shared with every other project on the box. So each conf declares its host and its install path, and the **verb names the comparison**:
+The nginx snippets have the same gap and get the same treatment from `check-nginx-drift.sh`, which the post-deploy hook runs straight after (every check always runs, then one combined exit, so no report hides behind another). The comparison is different enough to be its own script: a unit is a whole file, while most of these are *fragments* embedded in `sites-enabled/default`, a vhost shared with every other project on the box. So each conf declares its host and its install path, and the **verb names the comparison**:
 
 | header | shape | comparison |
 | --- | --- | --- |

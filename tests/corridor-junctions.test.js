@@ -132,6 +132,15 @@ describe('fetchCorridorJunctions', () => {
         expect(maxLng).toBeGreaterThan(destLng);
     });
 
+    test('a budget past the 50 km radius limit is sent as the limit, with the whole corridor', async () => {
+        const f = installJunctionsFetch();
+        await fetchCorridorJunctions(60, 24, 60.3, 24.1, 1, 80, null, false);
+
+        const body = bodyOf(f);
+        expect(body.maxKm).toBe(50);
+        expect(Number(body.bbox.split(',')[2])).toBeGreaterThan(60.3);
+    });
+
     test('uses the junctions-cache pool timeout, not the 20s fetch default', async () => {
         const spy = vi.spyOn(globalThis, 'fetchWithTimeout');
         installJunctionsFetch();

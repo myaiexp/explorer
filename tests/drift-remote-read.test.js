@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Pins deploy/lib/read-installed.sh through both drift scripts — how a remote
+ * Pins deploy/lib/read-installed.sh through every drift script — how a remote
  * read's outcome maps to ok / MISSING / unreachable / ERROR (idea #6279).
  *
  * ssh's ConnectTimeout starts after getaddrinfo, so a dead resolver used to
@@ -18,7 +18,7 @@ import { execDriftScript, installSsh } from './helpers/drift-exec.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Each script's seams and header shape, so one set of cases drives both.
+// Each script's seams and header shape, so one set of cases drives them all.
 const SCRIPTS = [
     {
         name: 'check-unit-drift.sh',
@@ -32,6 +32,16 @@ const SCRIPTS = [
             `c${n}.conf`,
             `# deploy-host: ${host}\n# deploy-as: /etc/nginx/c${n}.conf\nlocation / { return 204; }\n`,
         ],
+    },
+    {
+        name: 'check-hook-drift.sh',
+        env: (dir) => ({ HOOK_SRC_DIR: join(dir, 'src'), HOOK_ROOT_PREFIX: join(dir, 'installed') }),
+        file: (n, host) => [
+            `h${n}/post-receive`,
+            `#!/bin/sh\n# deploy-host: ${host}\n# deploy-as: /r${n}.git/hooks/post-receive\n`,
+        ],
+        // The remote read says first whether git would run the file.
+        served: (body) => `runs\n${body}`,
     },
 ];
 
@@ -48,7 +58,9 @@ describe.each(SCRIPTS)('$name remote reads', (s) => {
 
     function add(n, host = 'remote-host') {
         const [name, body] = s.file(n, host);
-        writeFileSync(join(dir, 'src', name), body);
+        const path = join(dir, 'src', name);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, body);
         return name;
     }
 
@@ -112,7 +124,7 @@ describe.each(SCRIPTS)('$name remote reads', (s) => {
     test('a reachable host serving the repo copy is ok', () => {
         const name = add(1);
         const body = s.file(1, 'remote-host')[1];
-        writeFileSync(join(dir, 'served'), body);
+        writeFileSync(join(dir, 'served'), s.served?.(body) ?? body);
         const { code, out } = run(`cat '${join(dir, 'served')}'`);
         expect(out).toMatch(new RegExp(`${name.replace('.', '\\.')}\\s+ok`));
         expect(code).toBe(0);

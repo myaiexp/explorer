@@ -80,7 +80,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `loop-builders.js` | `loop-builders.test.js`, `junction-loop.test.js` (shared setup: `helpers/loop-builders-suite.js`) |
 | `geometry.js` | `geometry.test.js`, `loop-vias.test.js` |
 | `cloud-backup-ui.js` | `cloud-backup-ui.test.js` |
-| `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
+| `overpass.js` | `overpass.test.js`, `corridor-junctions.test.js`, `pool-radius-limit.test.js` (query building / element parsing moved to `junctions-cache/tests/overpass-pools.test.ts`) |
 | `route-view.js` | `route-view.test.js`, `route-view-elevation.test.js`, and the visited-button derivation in `mark-visited.test.js` (shared setup: `helpers/route-view-suite.js`, whose panel markup is the real page's) |
 | `route-options.js` | `route-options.test.js` |
 | `screening.js` | `screening.test.js` (the reachability filter), `screening-cap-pool.test.js` (candidate-pool down-sampling) |
@@ -92,7 +92,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `sync-outbox.js`, `sync-quota-hold.js` | no own file — `sync-flush-tabs.test.js` (queue changed by another tab, flush lock), `sync-flush-quota.test.js` (409 and 507 hold and retry) |
 | `sync-consent.js` | `sync-tabs.test.js` (consent record changed by another tab), and the toast half in `cloud-backup-ui.test.js` |
 | `sync-delete.js` | no own file — `sync.test.js` (`WanderSync.deleteAccount`), `sync-tabs.test.js` (deleting while another tab changes the consent record) |
-| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
+| `sync-init.js` | no own file — loaded through `loadScripts('sync')`; the load-time cases are in `sync.test.js`, a link without a usable token in `sync-bare-link.test.js`, the Case 2 merge against the outbox in `sync-outbox-merge.test.js`, an adopt whose restore or consent write fails in `sync-restore.test.js` |
 | `result-panel.js`, `session-state.js` | no own file — loaded for real by `mark-visited.test.js`, `spread-control.test.js` and, through `route-view`, `route-view.test.js` |
 
 ## Sync harness
@@ -136,7 +136,7 @@ Dominant convention, not a hard rule:
 
 The `.unit.` marker keeps same-named unit/integration pairs distinct at a glance (`src/routes/sections-*.unit.test.ts`, one per section family, vs `server/tests/sections.test.ts`). Import's unit file is `src/routes/import-validators.unit.test.ts`, not `import.unit.test.ts` — it covers the extracted validators, while `server/tests/import.test.ts` is the real-DB route and `server/tests/import-transaction.test.ts` its replace transaction (rollback, row cap).
 
-A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `entry.test.ts` runs the two systemd entry files with `dotenv/config` and `createDb` mocked, because importing either one otherwise opens production; `rate-limit-buckets.test.ts` and `bucket-sweeper.test.ts` run the rate-limit middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard; `typecheck-coverage.test.ts` and `wander-api-service.test.ts` read config files (the tsconfigs; the systemd unit and socket and the nginx conf). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts`.
+A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `build-script.test.ts` runs `scripts/build.sh` in a scratch directory; `entry.test.ts` runs the two systemd entry files with `dotenv/config` and `createDb` mocked, because importing either one otherwise opens production; `rate-limit-buckets.test.ts` and `bucket-sweeper.test.ts` run the rate-limit middleware with no Postgres; `test-db.test.ts` pins the `*_test` URL guard; `typecheck-coverage.test.ts` and `wander-api-service.test.ts` read config files (the tsconfigs; the systemd unit and socket and the nginx conf). Wordlists vs the client `USERNAME_RE` live in `src/username.unit.test.ts`.
 
 ### Shared server fixtures
 

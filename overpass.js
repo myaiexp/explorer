@@ -24,6 +24,11 @@
 // has to reach Overpass.
 const POOL_TIMEOUT_MS = 60000;
 
+// The widest radius the service accepts around a start; past it, it answers 400.
+// The form allows a 100 km walk, so requests are cut to this. Twin of MAX_RADIUS_KM
+// in junctions-cache/src/lib/parse-request.ts, pinned by tests/pool-radius-limit.test.js.
+const MAX_SERVICE_RADIUS_KM = 50;
+
 // POST to junctions-cache and hand back the parsed JSON. Every non-2xx throws
 // the same busy error: a 400, a 413, a 429 and a 502 are all "try again" to a walker.
 async function postJunctionsCache(path, body) {
@@ -38,7 +43,10 @@ async function postJunctionsCache(path, body) {
     return response.json();
 }
 
-// POST a pool request and hand back the raw candidate array.
+// POST a pool request for the ring between minKm and maxKm around the start and
+// hand back the raw candidate array. A ring that reaches past the service's limit
+// is searched up to it, since a nearer destination is still within the budget; one
+// that starts at the limit or beyond holds nothing the service can find.
 //
 // The reject-vs-empty distinction is load-bearing: resolveCandidatePool has
 // separate branches (and separate progress messages) for "the lookup failed"
@@ -47,8 +55,11 @@ async function postJunctionsCache(path, body) {
 // pool. A 200 whose body somehow carries no candidates array is read as an
 // empty pool rather than an error: "nothing nearby, using a random point" is
 // the better failure for a walker than no walk at all.
-async function fetchCandidatePool(path, body) {
-    const data = await postJunctionsCache(path, body);
+async function fetchCandidatePool(path, { minKm, maxKm, ...rest }) {
+    if (minKm >= MAX_SERVICE_RADIUS_KM) return [];
+    const data = await postJunctionsCache(path, {
+        ...rest, minKm, maxKm: Math.min(maxKm, MAX_SERVICE_RADIUS_KM),
+    });
     return Array.isArray(data.candidates) ? data.candidates : [];
 }
 
@@ -83,7 +94,7 @@ async function fetchRoadsInRadius(startLat, startLng, minKm, maxKm, winterMode =
 const MAX_STAND_IN_KM = 3;
 
 function corridorRadiusKm(startLat, startLng, destLat, destLng, offsetKm, maxKm) {
-    if (Number.isFinite(maxKm) && maxKm > 0) return maxKm;
+    if (Number.isFinite(maxKm) && maxKm > 0) return Math.min(maxKm, MAX_SERVICE_RADIUS_KM);
     const reachKm = haversineKm(startLat, startLng, destLat, destLng) + offsetKm;
     return Math.min(MAX_STAND_IN_KM, Math.max(1, Math.ceil(reachKm)));
 }
@@ -94,7 +105,7 @@ function corridorRadiusKm(startLat, startLng, destLat, destLng, offsetKm, maxKm)
 // maxKm is the caller's budget (passed in, never read from the DOM) so
 // the cache key matches the radius the caller works in. A corridor may reach past
 // it (a pick-on-map destination, or a reroute after max distance was lowered);
-// send the budget as it is, because the service covers that case from the bbox.
+// send the budget anyway, because the service covers that case from the bbox.
 // Widening the radius here would square the area it has to fetch.
 async function fetchCorridorJunctions(startLat, startLng, destLat, destLng, offsetKm, maxKm, onProgress, winterMode = false) {
     const minLat = Math.min(startLat, destLat);
@@ -120,6 +131,7 @@ async function fetchCorridorJunctions(startLat, startLng, destLat, destLng, offs
 // window. That evaluator is function-scoped and does not hoist these
 // declarations onto globalThis.
 globalThis.POOL_TIMEOUT_MS = POOL_TIMEOUT_MS;
+globalThis.MAX_SERVICE_RADIUS_KM = MAX_SERVICE_RADIUS_KM;
 globalThis.fetchCandidatePool = fetchCandidatePool;
 globalThis.fetchPOIsInRadius = fetchPOIsInRadius;
 globalThis.fetchRoadsInRadius = fetchRoadsInRadius;
