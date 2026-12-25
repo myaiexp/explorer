@@ -1,5 +1,5 @@
 // The scheduled storage check: it fails, and so pages, before writes are refused
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,6 +29,17 @@ describe('checkStorage', () => {
   });
 });
 
+// REINDEX keeps an entry for every row some snapshot may still need, and a snapshot
+// reaches back to the oldest transaction open in any database of the cluster. Another
+// project's suite on this host holds one for seconds at a time.
+async function untilRemovable(xid: string): Promise<void> {
+  await vi.waitFor(async () => {
+    const { rows } = await db.execute(sql`
+      SELECT pg_snapshot_xmin(pg_current_snapshot()) > ${xid}::xid8 AS removable`);
+    expect(rows[0]).toEqual({ removable: true });
+  }, { timeout: 50_000, interval: 50 });
+}
+
 // Deleting most rows leaves index pages with an entry or two each. Postgres neither
 // merges them nor counts them against any account.
 describe('a database over the warning size because of sparse indexes', () => {
@@ -40,8 +51,11 @@ describe('a database over the warning size because of sparse indexes', () => {
     await db.execute(sql`
       INSERT INTO saved_locations (id, username, label, value)
       SELECT lpad(i::text, 128, '0'), ${username}, 'a', 'b' FROM generate_series(1, 10000) i`);
-    await db.execute(sql`DELETE FROM saved_locations WHERE id::int % 40 <> 0`);
-  });
+    const { rows } = await db.execute<{ xid: string }>(sql`
+      WITH gone AS (DELETE FROM saved_locations WHERE id::int % 40 <> 0)
+      SELECT pg_current_xact_id()::text AS xid`);
+    await untilRemovable(rows[0]!.xid);
+  }, 60_000);
 
   test('is brought back under it by rebuilding them, without paging', async () => {
     const bloated = await databaseBytes(db);
