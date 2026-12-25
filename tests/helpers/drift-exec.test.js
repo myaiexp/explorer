@@ -11,6 +11,7 @@
  */
 import { test, expect, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
@@ -18,8 +19,10 @@ import { tmpdir } from 'node:os';
 import { execDriftScript, DRIFT_SUBPROCESS_TIMEOUT_MS, installFailingSsh } from './drift-exec.js';
 
 // TASK_COMM_LEN is 16 including the trailing NUL, so the marker is under 16 chars
-// and pgrep -x matches the hanging process by this name alone.
-const MARKER = 'wander-drift-h';
+// and pgrep -x matches the hanging process by this name alone. pgrep sees the
+// whole machine, so the name is random per run: afterEach kills every match, and
+// a fixed name would match the marker of a suite running in another worktree.
+const MARKER = `wdh-${randomBytes(4).toString('hex')}`;
 // This file lives in tests/helpers/, so one level up is the tests directory.
 const TESTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
