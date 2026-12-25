@@ -41,7 +41,7 @@ type Reply = { status: number; body: any };
 
 describe('a client flooding distinct lookups', () => {
     // Every Overpass call hangs until the test releases it.
-    async function flooded(count: number) {
+    async function flooded(count: number, clientOf: (i: number) => string = () => FLOODER) {
         const server = await loadServer();
         const release: Array<() => void> = [];
         const hang = <T>(value: T) => () => new Promise<T>(resolve => { release.push(() => resolve(value)); });
@@ -49,7 +49,7 @@ describe('a client flooding distinct lookups', () => {
         server.junctionsMock.mockImplementation(hang([]));
         const replies: Reply[] = [];
         const requests = Array.from({ length: count }, (_, i) =>
-            post(server.fetch, '/roads', poolBody(i), { client: FLOODER }).then(r => { replies.push(r); }));
+            post(server.fetch, '/roads', poolBody(i), { client: clientOf(i) }).then(r => { replies.push(r); }));
         await settle();
         const drain = async () => {
             while (release.length) {
@@ -70,6 +70,19 @@ describe('a client flooding distinct lookups', () => {
         expect(JSON.stringify(refusals)).not.toContain(FLOODER);
         await drain();
         expect(replies.filter(r => r.status === 200)).toHaveLength(PER_CLIENT);
+    });
+
+    // Seven /64s with four lookups each would otherwise fill all 26 places.
+    test('has one share across every /64 of its IPv6 /48, and leaves another /48 its own', async () => {
+        const { fetch, queryMock, replies, drain } = await flooded(28, i => `2001:db8:7:${(i % 7) + 1}::1`);
+        expect(replies.map(r => r.status)).toEqual(Array(28 - PER_CLIENT).fill(429));
+        queryMock.mockResolvedValue([]);
+        const neighbour = await Promise.race([
+            post(fetch, '/roads', poolBody(500), { client: '2001:db8:8:1::1' }),
+            settle().then(() => 'still waiting' as const),
+        ]);
+        expect(neighbour).toMatchObject({ status: 200, body: { cache: 'miss' } });
+        await drain();
     });
 
     test('leaves a slot free, so another client\'s miss runs at once', async () => {
