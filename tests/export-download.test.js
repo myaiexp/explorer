@@ -4,54 +4,40 @@
  * visits-io.js exportVisits that now reuses it (DRY, blob-download
  * single-sourced). Both are non-module browser scripts; helpers/load.js
  * evaluates them (plus visits-io's visit-shape dependency) in the jsdom realm.
- * jsdom lacks URL.createObjectURL and <a>.click, so we stub both: the former
- * captures the Blob (the file's contents), the latter the resolved filename.
+ * helpers/download-stub.js captures the file's name and contents.
  * storage.js and session.js are real too, so the backup round trip runs from a
  * recorded walk's own shape to the row that import stores.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installDownloadStub } from './helpers/download-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 // index.html's order.
 loadScripts('storage', 'session', 'export', 'visits-io');
 
-let lastDownload;
-let lastBlob;
+let download;
 
 beforeEach(() => {
-    lastDownload = null;
-    lastBlob = null;
     localStorage.clear();
     vi.restoreAllMocks();
-    URL.createObjectURL = vi.fn((blob) => {
-        lastBlob = blob;
-        return 'blob:stub';
-    });
-    URL.revokeObjectURL = vi.fn();
-    // Capture the <a download> the triggerDownload path clicks, without navigating.
-    const realCreate = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-        const el = realCreate(tag);
-        if (tag === 'a') el.click = () => { lastDownload = el.download; };
-        return el;
-    });
+    download = installDownloadStub();
 });
 
 describe('triggerDownload filename resolution', () => {
     test('sanitizes name → <slug>.<ext> when no explicit filename', () => {
         globalThis.triggerDownload('data', 'Wander Route!!', 'gpx', 'application/gpx+xml');
-        expect(lastDownload).toBe('wander-route.gpx');
+        expect(download.name).toBe('wander-route.gpx');
     });
 
     test('empty/garbage name falls back to route.<ext>', () => {
         globalThis.triggerDownload('data', '@@@', 'fit', 'application/vnd.ant.fit');
-        expect(lastDownload).toBe('route.fit');
+        expect(download.name).toBe('route.fit');
     });
 
     test('explicit filename is used verbatim (bypasses the sanitizer)', () => {
         globalThis.triggerDownload('data', 'ignored', 'json', 'application/json', 'walks-2026-07-18.json');
-        expect(lastDownload).toBe('walks-2026-07-18.json');
+        expect(download.name).toBe('walks-2026-07-18.json');
     });
 });
 
@@ -72,8 +58,8 @@ describe('exportVisits', () => {
     test('downloads a date-stamped JSON file', () => {
         writeStoredArray(VISITS_KEY, [walk()]);
         globalThis.exportVisits();
-        expect(lastDownload).toMatch(/^walks-\d{4}-\d{2}-\d{2}\.json$/);
-        expect(lastBlob.type).toBe('application/json');
+        expect(download.name).toMatch(/^walks-\d{4}-\d{2}-\d{2}\.json$/);
+        expect(download.blob.type).toBe('application/json');
     });
 
     test('the file holds every stored visit, unchanged and in order', async () => {
@@ -84,7 +70,7 @@ describe('exportVisits', () => {
         const visits = [walk(), oneWay, walk({ returnRouteCoords: null })];
         writeStoredArray(VISITS_KEY, visits);
         globalThis.exportVisits();
-        expect(JSON.parse(await lastBlob.text())).toEqual(visits);
+        expect(JSON.parse(await download.blob.text())).toEqual(visits);
     });
 
     test('importing the exported file into empty storage restores the same rows', async () => {
@@ -97,7 +83,7 @@ describe('exportVisits', () => {
         for (const name of ['maybeRequestConsent', 'updateVisitedCounter',
             'renderVisitedLayer']) globalThis[name] = vi.fn();
 
-        const result = applyImportedVisits(JSON.parse(await lastBlob.text()));
+        const result = applyImportedVisits(JSON.parse(await download.blob.text()));
 
         expect(result).toEqual({ added: 2, skipped: 0 });
         expect(getVisits()).toEqual(visits);
@@ -107,7 +93,7 @@ describe('exportVisits', () => {
         const { errors } = installToastStubs();
         globalThis.exportVisits();
         expect(errors).toHaveLength(1);
-        expect(lastDownload).toBeNull();
-        expect(lastBlob).toBeNull();
+        expect(download.name).toBeNull();
+        expect(download.blob).toBeNull();
     });
 });

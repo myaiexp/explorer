@@ -10,9 +10,8 @@ import { beforeEach, describe, test, expect, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import {
     installSyncLifecycle, serverTrip, drainFlushPump, seedSync, OUTBOX_KEY,
-    createAccountRoutes, sentRequests, storedSection, consentRecord,
+    createAccountRoutes, parkRequest, sentRequests, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 import { quotaError } from './helpers/storage-faults.js';
 
 installSyncLifecycle();
@@ -25,21 +24,15 @@ const store = (key, rows) => localStorage.setItem(key, JSON.stringify(rows));
 async function acceptUntilImport(sections) {
     seedSync({
         stored: Object.fromEntries(Object.entries(sections).map(([key, rows]) => [key, JSON.stringify(rows)])),
-        routes: createAccountRoutes(),
     });
-    const answer = global.fetch;
-    let respond;
-    let sent;
-    global.fetch = vi.fn((url, opts) => {
-        if (url.endsWith('/import')) {
-            sent = JSON.parse(opts.body);
-            return new Promise((resolve) => { respond = (status) => resolve(jsonResponse({}, { status })); });
-        }
-        return url.startsWith(API) ? Promise.resolve(jsonResponse({}, { status: 204 })) : answer(url, opts);
+    const { started, release } = parkRequest({
+        method: 'POST', path: API + '/import',
+        routes: { ...createAccountRoutes(), '*': { status: 204 } },
     });
     const accepting = window.WanderSync.accept();
-    await vi.waitFor(() => expect(respond).toBeDefined());
-    return { accepting, respond, sent };
+    await started;
+    const sent = sentRequests().find(({ path }) => path === API + '/import').body;
+    return { accepting, respond: (status) => release({ status }), sent };
 }
 
 // The requests about single rows, as [method, section/id, body].

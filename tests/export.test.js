@@ -12,17 +12,15 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
+import { installDownloadStub } from './helpers/download-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 loadScripts('export');
 
-let lastDownload;
-let lastBlob;
+let download;
 let errors;
 
 beforeEach(() => {
-    lastDownload = null;
-    lastBlob = null;
     document.body.innerHTML = '<div id="fitModal" class="modal-backdrop"></div>';
 
     vi.restoreAllMocks();
@@ -32,17 +30,7 @@ beforeEach(() => {
     globalThis.FitCoursePoints = { osrmStepsToCoursePoints: vi.fn((_coords, [step]) => [step]) };
     globalThis.FitEncoder = { encodeCourse: vi.fn(() => new Uint8Array([1, 2, 3])) };
 
-    URL.createObjectURL = vi.fn((blob) => {
-        lastBlob = blob;
-        return 'blob:stub';
-    });
-    URL.revokeObjectURL = vi.fn();
-    const realCreate = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-        const el = realCreate(tag);
-        if (tag === 'a') el.click = () => { lastDownload = el.download; };
-        return el;
-    });
+    download = installDownloadStub();
 });
 
 describe('mergeRouteCoords', () => {
@@ -91,7 +79,7 @@ describe('mergeRouteCoords', () => {
 describe('exportGPX', () => {
     test('no-ops with no session', () => {
         exportGPX();
-        expect(lastDownload).toBeNull();
+        expect(download.name).toBeNull();
         expect(errors).toEqual([]);
     });
 
@@ -101,7 +89,7 @@ describe('exportGPX', () => {
         });
         exportGPX();
         expect(errors).toEqual(['No route data to export.']);
-        expect(lastDownload).toBeNull();
+        expect(download.name).toBeNull();
     });
 
     test('strips <>& from destName rather than escaping them, and emits one trkpt per merged coord', async () => {
@@ -112,7 +100,7 @@ describe('exportGPX', () => {
         });
         exportGPX();
 
-        const xml = await lastBlob.text();
+        const xml = await download.blob.text();
         const name = xml.match(/<name>(.*)<\/name>/)[1];
         // Stripped, not escaped: <>& are gone rather than turned into entities.
         expect(name).toBe('Lake A  B');
@@ -120,7 +108,7 @@ describe('exportGPX', () => {
         expect(xml).not.toContain('&amp;');
         expect(xml).not.toContain('&lt;');
         expect(xml.match(/<trkpt /g)).toHaveLength(3);
-        expect(lastDownload).toBe('lake-a-b.gpx');
+        expect(download.name).toBe('lake-a-b.gpx');
     });
 
     test('falls back to Wander route when destName is missing', async () => {
@@ -128,10 +116,10 @@ describe('exportGPX', () => {
             routeCoords: [[62.1, 25.7], [62.2, 25.8]],
         });
         exportGPX();
-        const xml = await lastBlob.text();
+        const xml = await download.blob.text();
         expect(xml).toContain('<name>Wander route</name>');
         expect(xml.match(/<trkpt /g)).toHaveLength(2);
-        expect(lastDownload).toBe('wander-route.gpx');
+        expect(download.name).toBe('wander-route.gpx');
     });
 });
 
@@ -179,7 +167,7 @@ describe('confirmFITExport', () => {
     test('errors and downloads nothing with no session', async () => {
         await confirmFITExport();
         expect(errors).toEqual(['Generate a route first.']);
-        expect(lastDownload).toBeNull();
+        expect(download.name).toBeNull();
         expect(FitEncoder.encodeCourse).not.toHaveBeenCalled();
     });
 
@@ -188,7 +176,7 @@ describe('confirmFITExport', () => {
         document.getElementById('fitModal').classList.add('active');
         await confirmFITExport();
         expect(errors).toEqual(['No route data to export.']);
-        expect(lastDownload).toBeNull();
+        expect(download.name).toBeNull();
         expect(FitEncoder.encodeCourse).not.toHaveBeenCalled();
         expect(document.getElementById('fitModal').classList.contains('active')).toBe(false);
     });
@@ -202,7 +190,7 @@ describe('confirmFITExport', () => {
         await confirmFITExport();
 
         expect(errors).toEqual([]);
-        expect(lastDownload).toBe('park-x.fit');
+        expect(download.name).toBe('park-x.fit');
         expect(FitEncoder.encodeCourse).toHaveBeenCalledTimes(1);
         const arg = FitEncoder.encodeCourse.mock.calls[0][0];
         expect(arg.elevations).toBeNull();
@@ -220,7 +208,7 @@ describe('confirmFITExport', () => {
         globalThis.fetchElevations = vi.fn(() => Promise.resolve(elev));
         await confirmFITExport();
         expect(FitEncoder.encodeCourse.mock.calls[0][0].elevations).toBe(elev);
-        expect(lastDownload).toBe('park-x.fit');
+        expect(download.name).toBe('park-x.fit');
     });
 
     test('drops elevations whose length does not match the exported coords', async () => {
@@ -232,7 +220,7 @@ describe('confirmFITExport', () => {
         globalThis.fetchElevations = vi.fn(() => Promise.resolve([11, 22]));
         await confirmFITExport();
         expect(FitEncoder.encodeCourse.mock.calls[0][0].elevations).toBeNull();
-        expect(lastDownload).toBe('park-x.fit');
+        expect(download.name).toBe('park-x.fit');
     });
 
     // The suites above stub fetchElevations to matching-length
@@ -257,6 +245,6 @@ describe('confirmFITExport', () => {
         expect(arg.coords).toHaveLength(n);
         expect(arg.elevations).toHaveLength(n);
         expect(arg.elevations[0]).toBe(50);
-        expect(lastDownload).toBe('park-x.fit');
+        expect(download.name).toBe('park-x.fit');
     });
 });

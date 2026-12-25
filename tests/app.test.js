@@ -30,7 +30,6 @@ const STUB_NAMES = [
 ];
 
 let initDeferred;
-let initPromise;
 let menuCallsAtLoad;
 
 beforeAll(() => {
@@ -41,10 +40,8 @@ beforeAll(() => {
     for (const name of STUB_NAMES) {
         globalThis[name] = vi.fn();
     }
-    initPromise = new Promise((resolve) => {
-        initDeferred = { resolve };
-    });
-    globalThis.WanderSync = { init: vi.fn(() => initPromise) };
+    initDeferred = Promise.withResolvers();
+    globalThis.WanderSync = { init: vi.fn(() => initDeferred.promise) };
 
     loadScripts('poi-types', 'settings');
     vi.spyOn(globalThis, 'restoreSettings');
@@ -104,7 +101,7 @@ describe('app.js composition root', () => {
     test('init().finally calls updateSyncMenu once init settles', async () => {
         const before = updateSyncMenu.mock.calls.length;
         initDeferred.resolve();
-        await initPromise;
+        await initDeferred.promise;
         expect(updateSyncMenu.mock.calls.length).toBe(before + 1);
     });
 

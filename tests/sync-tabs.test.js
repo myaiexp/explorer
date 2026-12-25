@@ -8,11 +8,11 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, initSync, setupAccepted, drainFlushPump, acceptedRecord, accountBody,
-    serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
+    installSyncLifecycle, initSync, setupAccepted, okFetch, drainFlushPump, acceptedRecord,
+    accountBody, serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
 } from './helpers/sync-harness.js';
 import {
-    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores, okFetch,
+    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
 } from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();

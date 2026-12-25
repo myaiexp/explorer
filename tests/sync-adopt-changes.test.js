@@ -6,9 +6,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, seedSync, drainFlushPump, serverTrip, accountBody, switchPage,
-    storedSection, sentRequests, outbox, OTHER_ACCOUNT,
+    parkRequest, storedSection, sentRequests, outbox, OTHER_ACCOUNT,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 import { failSetItem } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 import { loadScripts } from './helpers/load.js';
@@ -26,12 +25,10 @@ const writes = () => sentRequests().filter((r) => r.method !== 'GET')
 function openLink({ stored = {} } = {}) {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     seedSync({ ...switchPage(), stored, routes: undefined });
-    const parked = Promise.withResolvers();
-    global.fetch = vi.fn((_url, { method }) => (
-        method === 'GET' ? parked.promise : Promise.resolve(jsonResponse({}, { status: 204 }))));
+    const { release } = parkRequest({ method: 'GET', path: '/wander/api/' + OTHER_ACCOUNT.username });
     const settled = window.WanderSync.init();
-    return async (body, status = 200) => {
-        parked.resolve(jsonResponse(body, { status }));
+    return async (reply) => {
+        release(reply);
         await settled;
         await drainFlushPump();
     };
@@ -90,7 +87,7 @@ describe('a row saved while the link is loading', () => {
     });
 
     test.each([
-        ['the download fails', (finish) => finish({}, 500)],
+        ['the download fails', (finish) => finish({ status: 500 })],
         ['the account cannot be bound', (finish) => {
             failSetItem((key) => key === CONSENT_KEY);
             return finish(accountBody({ history: [theirs] }));

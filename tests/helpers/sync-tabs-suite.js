@@ -3,8 +3,6 @@
  * (sync-tabs, sync-tabs-race and sync-adopt-changes).
  */
 
-import { vi } from 'vitest';
-import { jsonResponse } from './fetch-stub.js';
 import { ACCOUNT } from './sync-harness.js';
 
 /** The localStorage key of the consent record. */
@@ -23,8 +21,4 @@ export const state = () => window.WanderSync.getState();
 export function otherTabStores(raw, { announce = true } = {}) {
     if (raw === null) localStorage.removeItem(CONSENT_KEY); else localStorage.setItem(CONSENT_KEY, raw);
     if (announce) window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
-}
-
-export function okFetch() {
-    global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
 }

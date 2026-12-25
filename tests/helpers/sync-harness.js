@@ -5,17 +5,17 @@
  *
  * The sync source modules are non-module IIFEs that register globals, so every
  * suite that drives WanderSync needs the same realm setup: run the scripts in
- * the jsdom global context, seed location + localStorage, stub fetch. That setup
- * lives here so each suite's bootstrap is `installSyncLifecycle()` plus whatever
- * it actually asserts.
+ * the jsdom global context, seed location + localStorage, stub fetch
+ * (sync-fetch.js). That setup lives here so each suite's bootstrap is
+ * `installSyncLifecycle()` plus whatever it actually asserts.
  */
 
 import { beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './load.js';
-import { jsonResponse } from './fetch-stub.js';
-import { bearerOf } from './sync-readers.js';
+import { mockFetch } from './sync-fetch.js';
 import { baseRow } from './visit-row.js';
 
+export * from './sync-fetch.js';
 export * from './sync-readers.js';
 
 // storage.js owns the walk_* key strings and readStoredArray that
@@ -88,45 +88,6 @@ export function setLocalStorage(obj) {
     Object.entries(obj).forEach(([k, v]) => localStorage.setItem(k, v));
 }
 
-// ── fetch stubs ──────────────────────────────────────────────────────────────
-
-const ACCOUNTS_URL = '/wander/api/accounts';
-
-/**
- * Build a mock fetch keyed by "METHOD url" or bare url for GET.
- * Value: body object (status defaults 200) or { status, headers?, ...body }.
- * Special value 'OFFLINE' → network rejection.
- *
- * Like the real API, every account-scoped route answers 401 to a request with
- * no Bearer token, whatever the table says. Only account creation is open. The
- * token's value is not checked here: a test that cares which one is sent
- * asserts it with sentRequests().
- */
-export function mockFetch(routes) {
-    global.fetch = vi.fn((url, opts = {}) => {
-        const method = (opts.method || 'GET').toUpperCase();
-        if (url !== ACCOUNTS_URL && !/^Bearer \S+$/.test(bearerOf(opts) ?? '')) {
-            return Promise.resolve(jsonResponse({ error: 'Unauthorized' }, { status: 401 }));
-        }
-        const keyed = method + ' ' + url;
-        let config = routes[keyed] ?? routes[url];
-
-        if (config === 'OFFLINE') {
-            return Promise.reject(new TypeError('Failed to fetch'));
-        }
-        if (config === undefined) {
-            return Promise.resolve(jsonResponse({}, { status: 404 }));
-        }
-
-        const { status = 200, headers = {}, ...body } = config;
-        return Promise.resolve(jsonResponse(body, { status, headers }));
-    });
-}
-
-export function mockFetchOffline() {
-    global.fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-}
-
 // ── Draining ─────────────────────────────────────────────────────────────────
 
 // Real-timer tests: let the flush pump run until it has nothing left to do now.
@@ -179,23 +140,6 @@ export function outboxOf(...mutations) {
 /** A GET /:username body: all four sections, empty unless overridden. */
 export function accountBody(sections) {
     return { visits: [], favorites: [], savedLocations: [], history: [], ...sections };
-}
-
-/**
- * The mockFetch entries accept() needs: create the account, then import this
- * device's rows. Pass a reply to make that request fail: a config such as
- * { status: 413 }, or 'OFFLINE'.
- */
-export function createAccountRoutes({
-    username = 'rugged-pine-42',
-    token = 'tok-rp42',
-    createReply = { username, token },
-    importReply = { status: 204 },
-} = {}) {
-    return {
-        ['POST ' + ACCOUNTS_URL]: createReply,
-        [`POST /wander/api/${username}/import`]: importReply,
-    };
 }
 
 /**

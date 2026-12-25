@@ -6,10 +6,9 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, setupAnonymous, setupAccepted, serverTrip, initSync,
+    installSyncLifecycle, mockFetch, parkRequest, setupAnonymous, setupAccepted, serverTrip, initSync,
     setLocation, acceptedRecord, OUTBOX_KEY, outboxOf,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
@@ -64,14 +63,14 @@ describe('WanderSync.deleteAccount', () => {
         });
         setLocation('/wander/rugged-pine-42', '#t=tok-rp42');
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        let answerDownload;
-        global.fetch = vi.fn((url, opts) => (opts.method === 'GET'
-            ? new Promise((resolve) => { answerDownload = resolve; })
-            : Promise.resolve(jsonResponse({}, { status: 401 }))));
+        const { started, release } = parkRequest({
+            method: 'GET', path: '/wander/api/rugged-pine-42', routes: { '*': { status: 401 } },
+        });
         const switching = window.WanderSync.init();
+        await started;
         await expect(window.WanderSync.deleteAccount()).rejects.toThrow(/401/);
         expect(localStorage.getItem('walk_cloud_backup')).toBe(stored);
-        answerDownload(jsonResponse({}, { status: 401 }));
+        release({ status: 401 });
         await switching;
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'quiet-lake-7', token: 'tok-ql7',

@@ -12,11 +12,10 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, mockFetchOffline, drainFlushPump, flushMicrotasks,
+    installSyncLifecycle, mockFetch, mockFetchOffline, okFetch, drainFlushPump, flushMicrotasks,
     setupAccepted, initSync, acceptedRecord, OUTBOX_KEY, outbox, outboxOf, sentRequests,
     sentRoutes,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
@@ -136,28 +135,24 @@ describe('outbox enqueue and per-status handling', () => {
             return realWrite(key, arr);
         };
         try {
-            let callCount = 0;
-            global.fetch = vi.fn(() => {
-                callCount++;
-                return Promise.resolve(jsonResponse({}, { status: 204 }));
-            });
+            okFetch();
 
             window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
             await flushMicrotasks();
 
-            expect(callCount).toBe(1);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
             expect(outbox()).toHaveLength(1);
 
             // scheduleFlush(0) after the failed shift would have already fired a
             // second PUT during flushMicrotasks. The pump must wait for the
             // first backoff step instead.
             await vi.advanceTimersByTimeAsync(999);
-            expect(callCount).toBe(1);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
 
             await vi.advanceTimersByTimeAsync(1);
             await flushMicrotasks();
 
-            expect(callCount).toBe(2);
+            expect(global.fetch).toHaveBeenCalledTimes(2);
             expect(outbox()).toHaveLength(1);
         } finally {
             globalThis.writeStoredArray = realWrite;
@@ -188,7 +183,7 @@ describe('request path encoding', () => {
         // Pre-fix path: /wander/api/rugged-pine-42/visits/../../accounts
         // → normalized by fetch to /wander/api/accounts, with the Bearer token.
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', '../../accounts', { id: 'x' }]));
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+        okFetch();
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
 
@@ -202,7 +197,7 @@ describe('request path encoding', () => {
     test('section and username segments are encoded too', async () => {
         await setupAccepted('rugged-pine-42');
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits/../favorites', 'delete', 'uuid-1']));
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+        okFetch();
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
         expect(sentRequests()[0].path)

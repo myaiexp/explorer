@@ -6,6 +6,7 @@
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { installDownloadStub } from './helpers/download-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 loadScripts('export', 'fit-encoder', 'fit-course-points');
@@ -31,9 +32,7 @@ beforeEach(() => {
     installToastStubs();
     document.body.innerHTML = '<div id="fitModal"></div>';
     globalThis.fetchElevations = vi.fn(() => Promise.resolve(null));
-    URL.createObjectURL = vi.fn(() => 'blob:stub');
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    installDownloadStub();
 });
 
 describe('turn cues on a round trip that comes back along the same street', () => {

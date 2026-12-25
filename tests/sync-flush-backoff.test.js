@@ -6,8 +6,8 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, drainFlushPump, flushMicrotasks, setupAccepted, OUTBOX_KEY,
-    outbox, outboxOf, sentRequests, sentRoutes,
+    installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, flushMicrotasks, setupAccepted,
+    OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -269,7 +269,7 @@ describe('flush pump recovery and single-flight guard', () => {
     // _flushing guard collapses the duplicate schedule to a single request.
     test('back-to-back mutations issue only one in-flight request for the first entry', async () => {
         await setupAccepted('rugged-pine-42');
-        global.fetch = vi.fn(() => new Promise(() => {})); // hangs → flush stays in-flight
+        parkRequest(); // never released → flush stays in-flight
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
         await drainFlushPump();

@@ -7,24 +7,13 @@
 
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import {
-    installSyncLifecycle, drainFlushPump, setupAccepted, OUTBOX_KEY, outbox, sentRoutes,
+    installSyncLifecycle, drainFlushPump, setupAccepted, okFetch, parkRequest, OUTBOX_KEY, outbox,
+    sentRoutes,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
 const VISITS = '/wander/api/rugged-pine-42/visits/';
-
-// Answers every request 204, but parks the first one until release() is called.
-function parkFirstRequest() {
-    let release;
-    const parked = new Promise(resolve => { release = () => resolve(jsonResponse({}, { status: 204 })); });
-    let calls = 0;
-    global.fetch = vi.fn(() => (++calls === 1
-        ? parked
-        : Promise.resolve(jsonResponse({}, { status: 204 }))));
-    return release;
-}
 
 // What another tab does when its own send of the head completes.
 function otherTabRemovesHead() {
@@ -34,7 +23,7 @@ function otherTabRemovesHead() {
 describe('queue changed by another tab while a request is in flight', () => {
     test('the next entry survives and is sent when the sent entry is already gone', async () => {
         await setupAccepted('rugged-pine-42');
-        const release = parkFirstRequest();
+        const { release } = parkRequest();
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         window.WanderSync.mutate('visits', 'put', 'y', { id: 'y' });
         await drainFlushPump();
@@ -49,7 +38,7 @@ describe('queue changed by another tab while a request is in flight', () => {
 
     test('entries queued without a queue id by an older version are matched by content', async () => {
         await setupAccepted('rugged-pine-42');
-        const release = parkFirstRequest();
+        const { release } = parkRequest();
         localStorage.setItem(OUTBOX_KEY, JSON.stringify([
             { section: 'visits', op: 'put', id: 'x', data: { id: 'x' } },
             { section: 'visits', op: 'delete', id: 'y' },
@@ -67,7 +56,7 @@ describe('queue changed by another tab while a request is in flight', () => {
 
     test('an entry enqueued after the queue was cleared is not removed by the old request', async () => {
         await setupAccepted('rugged-pine-42');
-        const release = parkFirstRequest();
+        const { release } = parkRequest();
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         await drainFlushPump();
 
@@ -91,10 +80,9 @@ describe('cross-tab flush lock', () => {
 
     test('sends nothing while another tab holds the lock, then sends only what is left', async () => {
         await setupAccepted('rugged-pine-42');
-        let grant;
-        const held = new Promise(resolve => { grant = resolve; });
-        installLocks(vi.fn((name, cb) => held.then(cb)));
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+        const lock = Promise.withResolvers();
+        installLocks(vi.fn((name, cb) => lock.promise.then(cb)));
+        okFetch();
 
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         window.WanderSync.mutate('visits', 'put', 'y', { id: 'y' });
@@ -102,7 +90,7 @@ describe('cross-tab flush lock', () => {
         expect(global.fetch).not.toHaveBeenCalled();
 
         otherTabRemovesHead();
-        grant();
+        lock.resolve();
         await drainFlushPump();
         expect(sentRoutes()).toEqual([`PUT ${VISITS}y`]);
         expect(outbox()).toEqual([]);
@@ -112,7 +100,7 @@ describe('cross-tab flush lock', () => {
         await setupAccepted('rugged-pine-42');
         let released = false;
         installLocks((name, cb) => Promise.resolve().then(cb).then(() => { released = true; }));
-        const release = parkFirstRequest();
+        const { release } = parkRequest();
 
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         await drainFlushPump();
@@ -132,7 +120,7 @@ describe('cross-tab flush lock', () => {
         installLocks((name, cb) => (++calls === 1
             ? Promise.reject(new DOMException('nope', 'InvalidStateError'))
             : Promise.resolve().then(cb)));
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+        okFetch();
 
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
         await vi.advanceTimersByTimeAsync(999);

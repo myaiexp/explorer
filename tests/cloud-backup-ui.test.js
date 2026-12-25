@@ -148,11 +148,9 @@ describe('showConsentToast', () => {
     });
 
     test('timer does not decline() while Accept is in flight', async () => {
-        let resolveAccept;
+        const accepting = Promise.withResolvers();
         const decline = vi.spyOn(window.WanderSync, 'decline');
-        vi.spyOn(window.WanderSync, 'accept').mockImplementation(
-            () => new Promise((resolve) => { resolveAccept = resolve; }),
-        );
+        vi.spyOn(window.WanderSync, 'accept').mockReturnValue(accepting.promise);
         const pending = globalThis.showConsentToast();
         const acceptBtn = button('Accept');
         acceptBtn.click();
@@ -160,7 +158,7 @@ describe('showConsentToast', () => {
         await vi.advanceTimersByTimeAsync(30000);
         expect(decline).not.toHaveBeenCalled();
         expect(toastEl()).not.toBeNull();
-        resolveAccept();
+        accepting.resolve();
         await expect(pending).resolves.toBe('accepted');
         expect(successes).toEqual([`Cloud backup enabled.${SHARE_REMINDER}`]);
         expect(consentRecord()).toBeNull(); // accept() was mocked, so no persist

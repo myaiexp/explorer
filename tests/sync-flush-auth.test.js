@@ -9,7 +9,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted, accountBody,
+    installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, setupAccepted, accountBody,
     outbox, createAccountRoutes, sentRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
@@ -23,18 +23,14 @@ describe('auth hard-stop', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { errors } = installToastStubs();
 
-        let callCount = 0;
-        global.fetch = vi.fn(() => {
-            callCount++;
-            return Promise.resolve(jsonResponse({ error: 'Unauthorized' }, { status: 401 }));
-        });
+        mockFetch({ '*': { status: 401 } });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-a', { id: 'uuid-a' });
         window.WanderSync.mutate('visits', 'put', 'uuid-b', { id: 'uuid-b' });
         await drainFlushPump();
 
         // Only the head was attempted; both entries remain queued.
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(outbox()).toHaveLength(2);
         expect(errors).toHaveLength(1);
         expect(errors[0]).toMatch(/authorization failed/i);
@@ -43,7 +39,7 @@ describe('auth hard-stop', () => {
         // A later enqueue must not re-arm the pump while auth is still broken.
         window.WanderSync.mutate('visits', 'put', 'uuid-c', { id: 'uuid-c' });
         await drainFlushPump();
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(outbox()).toHaveLength(3);
         // Still a single toast — not one per enqueue.
         expect(errors).toHaveLength(1);
@@ -125,14 +121,11 @@ describe('auth hard-stop', () => {
         await setupAccepted('rugged-pine-42');
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { errors } = installToastStubs();
-        let answerPut;
-        global.fetch = vi.fn((url, opts) => (opts.method === 'PUT'
-            ? new Promise((resolve) => { answerPut = resolve; })
-            : Promise.resolve(jsonResponse({}, { status: 401 }))));
+        const { started, release } = parkRequest({ method: 'PUT', routes: { '*': { status: 401 } } });
         window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });
-        await drainFlushPump();
+        await started;
         await window.WanderSync.deleteAccount();
-        answerPut(jsonResponse({}, { status: 401 }));
+        release({ status: 401 });
         await drainFlushPump();
         expect(errors).toEqual([]);
     });

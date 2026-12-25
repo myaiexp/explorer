@@ -6,37 +6,31 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, initSync, setupAccepted, mockFetch, drainFlushPump, acceptedRecord,
-    accountBody, serverTrip, OUTBOX_KEY, sentRequests, sentRoutes, storedSection, consentRecord,
+    installSyncLifecycle, initSync, setupAccepted, okFetch, parkRequest, createAccountRoutes,
+    drainFlushPump, acceptedRecord, accountBody, serverTrip, OUTBOX_KEY, sentRequests, sentRoutes,
+    storedSection, consentRecord,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 import {
-    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores, okFetch,
+    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
 } from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();
 
 describe('two tabs racing', () => {
-    // Parks the import of an accept() in this tab until release(status).
-    function parkImport() {
-        const parked = Promise.withResolvers();
-        global.fetch = vi.fn((url) => {
-            if (url.endsWith('/accounts')) {
-                return Promise.resolve(jsonResponse({ username: 'quiet-lake-7', token: 'tok-ql7' }));
-            }
-            return url.endsWith('/import') ? parked.promise : Promise.resolve(jsonResponse({}, { status: 204 }));
-        });
-        return (status) => parked.resolve(jsonResponse({}, { status }));
-    }
-
     test.each([204, 500])('the slower accept() yields to the stored account (import %i)', async (status) => {
         await initSync();
-        const release = parkImport();
+        const { started, release } = parkRequest({
+            method: 'POST', path: '/wander/api/quiet-lake-7/import',
+            routes: {
+                ...createAccountRoutes({ username: 'quiet-lake-7', token: 'tok-ql7' }),
+                '*': { status: 204 },
+            },
+        });
         const accepting = window.WanderSync.accept();
-        await drainFlushPump();
+        await started;
         window.WanderSync.mutate('visits', 'delete', 'mid-import');
         otherTabStores(CREATED_RECORD_JSON);
-        release(status);
+        release({ status });
         await expect(accepting).resolves.toEqual({ skipped: 0 });
         await drainFlushPump();
 
@@ -52,11 +46,12 @@ describe('two tabs racing', () => {
 
     test('deleteAccount() leaves a record that names a different account by then', async () => {
         await setupAccepted('quiet-lake-7');
-        global.fetch = vi.fn(() => {
-            otherTabStores(JSON.stringify(ACCOUNT_RECORD));
-            return Promise.resolve(jsonResponse({}, { status: 204 }));
-        });
-        await window.WanderSync.deleteAccount();
+        const { started, release } = parkRequest({ method: 'DELETE' });
+        const deleting = window.WanderSync.deleteAccount();
+        await started;
+        otherTabStores(JSON.stringify(ACCOUNT_RECORD));
+        release();
+        await deleting;
         expect(consentRecord()).toEqual(ACCOUNT_RECORD);
         expect(state()).toMatchObject(ACCOUNT_RECORD);
     });
@@ -66,11 +61,12 @@ describe('two tabs racing', () => {
         ['a new token for the same account', { state: 'accepted', username: 'quiet-lake-7', token: 'tok-new' }],
     ])('deleteAccount() refused with 401 binds to %s stored by then', async (_, stored) => {
         await setupAccepted('quiet-lake-7');
-        global.fetch = vi.fn(() => {
-            otherTabStores(JSON.stringify(stored), { announce: false });
-            return Promise.resolve(jsonResponse({}, { status: 401 }));
-        });
-        await expect(window.WanderSync.deleteAccount()).rejects.toThrow(/401/);
+        const { started, release } = parkRequest({ method: 'DELETE' });
+        const deleting = window.WanderSync.deleteAccount();
+        await started;
+        otherTabStores(JSON.stringify(stored), { announce: false });
+        release({ status: 401 });
+        await expect(deleting).rejects.toThrow(/401/);
         expect(consentRecord()).toEqual(stored);
         expect(state()).toMatchObject(stored);
     });
@@ -104,19 +100,15 @@ describe('two tabs racing', () => {
 
 test('a change made while a link download fails still reaches the account already bound', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    mockFetch({});
-    const routed = global.fetch;
-    global.fetch = vi.fn((url, o) => {
-        if (o.method === 'GET') {
-            window.WanderSync.mutate('visits', 'delete', 'x');
-            return Promise.resolve(jsonResponse({}, { status: 500 }));
-        }
-        return routed(url, o);
-    });
-    await initSync({
+    const { started, release } = parkRequest({ method: 'GET' });
+    const loading = initSync({
         path: '/wander/quiet-lake-7', hash: '#t=tok-ql7',
         stored: { [CONSENT_KEY]: JSON.stringify(ACCOUNT_RECORD) },
     });
+    await started;
+    window.WanderSync.mutate('visits', 'delete', 'x');
+    release({ status: 500 });
+    await loading;
     await drainFlushPump();
     expect(sentRoutes()).toContain('DELETE /wander/api/rugged-pine-42/visits/x');
 });
@@ -127,15 +119,17 @@ describe('switched by another tab during init()', () => {
     async function switchedDuringGet(page, reply) {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        global.fetch = vi.fn((url, o) => {
-            if (o.method !== 'GET') return Promise.resolve(jsonResponse({}, { status: 204 }));
-            window.WanderSync.mutate('visits', 'delete', 'before');
-            otherTabStores(JSON.stringify(ACCOUNT_RECORD));
-            localStorage.removeItem(OUTBOX_KEY);
-            window.WanderSync.mutate('visits', 'delete', 'after');
-            return Promise.resolve(reply);
+        const { started, release } = parkRequest({ method: 'GET' });
+        const loading = initSync({
+            stored: { [CONSENT_KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page,
         });
-        await initSync({ stored: { [CONSENT_KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page });
+        await started;
+        window.WanderSync.mutate('visits', 'delete', 'before');
+        otherTabStores(JSON.stringify(ACCOUNT_RECORD));
+        localStorage.removeItem(OUTBOX_KEY);
+        window.WanderSync.mutate('visits', 'delete', 'after');
+        release(reply);
+        await loading;
         await drainFlushPump();
         expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(sentRoutes().filter((r) => !r.startsWith('GET'))).toEqual([]);
@@ -143,12 +137,11 @@ describe('switched by another tab during init()', () => {
 
     test('its own account: neither its rows nor its changes reach the new one', async () => {
         await switchedDuringGet({ path: '/wander/quiet-lake-7' },
-            jsonResponse(accountBody({ visits: [serverTrip({ id: 'old-account' })] })));
+            accountBody({ visits: [serverTrip({ id: 'old-account' })] }));
         expect(storedSection('walk_visits')).toEqual([]);
     });
 
     test('a link that then fails to load: its changes do not reach the new account', async () => {
-        await switchedDuringGet({ path: '/wander/calm-hill-3', hash: '#t=tok-ch3' },
-            jsonResponse({}, { status: 500 }));
+        await switchedDuringGet({ path: '/wander/calm-hill-3', hash: '#t=tok-ch3' }, { status: 500 });
     });
 });

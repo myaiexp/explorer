@@ -9,12 +9,11 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import {
-    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, accountBody,
+    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, parkRequest, accountBody,
     ACCOUNT, boundPage, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, storedSection,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
@@ -133,13 +132,7 @@ describe('Case 2 merge honours queued puts', () => {
 
 describe('the pump waits for the merge', () => {
     test('a delete made while the GET is in flight stays queued until the merge has seen it', async () => {
-        let answerGet;
-        global.fetch = vi.fn((url, opts = {}) => {
-            if ((opts.method || 'GET') === 'GET') {
-                return new Promise((res) => { answerGet = res; });
-            }
-            return Promise.resolve(jsonResponse({}));
-        });
+        const { release } = parkRequest({ method: 'GET', path: ACCOUNT_URL });
         seedSync({ ...boundPage(), routes: undefined });
         const init = window.WanderSync.init();
 
@@ -147,7 +140,7 @@ describe('the pump waits for the merge', () => {
         await drainFlushPump();
         expect(sentRoutes({ method: 'DELETE' })).toEqual([]);
 
-        answerGet(jsonResponse(accountBody({ visits: [SERVER_ROWS.visits] })));
+        release(accountBody({ visits: [SERVER_ROWS.visits] }));
         await init;
         await drainFlushPump();
 

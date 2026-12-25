@@ -1,15 +1,67 @@
 /**
- * Tests for the sync harness's own readers and page builders. Every sync suite
- * asserts through them, so a reader that dropped or misread a request would turn
- * those suites green for the wrong reason.
+ * Tests for the sync harness's own fetch stubs, readers and page builders. Every
+ * sync suite runs on them, so a stub that let a request through without its token,
+ * or a reader that dropped or misread one, would turn those suites green for the
+ * wrong reason.
  */
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, initSync, mockFetch, accountBody, acceptedRecord, OUTBOX_KEY, outboxOf,
+    installSyncLifecycle, initSync, mockFetch, okFetch, parkRequest, accountBody, acceptedRecord, OUTBOX_KEY, outboxOf,
     sentRequests, sentRoutes, storedSection, consentRecord, boundPage, switchPage,
 } from './sync-harness.js';
 
 installSyncLifecycle();
+
+describe('fetch stubs', () => {
+    const AUTH = { Authorization: 'Bearer t' };
+    const statusOf = async (request) => (await request).status;
+    const isPending = (promise) => Promise.race([
+        promise.then(() => false), new Promise((resolve) => setTimeout(resolve, 0, true)),
+    ]);
+
+    test("mockFetch answers a request no key names from '*', and 404 without one", async () => {
+        mockFetch({ 'PUT /a': { status: 409 }, '*': { status: 204 } });
+        expect(await statusOf(global.fetch('/a', { method: 'PUT', headers: AUTH }))).toBe(409);
+        expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(204);
+        mockFetch({});
+        expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(404);
+    });
+
+    test('okFetch answers 204 only to a request with a token', async () => {
+        okFetch();
+        expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(204);
+        expect(await statusOf(global.fetch('/a'))).toBe(401);
+    });
+
+    test('parkRequest holds the first match until release and routes the rest', async () => {
+        const { started, release } = parkRequest({
+            method: 'GET', path: '/a', routes: { '/b': { status: 409 }, '*': { status: 500 } },
+        });
+        expect(await statusOf(global.fetch('/b', { headers: AUTH }))).toBe(409);
+        expect(await statusOf(global.fetch('/a', { method: 'PUT', headers: AUTH }))).toBe(500);
+        expect(await isPending(started)).toBe(true);
+
+        const held = global.fetch('/a', { headers: AUTH });
+        await started;
+        expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(500);
+        expect(await isPending(held)).toBe(true);
+
+        release({ status: 200, id: 'x' });
+        expect(await statusOf(held)).toBe(200);
+        expect(await (await held).json()).toEqual({ id: 'x' });
+        expect(sentRoutes()).toEqual(['GET /b', 'PUT /a', 'GET /a', 'GET /a']);
+    });
+
+    test('parkRequest answers 401 to a match with no token and does not hold it', async () => {
+        const { started, release } = parkRequest();
+        expect(await statusOf(global.fetch('/a'))).toBe(401);
+        expect(await isPending(started)).toBe(true);
+
+        const held = global.fetch('/a', { headers: AUTH });
+        release('OFFLINE');
+        await expect(held).rejects.toThrow('Failed to fetch');
+    });
+});
 
 describe('request readers', () => {
     test('sentRequests decodes each call, oldest first', () => {
