@@ -7,6 +7,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import { cacheOutcomes, installIsolatedLifecycle, post } from './helpers/isolated-app.js';
+import { loadServer } from './helpers/lookup-routes.js';
 import { POI_FILTERS } from '../src/poi-catalog.js';
 import { POOL_CAP, haversineKm } from '../src/lib/pool.js';
 import { MAX_POST_BYTES } from '../src/lib/post-body.js';
@@ -14,7 +15,6 @@ import {
     ANCHOR,
     START,
     firstQuery,
-    loadServer,
     node,
     northOf,
     spread,

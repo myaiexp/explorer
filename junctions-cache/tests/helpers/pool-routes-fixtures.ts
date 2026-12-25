@@ -1,22 +1,8 @@
-// App loader and Overpass element builders shared by pools-routes.test.ts and
-// roads-route.test.ts. Each declares its own vi.mock of overpass.js and log.js; the
-// dynamic imports below resolve to them.
+// Overpass element builders and request anchors shared by pools-routes.test.ts and
+// roads-route.test.ts.
 
 import { type Mock } from 'vitest';
-import { loadServer as loadIsolatedServer } from './isolated-app.js';
 import type { OverpassElement } from '../../src/overpass.js';
-
-export async function loadServer() {
-    return loadIsolatedServer(async () => {
-        const overpass = await import('../../src/overpass.js');
-        const logMod = await import('../../src/log.js');
-        return {
-            queryMock: overpass.runOverpassQuery as unknown as Mock,
-            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
-            logMock: logMod.log as unknown as Mock,
-        };
-    }, 'jpool-');
-}
 
 // The Overpass query string the route built for its (single) outbound call.
 export function firstQuery(queryMock: Mock): string {

@@ -3,13 +3,13 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import { installIsolatedLifecycle, post } from './helpers/isolated-app.js';
+import { loadServer } from './helpers/lookup-routes.js';
 import { POOL_CAP, haversineKm } from '../src/lib/pool.js';
 import { HIGHWAY_EXCLUDE } from '../src/overpass.js';
 import {
     ANCHOR,
     START,
     firstQuery,
-    loadServer,
     node,
     spread,
     way,
