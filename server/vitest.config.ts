@@ -5,6 +5,10 @@ export default defineConfig({
     test: {
         environment: 'node',
         globals: true,
+        // Dozens of sequential requests to Postgres pass the 5 s default on a loaded
+        // host. The pool's own timeouts (src/db.ts) are what end a stuck query.
+        testTimeout: 30_000,
+        hookTimeout: 30_000,
         // All DB-backed files share the one wander_test DB and truncateAll() in
         // beforeEach, so files must run sequentially — parallel files race on truncate.
         fileParallelism: false,
