@@ -1,6 +1,6 @@
 // junctions-cache client — POI / road candidate pools and the corridor junctions,
 // fetched from the server-side Overpass cache. No DOM. Loaded after net.js (for
-// fetchWithTimeout) and geo-utils.js (for kmToDegLat / kmToDegLng).
+// fetchWithTimeout) and geo-utils.js (for kmToDegLat / kmToDegLng / haversineKm).
 // The fetchers take all inputs as params and return plain {lat,lng[,name]} arrays.
 //
 // Query assembly, the Overpass retry + status-slot loop, OSM element extraction
@@ -74,6 +74,20 @@ async function fetchRoadsInRadius(startLat, startLng, minKm, maxKm, winterMode =
     return candidates.map(c => ({ lat: c.lat, lng: c.lng }));
 }
 
+// The radius a corridor request carries when the max-distance field is empty; a
+// pick, a shared link and a reroute don't require it. The start has to go along
+// regardless: the service treats a request without one as a plain bbox lookup, and
+// the start could be read back off that bbox. The stand-in covers a short walk.
+// Past the cap the service fetches the corridor alone, because a wider box around
+// the start can exceed its response cap in a city.
+const MAX_STAND_IN_KM = 3;
+
+function corridorRadiusKm(startLat, startLng, destLat, destLng, offsetKm, maxKm) {
+    if (Number.isFinite(maxKm) && maxKm > 0) return maxKm;
+    const reachKm = haversineKm(startLat, startLng, destLat, destLng) + offsetKm;
+    return Math.min(MAX_STAND_IN_KM, Math.max(1, Math.ceil(reachKm)));
+}
+
 // Fetch OSM junctions in the start/dest corridor via the shelly cache
 // (mase.fi/api/junctions). Start/radius go in the POST body — never the
 // query string — so nginx access logs cannot persist home coords.
@@ -92,12 +106,10 @@ async function fetchCorridorJunctions(startLat, startLng, destLat, destLng, offs
     const lngPad = kmToDegLng(offsetKm, midLat);
     const bbox = `${minLat - latPad},${minLng - lngPad},${maxLat + latPad},${maxLng + lngPad}`;
     const exclude = winterMode ? 'winter' : 'default';
-    const body = { bbox, exclude };
-    if (Number.isFinite(maxKm) && maxKm > 0) {
-        body.startLat = startLat;
-        body.startLng = startLng;
-        body.maxKm = maxKm;
-    }
+    const body = {
+        bbox, exclude, startLat, startLng,
+        maxKm: corridorRadiusKm(startLat, startLng, destLat, destLng, offsetKm, maxKm),
+    };
     if (onProgress) onProgress('Searching for junctions…');
     const data = await postJunctionsCache('/api/junctions/junctions', body);
     return data.junctions || [];

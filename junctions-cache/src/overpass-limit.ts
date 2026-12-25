@@ -13,8 +13,9 @@
 //
 // The per-client share protects clients from each other. A fetch can hold its
 // slot through three slow attempts, and it keeps running after its client
-// disconnects, so without a share one address could fill every place here while
-// staying inside its request rate.
+// disconnects, so without a share one client could fill every place here while
+// staying inside its request rate. Callers pass clientNetwork(), so neighbours in
+// one IPv6 /48 count as one client.
 
 const MAX_CONCURRENT = 2;   // Overpass public API allows ~2 slots; be a good citizen
 const MAX_QUEUED = 24;      // backpressure cap — beyond this, fail fast (caller → 502)

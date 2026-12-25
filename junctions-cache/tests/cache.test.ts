@@ -82,54 +82,85 @@ installIsolatedLifecycle();
 
 // ── wideBboxFromStart — km→degree conversion, cos(lat), pole/lng clamping ─────
 
+// The box is built from the start rounded to 3 decimals, so it is padded by the
+// most that rounding can move a start.
+const ROUNDING = 0.0005;
+
 describe('wideBboxFromStart', () => {
+    // The box goes to a third party while local Overpass is down, and its centre
+    // is the start it was built from.
+    test('starts that round to one cache key get the same box, so it gives away no more than the key', () => {
+        const boxes = [[60.2123456, 24.2654321], [60.2115001, 24.2645001], [60.2124999, 24.2654999]]
+            .map(([startLat, startLng]) => wideBboxFromStart({ startLat: startLat!, startLng: startLng!, maxKm: 5 }));
+        expect(boxes[1]).toEqual(boxes[0]);
+        expect(boxes[2]).toEqual(boxes[0]);
+        expect((boxes[0]!.minLat + boxes[0]!.maxLat) / 2).toBeCloseTo(60.212, 9);
+        expect((boxes[0]!.minLng + boxes[0]!.maxLng) / 2).toBeCloseTo(24.265, 9);
+    });
+
+    test('the box covers start ± maxKm wherever in its rounding cell the start is', () => {
+        for (let i = 0; i <= 200; i++) {
+            const startLat = 59.8 + i * 0.0517;
+            const startLng = 20.1 + i * 0.05713;
+            const maxKm = 1 + (i % 50);
+            const latPad = maxKm / 111;
+            const lngPad = maxKm / (111 * Math.cos(startLat * Math.PI / 180));
+            const b = wideBboxFromStart({ startLat, startLng, maxKm });
+            const floatNoise = 1e-9;
+            expect(b.minLat).toBeLessThanOrEqual(startLat - latPad + floatNoise);
+            expect(b.maxLat).toBeGreaterThanOrEqual(startLat + latPad - floatNoise);
+            expect(b.minLng).toBeLessThanOrEqual(startLng - lngPad + floatNoise);
+            expect(b.maxLng).toBeGreaterThanOrEqual(startLng + lngPad - floatNoise);
+        }
+    });
+
     test('mid-latitude (60°): lng padding is 1/cos(60°)=2× the lat padding', () => {
         const b = wideBboxFromStart({ startLat: 60, startLng: 24, maxKm: 10 });
         // latPad = 10/111 ; lngPad = 10/(111·cos60°) = 10/(111·0.5)
-        expect(b.minLat).toBeCloseTo(60 - 10 / 111, 6);
-        expect(b.maxLat).toBeCloseTo(60 + 10 / 111, 6);
-        expect(b.minLng).toBeCloseTo(24 - 10 / 55.5, 6);
-        expect(b.maxLng).toBeCloseTo(24 + 10 / 55.5, 6);
-        const latPad = b.maxLat - 60;
-        const lngPad = b.maxLng - 24;
-        expect(lngPad / latPad).toBeCloseTo(2, 6); // 1/cos(60°)
+        expect(b.minLat).toBeCloseTo(60 - 10 / 111 - ROUNDING, 6);
+        expect(b.maxLat).toBeCloseTo(60 + 10 / 111 + ROUNDING, 6);
+        expect(b.minLng).toBeCloseTo(24 - 10 / 55.5 - ROUNDING, 5);
+        expect(b.maxLng).toBeCloseTo(24 + 10 / 55.5 + ROUNDING, 5);
+        const latPad = b.maxLat - 60 - ROUNDING;
+        const lngPad = b.maxLng - 24 - ROUNDING;
+        expect(lngPad / latPad).toBeCloseTo(2, 4); // 1/cos(60°)
     });
 
     test('high latitude (70°N): lng padding inflated by 1/cos(70°)', () => {
         const b = wideBboxFromStart({ startLat: 70, startLng: 25, maxKm: 5 });
         // Independently computed: cos(70°)=0.34202014, lngPad=5/(111·0.34202014).
-        expect(b.minLat).toBeCloseTo(69.95495495, 6);
-        expect(b.maxLat).toBeCloseTo(70.04504505, 6);
-        expect(b.minLng).toBeCloseTo(24.8682970991, 6);
-        expect(b.maxLng).toBeCloseTo(25.1317029009, 6);
-        const latPad = b.maxLat - 70;
-        const lngPad = b.maxLng - 25;
-        expect(lngPad / latPad).toBeCloseTo(1 / Math.cos(70 * Math.PI / 180), 6);
+        expect(b.minLat).toBeCloseTo(69.95495495 - ROUNDING, 6);
+        expect(b.maxLat).toBeCloseTo(70.04504505 + ROUNDING, 6);
+        expect(b.minLng).toBeCloseTo(24.8682970991 - ROUNDING, 5);
+        expect(b.maxLng).toBeCloseTo(25.1317029009 + ROUNDING, 5);
+        const latPad = b.maxLat - 70 - ROUNDING;
+        const lngPad = b.maxLng - 25 - ROUNDING;
+        expect(lngPad / latPad).toBeCloseTo(1 / Math.cos(70 * Math.PI / 180), 3);
     });
 
     test('near the north pole: lat clamps to 90, lng clamps to 180, cos floored at 0.05', () => {
         const b = wideBboxFromStart({ startLat: 89.99, startLng: 179.5, maxKm: 200 });
         expect(b.maxLat).toBe(90);          // 89.99 + 200/111 = 91.79 → clamped
         expect(b.maxLng).toBe(180);         // 179.5 + 200/5.55 = 215.5 → clamped
-        expect(b.minLat).toBeCloseTo(89.99 - 200 / 111, 6);
+        expect(b.minLat).toBeCloseTo(89.99 - 200 / 111 - ROUNDING, 6);
         // cos(89.99°)≈0.000175; without the 0.05 floor lngPad would blow up and
         // minLng would clamp to -180. The 0.05 floor keeps it at 179.5-200/5.55.
-        expect(b.minLng).toBeCloseTo(179.5 - 200 / 5.55, 5);
+        expect(b.minLng).toBeCloseTo(179.5 - 200 / 5.55 - ROUNDING, 5);
     });
 
     test('near the south pole: lat clamps to -90, lng clamps to -180', () => {
         const b = wideBboxFromStart({ startLat: -89.99, startLng: -179.5, maxKm: 200 });
         expect(b.minLat).toBe(-90);
         expect(b.minLng).toBe(-180);
-        expect(b.maxLat).toBeCloseTo(-89.99 + 200 / 111, 6);
-        expect(b.maxLng).toBeCloseTo(-179.5 + 200 / 5.55, 5);
+        expect(b.maxLat).toBeCloseTo(-89.99 + 200 / 111 + ROUNDING, 6);
+        expect(b.maxLng).toBeCloseTo(-179.5 + 200 / 5.55 + ROUNDING, 5);
     });
 
     test('maxKm is rounded up (ceil) before conversion', () => {
         const b = wideBboxFromStart({ startLat: 0, startLng: 0, maxKm: 4.2 });
         // ceil(4.2)=5 → pad 5/111, not 4.2/111. cos(0)=1 so lat/lng pads match.
-        expect(b.maxLat).toBeCloseTo(5 / 111, 6);
-        expect(b.maxLng).toBeCloseTo(5 / 111, 6);
+        expect(b.maxLat).toBeCloseTo(5 / 111 + ROUNDING, 6);
+        expect(b.maxLng).toBeCloseTo(5 / 111 + ROUNDING, 6);
     });
 
     // Regression guard for the `Math.max(0.05, cos(lat))` floor (audit #3160).
@@ -140,7 +171,7 @@ describe('wideBboxFromStart', () => {
     // strip. Asserting the bound therefore fails if the floor is removed (the
     // ±180 clamp can't mask it here, unlike at startLng 179.9).
     test('cos floor BOUNDS lng padding at high latitude instead of letting it explode (audit #3160)', () => {
-        const flooredLngPad = 10 / (111 * 0.05);   // ≈ 1.8018° — the cap the floor enforces
+        const flooredLngPad = 10 / (111 * 0.05) + ROUNDING;   // ≈ 1.8023° — the cap the floor enforces
         for (const startLat of [89.95, -89.95]) {
             const b = wideBboxFromStart({ startLat, startLng: 0, maxKm: 10 });
             for (const v of [b.minLat, b.minLng, b.maxLat, b.maxLng]) {
@@ -239,15 +270,34 @@ describe('getJunctions', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    test('bboxes differing below the 4-decimal quantum map to the same cache key', async () => {
+    // A caller may build the bbox around its start, so the edges are treated like
+    // one: neither the query nor the key on disk holds them past 3 decimals.
+    test('fetches the bbox rounded outward to 3 decimals and returns only what was asked for', async () => {
         vi.useFakeTimers();
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
-        fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+        const inside = { lat: 60.18, lng: 24.95 };
+        const inTheMargin = { lat: 60.1611, lng: 24.95 };
+        fetchMock.mockResolvedValue([inside, inTheMargin]);
 
-        await cache.getJunctions(CLIENT, BBOX, 'default');                              // miss
-        const near = await cache.getJunctions(CLIENT, { ...BBOX, minLat: 60.00001 }, 'default'); // q→60.0000
+        const r = await cache.getJunctions(CLIENT,
+            { minLat: 60.16123, minLng: 24.92345, maxLat: 60.24234, maxLng: 25.08456 }, 'default');
 
-        expect(near.cache).toBe('hit');
+        expect(fetchMock).toHaveBeenCalledWith(
+            { minLat: 60.161, minLng: 24.923, maxLat: 60.243, maxLng: 25.085 }, 'default');
+        expect(r.points).toEqual([inside]);
+    });
+
+    test('bboxes that round outward to the same box share one entry, each getting its own window', async () => {
+        vi.useFakeTimers();
+        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        const edge = { lat: 60.0002, lng: 24.5 };
+        fetchMock.mockResolvedValue([edge, { lat: 60.5, lng: 24.5 }]);
+
+        const whole = await cache.getJunctions(CLIENT, BBOX, 'default');
+        const near = await cache.getJunctions(CLIENT, { ...BBOX, minLat: 60.0004 }, 'default');
+
+        expect(whole.points).toHaveLength(2);
+        expect(near).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -509,7 +559,7 @@ describe('loadCache', () => {
 
     test('a valid snapshot is loaded into the store and served as a hit', async () => {
         const file = tmpCacheFile();
-        const key = '60.0000,24.0000,61.0000,25.0000|default'; // keyFor(BBOX,'default')
+        const key = 'c|60.000,24.000,61.000,25.000|default'; // BBOX's key
         // cachedAt must be recent: loadCache now applies the TTL, so a 1970-era
         // placeholder would be pruned as stale before the assertions run.
         writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
@@ -529,7 +579,7 @@ describe('loadCache', () => {
     // be dropped on load AND surfaced via a WARN naming the count.
     test('corrupt individual entries are dropped, not stored, and a WARN names the count', async () => {
         const file = tmpCacheFile();
-        const goodKey = '60.0000,24.0000,61.0000,25.0000|default';
+        const goodKey = 'c|60.000,24.000,61.000,25.000|default';
         writeFileSync(file, JSON.stringify({
             [goodKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() }, // recent → survives the load TTL
             'bad:junctions-not-array': { junctions: 'nope', cachedAt: 1 },
@@ -555,7 +605,7 @@ describe('loadCache', () => {
     // spurious cache_entries_dropped WARN.
     test('a fully valid snapshot drops nothing and logs no cache_entries_dropped WARN', async () => {
         const file = tmpCacheFile();
-        const key = '60.0000,24.0000,61.0000,25.0000|default';
+        const key = 'c|60.000,24.000,61.000,25.000|default';
         // cachedAt must be recent: loadCache now applies the TTL, so a 1970-era
         // placeholder would be pruned as stale before the assertions run.
         writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
@@ -595,7 +645,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
 
         // The on-disk JSON is exactly the stored entry.
         const onDisk = JSON.parse(readFileSync(file, 'utf8'));
-        expect(onDisk['60.0000,24.0000,61.0000,25.0000|default'].junctions).toEqual([{ lat: 60.5, lng: 24.5 }]);
+        expect(onDisk['c|60.000,24.000,61.000,25.000|default'].junctions).toEqual([{ lat: 60.5, lng: 24.5 }]);
 
         // Roundtrip: a brand-new module reading the same file serves a hit.
         const fresh = await loadFresh(file);
@@ -655,7 +705,7 @@ describe('TTL on read', () => {
         process.env.CACHE_TTL_MS = String(60_000);   // 60s TTL for the test
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
         fetchMock.mockResolvedValueOnce([{ lat: 60.5, lng: 24.5 }]);
-        fetchMock.mockResolvedValueOnce([{ lat: 61.5, lng: 25.5 }]);
+        fetchMock.mockResolvedValueOnce([{ lat: 60.6, lng: 24.6 }]);
 
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('miss');   // stored at t0
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('hit');    // still within TTL
@@ -663,7 +713,7 @@ describe('TTL on read', () => {
         vi.setSystemTime(Date.now() + 61_000);        // advance the clock past the TTL
         const afterTtl = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(afterTtl.cache).toBe('miss');          // expired → refetched, not served stale
-        expect(afterTtl.points).toEqual([{ lat: 61.5, lng: 25.5 }]);  // the fresh fetch, not the old data
+        expect(afterTtl.points).toEqual([{ lat: 60.6, lng: 24.6 }]);  // the fresh fetch, not the old data
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -671,14 +721,14 @@ describe('TTL on read', () => {
         vi.useFakeTimers();
         process.env.CACHE_TTL_MS = String(60_000);
         const { cache, fetchMock } = await loadFresh(tmpCacheFile());
-        fetchMock.mockResolvedValueOnce([{ lat: 1, lng: 1 }]);
-        fetchMock.mockResolvedValueOnce([{ lat: 2, lng: 2 }]);
+        fetchMock.mockResolvedValueOnce([{ lat: 60.1, lng: 24.1 }]);
+        fetchMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);
 
-        await cache.getJunctions(CLIENT, BBOX, 'default');    // miss → {1,1}
+        await cache.getJunctions(CLIENT, BBOX, 'default');    // miss → first answer
         vi.setSystemTime(Date.now() + 61_000);
-        await cache.getJunctions(CLIENT, BBOX, 'default');    // expired → refetch → {2,2}
+        await cache.getJunctions(CLIENT, BBOX, 'default');    // expired → refetch → second answer
         const next = await cache.getJunctions(CLIENT, BBOX, 'default');
-        expect(next).toEqual({ cache: 'hit', points: [{ lat: 2, lng: 2 }] }); // fresh value now cached
+        expect(next).toEqual({ cache: 'hit', points: [{ lat: 60.2, lng: 24.2 }] }); // fresh value now cached
     });
 });
 
@@ -699,8 +749,8 @@ describe('empty-result TTL', () => {
         const EMPTY = { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 };
         const FULL = { minLat: 62, minLng: 26, maxLat: 63, maxLng: 27 };
         fetchMock.mockResolvedValueOnce([]);                       // EMPTY, miss 1
-        fetchMock.mockResolvedValueOnce([{ lat: 1, lng: 1 }]);     // FULL, miss 1
-        fetchMock.mockResolvedValueOnce([{ lat: 2, lng: 2 }]);     // EMPTY, refetch
+        fetchMock.mockResolvedValueOnce([{ lat: 62.1, lng: 26.1 }]);     // FULL, miss 1
+        fetchMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);     // EMPTY, refetch
 
         expect((await cache.getJunctions(CLIENT, EMPTY, 'default')).cache).toBe('miss');
         expect((await cache.getJunctions(CLIENT, FULL, 'default')).cache).toBe('miss');
@@ -710,7 +760,7 @@ describe('empty-result TTL', () => {
         vi.setSystemTime(Date.now() + 6_000);   // past the empty TTL, inside the full one
         const empty = await cache.getJunctions(CLIENT, EMPTY, 'default');
         expect(empty.cache).toBe('miss');
-        expect(empty.points).toEqual([{ lat: 2, lng: 2 }]);   // the transient empty is gone
+        expect(empty.points).toEqual([{ lat: 60.2, lng: 24.2 }]);   // the transient empty is gone
         expect((await cache.getJunctions(CLIENT, FULL, 'default')).cache).toBe('hit');
     });
 
@@ -845,8 +895,8 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
     test('drops entries past the TTL on load, keeps fresh ones, and shrinks the file', async () => {
         vi.useRealTimers();
         const file = tmpCacheFile();
-        const freshKey = '60.0000,24.0000,61.0000,25.0000|default';
-        const staleKey = '10.0000,10.0000,11.0000,11.0000|default';
+        const freshKey = 'c|60.000,24.000,61.000,25.000|default';
+        const staleKey = 'c|10.000,10.000,11.000,11.000|default';
         const now = Date.now();
         writeFileSync(file, JSON.stringify({
             [freshKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: now },
@@ -868,8 +918,8 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         process.env.CACHE_MAX_POINTS = '3';
         const file = tmpCacheFile();
         const now = Date.now();
-        const oldKey = '10.0000,10.0000,11.0000,11.0000|default';
-        const newKey = '60.0000,24.0000,61.0000,25.0000|default';
+        const oldKey = 'c|10.000,10.000,11.000,11.000|default';
+        const newKey = 'c|60.000,24.000,61.000,25.000|default';
         writeFileSync(file, JSON.stringify({
             [oldKey]: { junctions: [{ lat: 10, lng: 10 }, { lat: 10.1, lng: 10.1 }], cachedAt: now - 1000 },
             [newKey]: { junctions: [{ lat: 60.5, lng: 24.5 }, { lat: 60.6, lng: 24.6 }], cachedAt: now },
@@ -889,8 +939,8 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         process.env.CACHE_MAX_ENTRIES = '1';
         const file = tmpCacheFile();
         const now = Date.now();
-        const oldKey = '10.0000,10.0000,11.0000,11.0000|default';
-        const newKey = '60.0000,24.0000,61.0000,25.0000|default';
+        const oldKey = 'c|10.000,10.000,11.000,11.000|default';
+        const newKey = 'c|60.000,24.000,61.000,25.000|default';
         writeFileSync(file, JSON.stringify({
             [oldKey]: { junctions: [{ lat: 10.5, lng: 10.5 }], cachedAt: now - 1000 },
             [newKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: now },
@@ -911,7 +961,7 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
     test('a snapshot fully within the TTL and cap is not pruned (no cache_pruned_on_load)', async () => {
         vi.useRealTimers();
         const file = tmpCacheFile();
-        const key = '60.0000,24.0000,61.0000,25.0000|default';
+        const key = 'c|60.000,24.000,61.000,25.000|default';
         writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
         const { cache, log } = await loadFresh(file);
 

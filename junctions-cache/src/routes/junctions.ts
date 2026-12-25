@@ -2,7 +2,7 @@
 
 import type { Hono, Context } from 'hono';
 import { getJunctions, getJunctionsAnchored } from '../cache.js';
-import { clientIp, ipRateLimit } from '../rate-limit.js';
+import { clientNetwork, ipRateLimit } from '../rate-limit.js';
 import {
     parseJunctionsBody,
     parseScope,
@@ -16,13 +16,13 @@ function lookupJunctions(c: Context, { bbox, exclude, bboxLog }: JunctionsScope,
     if (anchor) {
         // No bbox in this line: the client pads the start/destination box by a
         // computable amount, so its edges would undo logStart's rounding.
-        return respondLookup(c, () => getJunctionsAnchored(clientIp(c), anchor, exclude, bbox), {
+        return respondLookup(c, () => getJunctionsAnchored(clientNetwork(c), anchor, exclude, bbox), {
             event: 'lookup',
             pointsKey: 'junctions',
             logFields: { mode: 'anchored', start: logStart(anchor), maxKm: Math.ceil(anchor.maxKm), exclude },
         });
     }
-    return respondLookup(c, () => getJunctions(clientIp(c), bbox, exclude), {
+    return respondLookup(c, () => getJunctions(clientNetwork(c), bbox, exclude), {
         event: 'lookup',
         pointsKey: 'junctions',
         logFields: { mode: 'bbox', bbox: bboxLog, exclude },

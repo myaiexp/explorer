@@ -31,7 +31,7 @@ async function loadServer() {
 installIsolatedLifecycle({ fakeTimers: true });
 
 const BBOX = '60,24,60.5,24.5';
-const LOGGED_BBOX = '60.0000,24.0000,60.5000,24.5000';
+const LOGGED_BBOX = '60.000,24.000,60.500,24.500';
 // More decimals than a log line may carry: a start is usually the walker's home.
 const START = { startLat: 60.2123456, startLng: 24.2654321 };
 const LOGGED_START = '60.212,24.265';

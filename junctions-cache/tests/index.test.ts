@@ -25,7 +25,7 @@ installIsolatedLifecycle();
 async function start(env: { HOST?: string; PORT?: string } = {}) {
     const file = tmpCacheFile();
     writeFileSync(file, JSON.stringify({
-        '60.0000,24.0000,61.0000,25.0000|default': {
+        'c|60.000,24.000,61.000,25.000|default': {
             junctions: [{ lat: 60.5, lng: 24.5 }],
             cachedAt: Date.now(),
         },

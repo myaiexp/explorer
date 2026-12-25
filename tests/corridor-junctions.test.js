@@ -87,18 +87,30 @@ describe('fetchCorridorJunctions', () => {
         expect(bodyOf(f).maxKm).toBe(9);
     });
 
-    // Guard: a missing/invalid budget drops to legacy bbox mode (no anchoring).
-    test('omitted/NaN maxKm → POST body has bbox but no start/radius', async () => {
+    // The max-distance field may be empty for a pick, a shared link or a reroute.
+    // A body without the start would be logged by its bbox, which is the start plus
+    // a computable pad.
+    test.each([NaN, undefined, 0, -3, Infinity])(
+        'an unusable budget (%s) still sends the start, with a radius that covers the corridor', async maxKm => {
+            const f = installJunctionsFetch();
+            await fetchCorridorJunctions(60, 24, 60.01, 24, 0.5, maxKm, null, false); // 1.11 km + 0.5 km pad
+
+            const body = bodyOf(f);
+            expect(body.startLat).toBe(60);
+            expect(body.startLng).toBe(24);
+            expect(body.maxKm).toBe(2);
+        });
+
+    test('with no usable budget, the radius stays small for a far destination', async () => {
         const f = installJunctionsFetch();
         await fetchCorridorJunctions(60, 24, 60.5, 24.5, 1, NaN, null, false);
+        expect(bodyOf(f).maxKm).toBe(3);
+    });
 
-        const { url } = requestOf(f);
-        expect(url.search).toBe('');
-        const body = bodyOf(f);
-        expect(body.maxKm).toBeUndefined();
-        expect(body.startLat).toBeUndefined();
-        expect(body.startLng).toBeUndefined();
-        expect(body.bbox).toBeTruthy();
+    test('with no usable budget, a destination on the start still gets a radius the service accepts', async () => {
+        const f = installJunctionsFetch();
+        await fetchCorridorJunctions(60, 24, 60, 24, 0, NaN, null, false);
+        expect(bodyOf(f).maxKm).toBe(1);
     });
 
     // The service decides how to cover a corridor that leaves the budget box. A

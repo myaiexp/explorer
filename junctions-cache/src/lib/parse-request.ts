@@ -43,7 +43,8 @@ export function parseScope(q: { bbox?: unknown; exclude?: unknown }): ParsedScop
     }
 
     const bbox: Bbox = { minLat, minLng, maxLat, maxLng };
-    const bboxLog = `${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)}`;
+    // No finer than logStart: a caller may have padded the box around its start.
+    const bboxLog = parts.map(n => n!.toFixed(3)).join(',');
     return { ok: true, scope: { bbox, exclude, bboxLog } };
 }
 

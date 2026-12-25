@@ -70,10 +70,11 @@ function expandIpv6(ip: string): string[] | null {
     return out;
 }
 
-// Rate-limit key for an IPv6 address: the /64. IPv4, dotted IPv4-mapped, and
-// hex-form IPv4-mapped stay the full address. Unparseable values stay whole.
+// Rate-limit key for an IPv6 address: by default the /64. IPv4, dotted
+// IPv4-mapped, and hex-form IPv4-mapped stay the full address. Unparseable values
+// stay whole.
 // TWIN: server/src/lib/client-ip.ts ipv6BucketKey. There is no shared package.
-function ipv6BucketKey(ip: string): string {
+function ipv6BucketKey(ip: string, prefixHextets = 4): string {
     if (!ip.includes(':')) return ip;
     if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(ip)) return ip;
     const hextets = expandIpv6(ip);
@@ -81,7 +82,7 @@ function ipv6BucketKey(ip: string): string {
     const mapped = hextets[0] === '0' && hextets[1] === '0' && hextets[2] === '0'
         && hextets[3] === '0' && hextets[4] === '0' && hextets[5] === 'ffff';
     if (mapped) return ip;
-    return `${hextets.slice(0, 4).join(':')}::/64`;
+    return `${hextets.slice(0, prefixHextets).join(':')}::/${prefixHextets * 16}`;
 }
 
 // The client address the forwarding headers claim. Does no trust check: callers
@@ -99,21 +100,34 @@ function forwardedClientIp(c: Context): string | undefined {
 }
 
 /**
- * Client IP for the rate-limit key. Trust forwarding headers only when the TCP
- * peer is a known reverse proxy — otherwise a caller who reaches this service
- * directly (tailnet, misconfigured firewall) can cycle XFF / X-Real-IP values
- * to bypass the per-IP bucket (mirrored from wander-api
+ * The caller's address, the source of both keys below. Trust forwarding headers
+ * only when the TCP peer is a known reverse proxy — otherwise a caller who
+ * reaches this service directly (tailnet, misconfigured firewall) can cycle XFF /
+ * X-Real-IP values to bypass the per-client limits (mirrored from wander-api
  * lib/client-ip.ts). Behind a trusted proxy prefer X-Real-IP (nginx overwrites
  * it with $remote_addr), then the last X-Forwarded-For hop — never the
  * client-supplied first hop.
  */
-export function clientIp(c: Context): string {
+function clientAddress(c: Context): string {
     const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
     const peer = env?.incoming?.socket?.remoteAddress;
-    const raw = peer && trustedProxies().has(peer)
+    return peer && trustedProxies().has(peer)
         ? (forwardedClientIp(c) ?? peer)
         : (peer ?? 'unknown');
-    return ipv6BucketKey(raw);
+}
+
+/** Key for the per-minute request limits: the IPv4 address or the IPv6 /64. */
+export function clientIp(c: Context): string {
+    return ipv6BucketKey(clientAddress(c));
+}
+
+/**
+ * Key for the share of the Overpass slots and queue: like clientIp, but the IPv6
+ * /48, because one customer can hold that many /64s and a handful of them would
+ * fill the queue for everyone.
+ */
+export function clientNetwork(c: Context): string {
+    return ipv6BucketKey(clientAddress(c), 3);
 }
 
 // Continuously accrue tokens at limit/windowMs per ms, capped at limit. Unlike a

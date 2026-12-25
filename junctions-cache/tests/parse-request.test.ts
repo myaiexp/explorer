@@ -113,13 +113,22 @@ describe('bbox required + exclude + parsing', () => {
         expect(r).toEqual({ ok: false, error: 'bbox too large' });
     });
 
+    // The edges can be a walker's start plus a computable pad.
+    test('the logged bbox is rounded to 3 decimals, the parsed one is not', () => {
+        const r = parseScope({ bbox: '60.16123,24.92345,60.24234,25.08456' });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.scope.bboxLog).toBe('60.161,24.923,60.242,25.085');
+        expect(r.scope.bbox.minLat).toBe(60.16123);
+    });
+
     test('bbox area exactly at the cap is accepted, not "too large"', () => {
         // 2°×2° = 4 deg²
         const r = parseScope({ bbox: '60,24,62,26' });
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(r.scope.bbox).toEqual({ minLat: 60, minLng: 24, maxLat: 62, maxLng: 26 });
-        expect(r.scope.bboxLog).toBe('60.0000,24.0000,62.0000,26.0000');
+        expect(r.scope.bboxLog).toBe('60.000,24.000,62.000,26.000');
     });
 
     test('MAX_AREA_DEG2 is 4 (the comparator the area cap uses)', () => {
@@ -258,7 +267,7 @@ describe('parseJunctionsBody — body shape', () => {
             scope: {
                 bbox: { minLat: 60, minLng: 24, maxLat: 60.5, maxLng: 24.5 },
                 exclude: 'winter',
-                bboxLog: '60.0000,24.0000,60.5000,24.5000',
+                bboxLog: '60.000,24.000,60.500,24.500',
             },
             anchor: { startLat: 60.2, startLng: 24.2, maxKm: 10 },
         });
