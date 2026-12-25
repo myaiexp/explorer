@@ -11,21 +11,13 @@ import { beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { installRouteOptionsStub } from './route-options-stub.js';
 import { installToastStubs } from './toast-stubs.js';
+import { WALK_FORM_HTML } from './walk-form.js';
 
 export const OUTBOUND = { coords: [[62.1, 25.7], [62.2, 25.8]], distance: 1200, duration: 700, steps: [] };
 export const RETURN = { coords: [[62.2, 25.8], [62.1, 25.7]], distance: 1100, duration: 650, steps: [] };
 
-const FORM_HTML = `
-  <input type="range" id="spreadSlider" min="0" max="100" value="50" step="5">
-  <input type="checkbox" id="winterMode">
-  <input type="checkbox" id="avoidBacktracking">
-  <input id="maxDistance" value="5">
-  <input id="location" value="">
-  <input id="minDistance" value="0">
-  <input id="maxMinutes" value="">
-  <select id="locationTypeSelect"><option value="any_poi">any POI</option></select>
+const PAGE_HTML = `${WALK_FORM_HTML}
   <div id="loading"><p>Finding your random destination…</p></div>
-  <button id="generateBtn"></button>
 `;
 
 export function baseSession(extra = {}) {
@@ -50,7 +42,7 @@ export let renderRouteTail;
 /** Call once at a suite's top level. */
 export function installSpreadControlSuite() {
     beforeEach(() => {
-        document.body.innerHTML = FORM_HTML;
+        document.body.innerHTML = PAGE_HTML;
 
         ({ errors } = installToastStubs());
         globalThis.getRouteColor = () => '#ff0000';

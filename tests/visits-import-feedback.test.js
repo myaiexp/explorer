@@ -38,8 +38,8 @@ describe('applyImportedVisits — one honest toast', () => {
   });
 
   test('skipped rows are reported in the SAME toast as the added count', () => {
-    // #notification holds one message (toast.js), so a second toast would
-    // overwrite the count the user actually wanted to see.
+    // One warning carries both counts. A success toast plus a warning toast would
+    // be joined on screen (toast.js, same task), but shown for both timeouts added.
     applyImportedVisits([validRow(), validRow({ id: 'bad', destLat: 'x' })]);
 
     expect(toasts).toEqual({

@@ -135,12 +135,13 @@ An installer that routes by URL is named for what it keys on. Both OSRM ones are
 ## Other shared stubs
 
 - `helpers/storage-faults.js` — `failSetItem(predicate, makeError)` makes the selected `localStorage` writes throw (a `quotaError()` by default) and passes the rest through.
-- `helpers/toast-stubs.js` — `installToastStubs()` replaces `showError`, `showWarning` and `showSuccess` for the current test and returns what each received as `{ errors, warnings, successes }`. It restores the globals itself after the test, so a suite never assigns or deletes them; only `toast.test.js` and the on-screen-text cases in `generate.test.js` load the real `toast.js`.
+- `helpers/toast-stubs.js` — `installToastStubs()` replaces `showError`, `showWarning` and `showSuccess` for the current test and returns what each received as `{ errors, warnings, successes }`. It restores the globals itself after the test, so a suite never assigns or deletes them; only `toast.test.js` and the on-screen-text cases in `generate-degraded.test.js` load the real `toast.js`.
 - `helpers/route-options-stub.js` — `installRouteOptionsStub(over)` fakes `readRouteBuildOptions` with a default form's options plus `over`; `routeBuildOptions(tripMode, over)` is the bare object and `SPREAD` its spread. `route-options.test.js` compares the defaults with the real function.
 - `helpers/synced-mirror.js` — `installSyncedMirrorStubs()` fakes `syncedPut` and `syncedDelete` for the CRUD suites: they write localStorage for real and record the cloud half in `putCalls` / `deleteCalls`, and `setWriteOk(false)` makes the next writes fail as a full localStorage does. Call it in `beforeEach` instead of pasting a copy.
 - `helpers/drift-exec.js` — `execDriftScript(script, env)` runs a deploy drift script with a bounded timeout that also ends its ssh child; `installSsh(dir, body)` and `installFailingSsh(dir)` write a fake `ssh` that logs its arguments.
 - `helpers/clipboard-stub.js` — `stubClipboard(writeText)`; jsdom has no `navigator.clipboard`.
 - `helpers/source-const.js` — `numberConst(src, name)` reads a numeric constant out of source text for the parity suites.
+- `helpers/walk-form.js` — `WALK_FORM_HTML`, the real page's walk form, for a suite that runs the real `settings.js`, which needs every persisted control in the DOM. A suite that reads one or two controls writes those itself.
 - `helpers/index-html.js` — `INDEX_HTML`, the real page as text; `helpers/loaded-scripts.js` — `loadedScripts()`, the source of every root script it loads.
 
 A promise a test settles by hand is `Promise.withResolvers()`, not a local `deferred()`.

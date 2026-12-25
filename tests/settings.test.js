@@ -7,27 +7,9 @@
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { WALK_FORM_HTML } from './helpers/walk-form.js';
 
 const SETTINGS_KEY = 'walk_settings';
-
-const FORM_HTML = `
-  <input id="location" value="Helsinki">
-  <input id="minDistance" value="0">
-  <input id="maxDistance" value="5">
-  <input id="maxMinutes" value="">
-  <select id="locationTypeSelect">
-    <option value="park">park</option>
-    <option value="cafe">cafe</option>
-    <option value="any">any</option>
-    <option value="any_poi">any POI</option>
-  </select>
-  <input id="spreadSlider" type="range" min="0" max="100" value="50">
-  <input type="checkbox" id="winterMode">
-  <input type="checkbox" id="avoidBacktracking">
-  <input type="radio" name="tripMode" id="roundTrip" value="round" checked>
-  <input type="radio" name="tripMode" id="oneWay" value="one-way">
-  <label id="distanceLabel">Round-trip distance (km)</label>
-`;
 
 const DEFAULTS = {
     location: 'Helsinki',
@@ -86,9 +68,10 @@ function stored() {
 }
 
 beforeEach(() => {
-    document.body.innerHTML = FORM_HTML;
+    document.body.innerHTML = WALK_FORM_HTML;
     localStorage.clear();
-    loadScripts('route-options', 'settings');
+    loadScripts('poi-types', 'route-options', 'settings');
+    applyForm(DEFAULTS);
     // After the load: route-options.js assigns the real one.
     globalThis.syncDistanceLabel = vi.fn();
 });

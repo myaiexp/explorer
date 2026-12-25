@@ -95,8 +95,8 @@ function applyImportedVisits(parsed) {
     }
     maybeRequestConsent();
 
-    // One toast, not two: #notification holds a single message (toast.js), so a
-    // follow-up warning would overwrite the count the user actually wanted.
+    // One toast carries both counts, so the message has one severity and one
+    // duration. Two would be joined (toast.js, same task) and their timeouts added.
     const added = `Added ${newEntries.length} new ${newEntries.length === 1 ? 'visit' : 'visits'}.`;
     if (skipped === 0) {
         showSuccess(added);

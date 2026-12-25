@@ -12,6 +12,7 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
+import { WALK_FORM_HTML } from './helpers/walk-form.js';
 
 loadScripts('bbox', 'location-input');
 
@@ -23,9 +24,7 @@ let errors;
 let fetchWithTimeout;
 
 beforeEach(() => {
-    document.body.innerHTML =
-        '<input id="location">' +
-        '<button id="useLocationBtn"></button>';
+    document.body.innerHTML = WALK_FORM_HTML;
     ({ errors } = installToastStubs());
     fetchWithTimeout = vi.fn(async () => jsonResponse([{ lat: String(JKL.lat), lon: String(JKL.lng) }]));
     globalThis.fetchWithTimeout = fetchWithTimeout;
@@ -182,14 +181,6 @@ describe('useMyLocation', () => {
     // 'input'. A bare value write fires neither.
     test('saves the device coords as the start and fires input for the star', () => {
         localStorage.clear();
-        document.body.insertAdjacentHTML('beforeend', `
-            <input id="minDistance" value="0">
-            <input id="maxDistance" value="5">
-            <input id="maxMinutes" value="">
-            <select id="locationTypeSelect"><option value="any_poi">any POI</option></select>
-            <input type="range" id="spreadSlider" value="50">
-            <input type="checkbox" id="winterMode">
-            <input type="checkbox" id="avoidBacktracking">`);
         globalThis.readTripMode = () => 'round';
         loadScripts('settings');
         initSettingsListeners();

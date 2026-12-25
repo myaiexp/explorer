@@ -47,8 +47,9 @@ describe('degraded routing (self-hosted OSRM unreachable)', () => {
     expect(warnings.filter((w) => /public/i.test(w))).toHaveLength(0);
   });
 
-  // The page has one #notification element and each toast replaces its text, so
-  // these load the real toast.js and read what is left on screen.
+  // The page has one #notification element. toast.js joins toasts shown in the
+  // same task and lets one from a later task replace the text, so these load the
+  // real toast.js and read what is left on screen.
   describe('when the same build has a warning of its own', () => {
     const shown = () => document.getElementById('notification').textContent;
 

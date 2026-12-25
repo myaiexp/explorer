@@ -15,19 +15,7 @@
  */
 import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest';
 import { loadScripts, readScript } from './helpers/load.js';
-
-const FORM_HTML = `
-  <input id="location" value="">
-  <input id="minDistance" value="0">
-  <input id="maxDistance" value="5">
-  <input id="maxMinutes" value="">
-  <select id="locationTypeSelect"></select>
-  <input id="spreadSlider" type="range" value="50">
-  <input type="checkbox" id="winterMode">
-  <input type="checkbox" id="avoidBacktracking">
-  <input type="radio" name="tripMode" id="roundTrip" value="round" checked>
-  <input type="radio" name="tripMode" id="oneWay" value="one-way">
-`;
+import { WALK_FORM_HTML } from './helpers/walk-form.js';
 
 const STUB_NAMES = [
     'renderVisitedLayer',
@@ -46,7 +34,7 @@ let initPromise;
 let menuCallsAtLoad;
 
 beforeAll(() => {
-    document.body.innerHTML = FORM_HTML;
+    document.body.innerHTML = WALK_FORM_HTML;
     localStorage.clear();
     localStorage.setItem('walk_settings', JSON.stringify({ poiType: 'museum' }));
 

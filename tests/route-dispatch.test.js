@@ -6,8 +6,8 @@
  * helpers/load.js's loadScripts('route-dispatch'); its explicit globalThis
  * assignment exposes buildRouteForMode. The three route builders
  * (buildOneWay / buildJunctionLoop / buildLoop) are resolved from globalThis
- * at call time — exactly as in the browser, where app.js declares them as
- * window globals — so each test installs fakes on globalThis instead of
+ * at call time — exactly as in the browser, where loop-builders.js declares
+ * them as window globals — so each test installs fakes on globalThis instead of
  * pulling in real sources (no SCRIPT_DEPS entry for this module).
  */
 
@@ -115,7 +115,9 @@ describe('buildRouteForMode dispatch', () => {
         expect(r.return).toBeNull();
     });
 
-    // ── buildingMessage gating (sites 3 & 4 pass null) ───────────────────────
+    // ── buildingMessage gating ───────────────────────────────────────────────
+    // share-link.js omits it (through buildAndDisplay, which defaults it to null)
+    // and spread-control.js passes null.
     test('no buildingMessage → onProgress not called for one-way / plain loop', async () => {
         const onProgress = vi.fn();
         await globalThis.buildRouteForMode(60, 24, 61, 25, {

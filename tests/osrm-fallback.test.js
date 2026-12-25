@@ -2,13 +2,11 @@
 /**
  * Behavioral tests for osrm.js's self-hosted → public OSRM fallback.
  *
- * Context: shelly (self-hosted OSRM-foot at mase.fi/api/osrm-fi) has been
- * offline for days, so every OSRM call was timing out and the app was
- * drawing a straight line instead of a route. osrm.js now falls back to the
- * public FOSSGIS server (routing.openstreetmap.de/routed-foot) when
- * self-hosted is down, but that's a free community service under a ~1
- * req/sec fair-use cap, so every public request is paced through a shared
- * throttle queue.
+ * When shelly (self-hosted OSRM-foot at mase.fi/api/osrm-fi) is down, osrm.js
+ * falls back to the public FOSSGIS server (routing.openstreetmap.de/routed-foot)
+ * so a build still gets a route instead of a straight line. That is a free
+ * community service under a ~1 req/sec fair-use cap, so every public request is
+ * paced through a shared throttle queue.
  *
  * tests/osrm.test.js pins tryRoute/tryNearest/screeningTableFn's parsing, and
  * the loop-builder suites the builders, against a single (self-hosted-only)
