@@ -18,15 +18,13 @@
  *   `# deploy-as:   <path>`  the repo owns that whole file  → normalized equality
  *   `# deploy-into: <path>`  embedded in a bigger file      → contiguous containment
  */
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
-import { execDriftScript, installFailingSsh } from './helpers/drift-exec.js';
+import { describe, test, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { installDriftFixture, SSH_UNREACHABLE } from './helpers/drift-fixture.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { tmpdir } from 'node:os';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = resolve(ROOT, 'deploy/check-nginx-drift.sh');
 
 // Every nginx conf committed under deploy/, at any depth. Derived from the tree
 // rather than listed, so the class guard below cannot go stale the way a
@@ -67,35 +65,9 @@ describe('deploy/ nginx confs declare where they are installed', () => {
 });
 
 describe('check-nginx-drift.sh', () => {
-    let dir;
-
-    beforeEach(() => {
-        dir = mkdtempSync(join(tmpdir(), 'nginxdrift-'));
-        mkdirSync(join(dir, 'src'));
-        mkdirSync(join(dir, 'live', 'etc', 'nginx'), { recursive: true });
-    });
-    afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-    // The script's two seams: which tree to scan, and a prefix in front of every
-    // declared install path so a test can drive a fixture root. Both default to
-    // production (deploy/ and no prefix). The spawn is bounded — ssh's
-    // ConnectTimeout does not cover DNS, and a blocking child never returns to
-    // vitest's timer (tests/helpers/drift-exec.js).
-    function run(extraEnv = {}) {
-        return execDriftScript(SCRIPT, {
-            ...process.env,
-            NGINX_SRC_DIR: join(dir, 'src'),
-            NGINX_ROOT_PREFIX: join(dir, 'live'),
-            ...extraEnv,
-        });
-    }
-
-    function src(name, body) {
-        writeFileSync(join(dir, 'src', name), body);
-    }
-    function live(rel, body) {
-        writeFileSync(join(dir, 'live', rel), body);
-    }
+    const { write, run } = installDriftFixture('check-nginx-drift.sh');
+    const src = (rel, body) => write('src', rel, body);
+    const live = (rel, body) => write('installed', rel, body);
 
     const BLOCK = 'location /api/ {\n    proxy_pass http://127.0.0.1:3700/;\n}\n';
     const FRAGMENT = `# deploy-host: local\n# deploy-into: /etc/nginx/vhost\n${BLOCK}`;
@@ -112,7 +84,7 @@ describe('check-nginx-drift.sh', () => {
     }
 
     test('is executable, so the deploy hook can run it', () => {
-        expect(statSync(SCRIPT).mode & 0o111).toBeGreaterThan(0);
+        expect(statSync(resolve(ROOT, 'deploy/check-nginx-drift.sh')).mode & 0o111).toBeGreaterThan(0);
     });
 
     test('an empty tree fails rather than reporting a clean sweep of nothing', () => {
@@ -268,8 +240,7 @@ describe('check-nginx-drift.sh', () => {
     });
 
     test('scans nested directories — shelly-osrm/ and shelly-overpass/ live there', () => {
-        mkdirSync(join(dir, 'src', 'shelly-thing'));
-        writeFileSync(join(dir, 'src', 'shelly-thing', 'n.conf'), OWNED);
+        src('shelly-thing/n.conf', OWNED);
         const { code, out } = run();
         expect(out).toMatch(/n\.conf.*MISSING/);
         expect(code).not.toBe(0);
@@ -277,9 +248,8 @@ describe('check-nginx-drift.sh', () => {
 
     test('an unreachable host warns without failing — an ssh outage is not drift', () => {
         src('a.conf', `# deploy-host: no-such-host-for-wander\n# deploy-as: /etc/nginx/own.conf\n${BLOCK}`);
-        const stub = installFailingSsh(dir);
-        const { code, out } = run({ PATH: `${stub.bin}:${process.env.PATH}` });
-        expect(readFileSync(stub.log, 'utf8')).toContain('no-such-host-for-wander');
+        const { code, out, calls } = run({ ssh: SSH_UNREACHABLE });
+        expect(calls.join()).toContain('no-such-host-for-wander');
         expect(out).toMatch(/a\.conf.*unreachable/i);
         expect(code).toBe(0);
     });

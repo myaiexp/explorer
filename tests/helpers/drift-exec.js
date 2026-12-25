@@ -46,25 +46,17 @@ export function execDriftScript(script, env, timeoutMs = DRIFT_SUBPROCESS_TIMEOU
     }
 }
 
-// Stand-in for the unreachable-host cases. ssh's ConnectTimeout does not
-// cover getaddrinfo, so those tests used to wait on a negative DNS answer
-// and miss vitest's 5s on a slow resolver. Exit 255 is the code the drift
-// scripts already treat as "could not ssh". The log is the proof the stub
-// ran: a fast resolver would also report unreachable, and the test would
-// stay green while looking the name up again.
-export function installFailingSsh(dir) {
-    return installSsh(dir, 'exit 255');
-}
-
-// An ssh stand-in that logs its argv, one call per line, then runs `body` as
-// sh. The remote-read tests use it to play each outcome read_installed has to
-// tell apart: a hung lookup, a sentinel "no such file", a stray remote error.
+// An ssh stand-in that logs its arguments and then runs `body` as sh, so a test
+// can play each outcome read_installed has to tell apart: a hung lookup, a sentinel
+// "no such file", a stray remote error. The log starts empty on every install, and
+// each call ends in a NUL because the remote command itself spans several lines.
 export function installSsh(dir, body) {
     const bin = join(dir, 'ssh-bin');
     // log is single-quoted into the stub. mkdtemp paths have neither quotes
     // nor newlines; a caller that passes one would break the script.
     const log = join(dir, 'ssh-stub.log');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n${body}\n`, { mode: 0o755 });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(log, '');
+    writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\0' "$*" >> '${log}'\n${body}\n`, { mode: 0o755 });
     return { bin, log };
 }

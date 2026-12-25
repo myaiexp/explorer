@@ -7,37 +7,19 @@
  * Remote reads (ssh timeouts, unreachable hosts) are in drift-remote-read.test.js;
  * that a deploy runs this check is in post-deploy.test.js.
  */
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { describe, test, expect } from 'vitest';
+import { chmodSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execDriftScript } from './helpers/drift-exec.js';
+import { installDriftFixture } from './helpers/drift-fixture.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = resolve(ROOT, 'deploy/check-hook-drift.sh');
 const HOOK = '#!/bin/bash\n# deploy-host: local\n# deploy-as: /repo.git/hooks/post-receive\necho hi\n';
 
-let dir;
+const { write, run } = installDriftFixture('check-hook-drift.sh');
 
-beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'hookdrift-'));
-    mkdirSync(join(dir, 'src'));
-    mkdirSync(join(dir, 'root/repo.git/hooks'), { recursive: true });
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-const commitHook = (body) => writeFileSync(join(dir, 'src/post-receive'), body);
-
-function install(body, mode = 0o755) {
-    const path = join(dir, 'root/repo.git/hooks/post-receive');
-    writeFileSync(path, body);
-    chmodSync(path, mode);
-}
-
-const run = () => execDriftScript(SCRIPT, {
-    ...process.env, HOOK_SRC_DIR: join(dir, 'src'), HOOK_ROOT_PREFIX: join(dir, 'root'),
-});
+const commitHook = (body) => write('src', 'post-receive', body);
+const install = (body, mode = 0o755) => chmodSync(write('installed', 'repo.git/hooks/post-receive', body), mode);
 
 test('the committed hook names its host and path, and is executable', () => {
     const hook = resolve(ROOT, 'deploy/post-receive');

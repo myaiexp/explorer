@@ -16,17 +16,15 @@
  *    unit added later joins the drift check without anyone remembering to add
  *    it to a list. That is the part that would have caught the original miss.
  *  - the comparison itself: ok / DRIFT / MISSING / undeclared-host, driven
- *    through the script's two seams against a fixture tree.
+ *    against a fixture tree (helpers/drift-fixture.js).
  */
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
-import { execDriftScript, installFailingSsh } from './helpers/drift-exec.js';
+import { describe, test, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { installDriftFixture, SSH_UNREACHABLE } from './helpers/drift-fixture.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { tmpdir } from 'node:os';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = resolve(ROOT, 'deploy/check-unit-drift.sh');
 
 // Every systemd unit committed under deploy/, at any depth (shelly-osrm/,
 // shelly-overpass/, …). Derived from the tree rather than listed, so the guard
@@ -60,37 +58,17 @@ describe('deploy/ units declare where they are installed', () => {
 });
 
 describe('check-unit-drift.sh', () => {
-    let dir;
-
-    beforeEach(() => {
-        dir = mkdtempSync(join(tmpdir(), 'unitdrift-'));
-        mkdirSync(join(dir, 'src'));
-        mkdirSync(join(dir, 'installed'));
-    });
-    afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-    // The script's two seams: which tree to scan, and where a `local` unit is
-    // installed. Both default to the production paths. The spawn is bounded —
-    // ssh's ConnectTimeout does not cover DNS, and a blocking child never
-    // returns to vitest's timer (tests/helpers/drift-exec.js).
-    function run(extraEnv = {}) {
-        return execDriftScript(SCRIPT, {
-            ...process.env,
-            UNIT_SRC_DIR: join(dir, 'src'),
-            SYSTEMD_UNIT_DIR: join(dir, 'installed'),
-            ...extraEnv,
-        });
-    }
+    const { write, run } = installDriftFixture('check-unit-drift.sh');
 
     function unit(name, body, { installed = null } = {}) {
-        writeFileSync(join(dir, 'src', name), body);
-        if (installed !== null) writeFileSync(join(dir, 'installed', name), installed);
+        write('src', name, body);
+        if (installed !== null) write('installed', name, installed);
     }
 
     const OK_UNIT = '# deploy-host: local\n[Service]\nExecStart=/bin/true\n';
 
     test('is executable, so the deploy hook can run it', () => {
-        expect(statSync(SCRIPT).mode & 0o111).toBeGreaterThan(0);
+        expect(statSync(resolve(ROOT, 'deploy/check-unit-drift.sh')).mode & 0o111).toBeGreaterThan(0);
     });
 
     test('an installed copy identical to the repo copy passes', () => {
@@ -177,8 +155,7 @@ describe('check-unit-drift.sh', () => {
     });
 
     test('scans nested directories — shelly-osrm/ and shelly-overpass/ live there', () => {
-        mkdirSync(join(dir, 'src', 'shelly-thing'));
-        writeFileSync(join(dir, 'src', 'shelly-thing', 'n.service'), OK_UNIT);
+        write('src', 'shelly-thing/n.service', OK_UNIT);
         const { code, out } = run();
         expect(out).toMatch(/n\.service.*MISSING/);
         expect(code).not.toBe(0);
@@ -186,9 +163,8 @@ describe('check-unit-drift.sh', () => {
 
     test('an unreachable host warns without failing — an ssh outage is not drift', () => {
         unit('a.service', '# deploy-host: no-such-host-for-wander\n[Service]\n');
-        const stub = installFailingSsh(dir);
-        const { code, out } = run({ PATH: `${stub.bin}:${process.env.PATH}` });
-        expect(readFileSync(stub.log, 'utf8')).toContain('no-such-host-for-wander');
+        const { code, out, calls } = run({ ssh: SSH_UNREACHABLE });
+        expect(calls.join()).toContain('no-such-host-for-wander');
         expect(out).toMatch(/a\.service.*(unreachable|UNREACHABLE)/i);
         expect(code).toBe(0);
     });

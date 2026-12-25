@@ -12,48 +12,16 @@
  * Also pins the other half of committing one: a <unit>.d/*.conf is not an
  * nginx conf, and check-nginx-drift.sh must not scan it as one.
  */
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { execDriftScript, installSsh } from './helpers/drift-exec.js';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = resolve(ROOT, 'deploy/check-unit-drift.sh');
-const script = resolve(ROOT, 'deploy/check-nginx-drift.sh');
+import { describe, test, expect } from 'vitest';
+import { mkdirSync } from 'node:fs';
+import { installDriftFixture } from './helpers/drift-fixture.js';
 
 const UNIT = '# deploy-host: local\n[Service]\nExecStart=/bin/true\n';
 const DROPIN = '[Service]\nEnvironment=LD_LIBRARY_PATH=/opt/gone\n';
 
-let dir;
-beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'dropin-drift-'));
-    mkdirSync(join(dir, 'src'));
-    mkdirSync(join(dir, 'installed'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-function run(extraEnv = {}) {
-    return execDriftScript(SCRIPT, {
-        ...process.env,
-        UNIT_SRC_DIR: join(dir, 'src'),
-        SYSTEMD_UNIT_DIR: join(dir, 'installed'),
-        ...extraEnv,
-    });
-}
-
-// SCRIPT is the unit check, `script` the nginx one: drift-exec.test.js's
-// guard checks every drift suite spawns through execDriftScript(SCRIPT|script, …).
-
-// side is 'src' (committed beside the unit) or 'installed' (on the host).
-function write(side, rel, body) {
-    const p = join(dir, side, rel);
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, body);
-}
-
 describe('check-unit-drift.sh drop-ins', () => {
+    const { write, run } = installDriftFixture('check-unit-drift.sh');
+
     test('an installed drop-in the repo does not commit is DRIFT naming it', () => {
         write('src', 'a.service', UNIT);
         write('installed', 'a.service', UNIT);
@@ -98,9 +66,8 @@ describe('check-unit-drift.sh drop-ins', () => {
         write('src', 'a.service', UNIT);
         write('installed', 'a.service', UNIT);
         write('installed', 'a.service.d/old.conf.bak', DROPIN);
-        mkdirSync(join(dir, 'installed', 'b.service.d'));
         write('src', 'b.service', UNIT);
-        write('installed', 'b.service', UNIT);
+        mkdirSync(`${write('installed', 'b.service', UNIT)}.d`);
         const { code, out } = run();
         expect(out).toMatch(/a\.service\s+ok/);
         expect(out).toMatch(/b\.service\s+ok/);
@@ -111,27 +78,24 @@ describe('check-unit-drift.sh drop-ins', () => {
     // same call, so a shelly unit costs no extra round trip.
     test('a remote unit and its drop-ins are read in one ssh call', () => {
         write('src', 'a.service', UNIT.replace('local', 'remote-host'));
-        const served = join(dir, 'served');
-        writeFileSync(served, `${UNIT}@@ drop-in stale.conf @@\n${DROPIN}`);
-        const stub = installSsh(dir, `cat '${served}'`);
-        const { code, out } = run({ PATH: `${stub.bin}:${process.env.PATH}`, BASH_ENV: '' });
+        const served = write('remote', 'served', `${UNIT}@@ drop-in stale.conf @@\n${DROPIN}`);
+        const { code, out, calls } = run({ ssh: `cat '${served}'`, env: { BASH_ENV: '' } });
+        expect(calls).toHaveLength(1);
         expect(out).toMatch(/a\.service.*DRIFT.*stale\.conf/);
         expect(code).not.toBe(0);
     });
 });
 
 describe('check-nginx-drift.sh and unit drop-ins', () => {
+    const { write, run } = installDriftFixture('check-nginx-drift.sh');
+
     test('a committed <unit>.d/*.conf is not scanned as an nginx conf', () => {
         write('src', 'own.conf', '# deploy-host: local\n# deploy-as: /etc/nginx/own.conf\nlocation / { return 204; }\n');
         write('src', 'a.service.d/limits.conf', DROPIN);
         write('src', 'b.timer.d/x.conf', DROPIN);
         write('src', 'c.socket.d/y.conf', DROPIN);
         write('installed', 'etc/nginx/own.conf', 'location / { return 204; }\n');
-        const { code, out } = execDriftScript(script, {
-            ...process.env,
-            NGINX_SRC_DIR: join(dir, 'src'),
-            NGINX_ROOT_PREFIX: join(dir, 'installed'),
-        });
+        const { code, out } = run();
         expect(out).not.toMatch(/limits\.conf|x\.conf|y\.conf/);
         expect(out).toMatch(/none \(1 checked\)/);
         expect(code).toBe(0);

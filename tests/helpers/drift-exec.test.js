@@ -5,9 +5,9 @@
  * execDriftScript bounds a drift-script spawn. ssh's ConnectTimeout does not
  * cover getaddrinfo, and a blocking spawn never returns to vitest's timer, so
  * the worker stays pinned unless the spawn itself is killed — including the
- * ssh inside $(...), which SIGTERM to bash alone leaves running. The
- * unreachable-host cases do not take that path: installFailingSsh is first
- * on their PATH.
+ * ssh inside $(...), which SIGTERM to bash alone leaves running. The drift
+ * suites' remote cases do not take that path: an installSsh stub is first on
+ * their PATH.
  */
 import { test, expect, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +16,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'n
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execDriftScript, DRIFT_SUBPROCESS_TIMEOUT_MS, installFailingSsh } from './drift-exec.js';
+import { execDriftScript, DRIFT_SUBPROCESS_TIMEOUT_MS, installSsh } from './drift-exec.js';
 
 // TASK_COMM_LEN is 16 including the trailing NUL, so the marker is under 16 chars
 // and pgrep -x matches the hanging process by this name alone. pgrep sees the
@@ -48,13 +48,10 @@ test('the bound outlasts ssh ConnectTimeout and is finite', () => {
     expect(DRIFT_SUBPROCESS_TIMEOUT_MS).toBe(15_000);
 });
 
-// The unreachable-host cases must not wait on getaddrinfo. ConnectTimeout
-// starts after the lookup, so a slow negative answer blows vitest's 5s and
-// the test fails even though ssh did return.
-test('installFailingSsh exits 255 and records the host, without a lookup', () => {
+test('installSsh runs its body and records the host, without a lookup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'drift-ssh-stub-'));
     try {
-        const { bin, log } = installFailingSsh(dir);
+        const { bin, log } = installSsh(dir, 'exit 255');
         let status = null;
         try {
             execFileSync(join(bin, 'ssh'), ['-n', 'no-such-host-for-wander', 'true'], {
@@ -96,13 +93,14 @@ test('a stuck command-substitution child is cut off and not orphaned', () => {
     expect(markerPids()).toEqual([]);
 });
 
+// The fixture runs the script through execDriftScript, so its spawn is bounded.
 // Derived from the directory, so a drift suite added later is held to it too.
-test('every drift suite spawns only through execDriftScript', () => {
+test('every drift suite spawns only through installDriftFixture', () => {
     const suites = readdirSync(TESTS_DIR).filter((n) => /drift.*\.test\.js$/.test(n));
     expect(suites).toEqual(expect.arrayContaining(['unit-drift.test.js', 'nginx-drift.test.js', 'drift-remote-read.test.js']));
     for (const name of suites) {
         const src = readFileSync(join(TESTS_DIR, name), 'utf8');
-        expect(src).toMatch(/execDriftScript\((SCRIPT|script),/);
-        expect(src).not.toContain('execFileSync');
+        expect(src, name).toMatch(/installDriftFixture\(/);
+        expect(src, name).not.toContain('child_process');
     }
 });
