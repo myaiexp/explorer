@@ -11,20 +11,17 @@ creates 0660 root:www-data so nginx is the only client.
 
 ```bash
 pnpm install
-pnpm dev               # tsx watch src/index.ts — PROD database, see below
+pnpm dev               # tsx watch src/index.ts on wander_dev, see below
 pnpm test              # vitest against wander_test, never prod
 pnpm db:reset:test     # rebuild wander_test from the migration chain
 pnpm build             # tsc → dist/
 ```
 
-`pnpm dev` and `pnpm start` connect to `.env`'s `DATABASE_URL` too, which is
-production, and nothing guards them: a test account, import or DELETE changes real
-data. A variable already set in the environment wins over `.env`, so run them
-against the test database instead (a server test run truncates it):
-
-```bash
-DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env)_test" pnpm dev   # wander_test
-```
+`pnpm dev` (`scripts/dev.ts`) runs on `wander_dev`, a database of its own that it
+migrates to head on every start; `createdb -O wander wander_dev` makes it once per
+machine. `pnpm dev --env-database` opens the database `.env` names instead, which
+holds real accounts: production on the VPS, a nightly copy of it on a session host.
+`pnpm start` runs the built server on that same `.env` database, with no guard.
 
 `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — production — so it is
 guarded (`scripts/db-migrate.ts`): from a worktree it **refuses** a pending
