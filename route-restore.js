@@ -43,6 +43,39 @@ async function buildAndDisplay(startLat, startLng, destLat, destLng, {
     if (isMeasuredWalk(r.outbound, r.return, tripMode)) saveToHistory(session);
 }
 
+// Rebuild the OSRM-shaped leg pair a stored entry was saved from. A leg that
+// never routed comes back as null, so computeRouteTotals puts the same crow-flies
+// stand-in in the total, and marks it estimated, as when the route was built.
+//
+// UNITS: this is the km→metres boundary back into OSRM shape. Persisted entry
+// fields (distance / routeDistance / returnRouteDistance) are KILOMETRES; the
+// legs must carry METRES, because computeRouteTotals divides by 1000.
+function storedLegs(entry) {
+    const hasOutKm = typeof entry.routeDistance === 'number';
+    const hasRetKm = typeof entry.returnRouteDistance === 'number';
+    const outbound = entry.routeCoords
+        ? { coords: entry.routeCoords,
+            distance: (hasOutKm ? entry.routeDistance : entry.distance) * 1000,
+            duration: entry.routeDuration || 0 }
+        : null;
+    // An entry without per-leg distances (saved before they existed, or pulled
+    // from the cloud, which stores only the total for history) has its whole
+    // total on the outbound leg, so its return leg must add nothing.
+    const totalOnOutbound = outbound !== null && !hasOutKm;
+    const retKm = hasRetKm && !totalOnOutbound ? entry.returnRouteDistance : 0;
+    // A return leg without geometry was still walked when its distance is stored
+    // or already inside the outbound's. Only next to an outbound: with neither
+    // leg drawn, the straight-line double is the intended display.
+    const retWithoutCoords = outbound !== null && entry.tripMode !== 'one-way'
+        && (hasRetKm || totalOnOutbound);
+    const ret = entry.returnRouteCoords || retWithoutCoords
+        ? { coords: entry.returnRouteCoords || [],
+            distance: retKm * 1000,
+            duration: entry.returnRouteDuration || 0 }
+        : null;
+    return { outbound, ret };
+}
+
 // Re-display a stored history/favorite entry. Lives here rather than in
 // history.js because it is a render, not history CRUD — favorites.js does
 // not depend on history.js.
@@ -53,37 +86,7 @@ function restoreResult(entry) {
     // the session and its visitId belonged to the other route.
     if (rejectIfBuilding()) return;
     clearMap();
-    // Prefer the real per-leg distances when the entry has them. Legacy entries
-    // (saved before per-leg distances existed, or pulled from the cloud where
-    // only the total is stored) fall back to assigning the whole total to the
-    // outbound leg — numerically correct for the displayed total, which is all
-    // displayRoute renders.
-    //
-    // UNITS: this is the km→metres boundary back into OSRM shape. Persisted
-    // entry fields (distance / routeDistance / returnRouteDistance) are
-    // KILOMETRES; the fake route objects below must carry METRES, because
-    // displayRoute feeds them to computeRouteTotals, which divides by 1000.
-    const hasLegDist = typeof entry.routeDistance === 'number';
-    const outbound = entry.routeCoords
-        ? { coords: entry.routeCoords,
-            distance: (hasLegDist ? entry.routeDistance : entry.distance) * 1000,
-            duration: entry.routeDuration || 0 }
-        : null;
-    let ret = null;
-    if (entry.returnRouteCoords) {
-        ret = { coords: entry.returnRouteCoords,
-            distance: (hasLegDist ? (entry.returnRouteDistance || 0) : 0) * 1000,
-            duration: entry.returnRouteDuration || 0 };
-    } else if (outbound && entry.tripMode !== 'one-way') {
-        // A round trip with an outbound but no return geometry still has a
-        // COMPLETE stored total — entry.distance already covers the whole walk.
-        // Passing null would make computeRouteTotals substitute the crow-flies
-        // distance on top of it, so the entry would grow by a straight line every
-        // time it was opened. A zero-distance stub says "measured,
-        // contributes nothing". Only when the outbound exists: with neither leg
-        // stored, the straight-line double IS the intended display.
-        ret = { coords: [], distance: 0, duration: 0 };
-    }
+    const { outbound, ret } = storedLegs(entry);
     // No saveToHistory here: re-displaying an existing history/favorite entry
     // must not create a new one.
     displayRoute({

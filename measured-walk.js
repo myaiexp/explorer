@@ -12,7 +12,7 @@
 // Coords, not truthiness: a truthy leg with empty coords is a failed route in a
 // route object's clothing and draws nothing on the map either.
 // computeRouteTotals deliberately stays on truthiness — restoreResult hands it a
-// zero-distance, coord-less return stub to mean "measured, contributes nothing".
+// coord-less return leg when the stored total covers a return with no geometry.
 function isMeasuredWalk(outbound, ret, tripMode) {
     if (!outbound?.coords?.length) return false;
     if (tripMode !== 'one-way' && !ret?.coords?.length) return false;
