@@ -16,7 +16,7 @@ async function loadServer() {
     return loadIsolatedServer(async () => {
         const overpass = await import('../src/overpass.js');
         return {
-            fetchMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
+            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
         };
     }, 'jpost-');
 }
@@ -28,20 +28,20 @@ const ANCHOR = { startLat: 60.2, startLng: 24.2, maxKm: 10 };
 
 describe('POST /junctions — JSON + bbox', () => {
     test('invalid JSON → 400', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await post(fetch, '/junctions', null, { raw: '{not json' });
         expect(status).toBe(400);
         expect(body.error).toMatch(/invalid JSON/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     test('a body over 16k is 413 before JSON.parse', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const fat = { bbox: OK_BBOX, pad: 'x'.repeat(20_000) };
         const { status, body } = await post(fetch, '/junctions', fat);
         expect(status).toBe(413);
         expect(body.error).toMatch(/too large/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     test('non-object JSON → 400 body must be a JSON object', async () => {
@@ -59,28 +59,28 @@ describe('POST /junctions — JSON + bbox', () => {
     });
 
     test('bbox-only body is legacy mode (no total)', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX });
         expect(status).toBe(200);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
         expect(body.total).toBeUndefined();
     });
 });
 
 describe('POST /junctions — start-anchored', () => {
     test('JSON numbers for start/radius take the anchored path (carries total)', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR });
         expect(status).toBe(200);
         expect(typeof body.total).toBe('number');
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 
     test('string start/radius are accepted the same way', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', {
             bbox: OK_BBOX,
             startLat: '60.2',
@@ -92,8 +92,8 @@ describe('POST /junctions — start-anchored', () => {
     });
 
     test('maxKm = 50 (boundary) is accepted', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR, maxKm: 50 });
         expect(status).toBe(200);
         expect(typeof body.total).toBe('number');
@@ -114,24 +114,24 @@ describe('POST /junctions — start-anchored', () => {
     });
 
     test('only startLat in the body → 400 incomplete anchor', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, startLat: 60.2 });
         expect(status).toBe(400);
         expect(body.error).toMatch(/incomplete anchor/);
         expect(body.error).toMatch(/startLng/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     test('anchored Overpass failure → 502', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockRejectedValue(new Error('overpass exhausted'));
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockRejectedValue(new Error('overpass exhausted'));
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR });
         expect(status).toBe(502);
         expect(body.error).toBe('POI search is busy. Please try again.');
     });
 
     test('query-string start params on POST are still refused', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await post(
             fetch,
             '/junctions?startLat=60.2&startLng=24.2&maxKm=10',
@@ -139,14 +139,14 @@ describe('POST /junctions — start-anchored', () => {
         );
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 });
 
 describe('POST /junctions — rate limit shares the GET bucket', () => {
     test('the 61st POST 429s', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const statuses: number[] = [];
         for (let i = 0; i < 61; i++) {
             statuses.push((await post(fetch, '/junctions', { bbox: OK_BBOX })).status);
@@ -158,10 +158,10 @@ describe('POST /junctions — rate limit shares the GET bucket', () => {
 
 describe('POST /junctions — malformed numbers', () => {
     test('a start with trailing junk → 400, not a lookup at the truncated number', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await post(fetch, '/junctions', { bbox: OK_BBOX, ...ANCHOR, startLat: '60abc' });
         expect(status).toBe(400);
         expect(body.error).toBe('invalid startLat/startLng/maxKm');
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 });

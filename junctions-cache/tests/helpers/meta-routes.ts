@@ -17,7 +17,7 @@ export async function loadServer() {
         const freshness = await import('../../src/overpass-freshness.js');
         const target = await import('../../src/overpass-target.js');
         return {
-            fetchMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
+            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
             getRecentLogs: logMod.getRecentLogs as unknown as Mock,
             logMock: logMod.log as unknown as Mock,
             freshness,

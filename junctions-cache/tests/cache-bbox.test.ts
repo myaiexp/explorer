@@ -164,7 +164,7 @@ describe('filterToBbox boundary inclusivity', () => {
 
     test('points exactly on each edge (min/max lat, min/max lng) and on the corners are KEPT — every edge is inclusive', async () => {
         vi.useFakeTimers();
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
         const onBoundary = [
             { lat: 60, lng: 24.5 },   // exactly on the min-lat edge
             { lat: 61, lng: 24.5 },   // exactly on the max-lat edge
@@ -173,7 +173,7 @@ describe('filterToBbox boundary inclusivity', () => {
             { lat: 60, lng: 24 },     // min-lat / min-lng corner
             { lat: 61, lng: 25 },     // max-lat / max-lng corner
         ];
-        fetchMock.mockResolvedValue(onBoundary);
+        junctionsMock.mockResolvedValue(onBoundary);
 
         const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
@@ -184,14 +184,14 @@ describe('filterToBbox boundary inclusivity', () => {
 
     test('points one small step OUTSIDE each edge are DROPPED — the boundary is exactly on the edge, not a tolerance band', async () => {
         vi.useFakeTimers();
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
         const justOutside = [
             { lat: 59.9999, lng: 24.5 },  // just below min-lat → fails j.lat >= minLat
             { lat: 61.0001, lng: 24.5 },  // just above max-lat → fails j.lat <= maxLat
             { lat: 60.5, lng: 23.9999 },  // just left of min-lng → fails j.lng >= minLng
             { lat: 60.5, lng: 25.0001 },  // just right of max-lng → fails j.lng <= maxLng
         ];
-        fetchMock.mockResolvedValue(justOutside);
+        junctionsMock.mockResolvedValue(justOutside);
 
         const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 
@@ -202,14 +202,14 @@ describe('filterToBbox boundary inclusivity', () => {
 
     test('on-edge points survive alongside out-of-window points, preserving input order', async () => {
         vi.useFakeTimers();
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
         const mixed = [
             { lat: 60, lng: 24 },       // min corner → kept
             { lat: 62, lng: 24 },       // lat above max → dropped
             { lat: 61, lng: 25 },       // max corner → kept
             { lat: 60.5, lng: 26 },     // lng above max → dropped
         ];
-        fetchMock.mockResolvedValue(mixed);
+        junctionsMock.mockResolvedValue(mixed);
 
         const r = await cache.getJunctionsAnchored(CLIENT, start, 'default', requested);
 

@@ -29,9 +29,9 @@ describe('TTL on read', () => {
     test('an entry past the TTL is treated as a miss and refetched, not served stale', async () => {
         vi.useFakeTimers();
         process.env.CACHE_TTL_MS = String(60_000);   // 60s TTL for the test
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
-        fetchMock.mockResolvedValueOnce([{ lat: 60.5, lng: 24.5 }]);
-        fetchMock.mockResolvedValueOnce([{ lat: 60.6, lng: 24.6 }]);
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
+        junctionsMock.mockResolvedValueOnce([{ lat: 60.5, lng: 24.5 }]);
+        junctionsMock.mockResolvedValueOnce([{ lat: 60.6, lng: 24.6 }]);
 
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('miss');   // stored at t0
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('hit');    // still within TTL
@@ -40,15 +40,15 @@ describe('TTL on read', () => {
         const afterTtl = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(afterTtl.cache).toBe('miss');          // expired → refetched, not served stale
         expect(afterTtl.points).toEqual([{ lat: 60.6, lng: 24.6 }]);  // the fresh fetch, not the old data
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(junctionsMock).toHaveBeenCalledTimes(2);
     });
 
     test('an expired entry is served fresh after the refetch, replacing the stale data', async () => {
         vi.useFakeTimers();
         process.env.CACHE_TTL_MS = String(60_000);
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
-        fetchMock.mockResolvedValueOnce([{ lat: 60.1, lng: 24.1 }]);
-        fetchMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
+        junctionsMock.mockResolvedValueOnce([{ lat: 60.1, lng: 24.1 }]);
+        junctionsMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);
 
         await cache.getJunctions(CLIENT, BBOX, 'default');    // miss → first answer
         vi.setSystemTime(Date.now() + 61_000);
@@ -70,13 +70,13 @@ describe('empty-result TTL', () => {
         vi.useFakeTimers();
         process.env.CACHE_TTL_MS = String(60_000);
         process.env.CACHE_EMPTY_TTL_MS = String(5_000);
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
 
         const EMPTY = { minLat: 60, minLng: 24, maxLat: 61, maxLng: 25 };
         const FULL = { minLat: 62, minLng: 26, maxLat: 63, maxLng: 27 };
-        fetchMock.mockResolvedValueOnce([]);                       // EMPTY, miss 1
-        fetchMock.mockResolvedValueOnce([{ lat: 62.1, lng: 26.1 }]);     // FULL, miss 1
-        fetchMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);     // EMPTY, refetch
+        junctionsMock.mockResolvedValueOnce([]);                       // EMPTY, miss 1
+        junctionsMock.mockResolvedValueOnce([{ lat: 62.1, lng: 26.1 }]);     // FULL, miss 1
+        junctionsMock.mockResolvedValueOnce([{ lat: 60.2, lng: 24.2 }]);     // EMPTY, refetch
 
         expect((await cache.getJunctions(CLIENT, EMPTY, 'default')).cache).toBe('miss');
         expect((await cache.getJunctions(CLIENT, FULL, 'default')).cache).toBe('miss');
@@ -110,11 +110,11 @@ describe('empty-result TTL', () => {
 
     test('an empty result is still cached — a bare area does not re-hit Overpass every request', async () => {
         vi.useFakeTimers();
-        const { cache, fetchMock } = await loadFresh(tmpCacheFile());
-        fetchMock.mockResolvedValue([]);
+        const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
+        junctionsMock.mockResolvedValue([]);
 
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('miss');
         expect((await cache.getJunctions(CLIENT, BBOX, 'default')).cache).toBe('hit');
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 });

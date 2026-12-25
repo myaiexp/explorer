@@ -27,7 +27,7 @@ export async function loadFresh(cachePath: string) {
             // From the same module instances cache.ts sees, so instanceof holds.
             tooLarge: () => new BodyTooLargeError('overpass', 40, 32),
             incomplete: () => new overpass.OverpassIncompleteError('Query timed out'),
-            fetchMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
+            junctionsMock: overpass.fetchJunctionsFromOverpass as unknown as Mock,
             log: logMod.log as unknown as Mock,
         };
     });

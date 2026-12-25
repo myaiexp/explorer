@@ -51,7 +51,7 @@ describe('loadCache', () => {
         // cachedAt must be recent: loadCache now applies the TTL, so a 1970-era
         // placeholder would be pruned as stale before the assertions run.
         writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
-        const { cache, fetchMock, log } = await loadFresh(file);
+        const { cache, junctionsMock, log } = await loadFresh(file);
 
         await cache.loadCache();
         expect(cache.cacheSize()).toBe(1);
@@ -59,7 +59,7 @@ describe('loadCache', () => {
 
         const r = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     // Corrupt individual rows were stored as-is (a later
@@ -115,10 +115,9 @@ describe('loadCache', () => {
 
 describe('saveCache (driven via a getJunctions miss)', () => {
     test('debounced atomic write persists and roundtrips through a fresh loadCache', async () => {
-        vi.useRealTimers(); // exercise the real 200ms debounce + real fs write
         const file = tmpCacheFile();
-        const { cache, fetchMock, log } = await loadFresh(file);
-        fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+        const { cache, junctionsMock, log } = await loadFresh(file);
+        junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
         await cache.getJunctions(CLIENT, BBOX, 'default');     // miss → schedules the debounced save
         expect(existsSync(file)).toBe(false);          // not written synchronously — debounce pending
@@ -144,14 +143,13 @@ describe('saveCache (driven via a getJunctions miss)', () => {
     });
 
     test('the snapshot is owner-read/write only even when umask would allow 0644', async () => {
-        vi.useRealTimers();
         const file = tmpCacheFile();
         // The suite default is already 0022. Pin it: a process umask of 0077
         // would hide a writeFile that forgot the mode.
         const prev = process.umask(0o022);
         try {
-            const { cache, fetchMock } = await loadFresh(file);
-            fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+            const { cache, junctionsMock } = await loadFresh(file);
+            junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
             await cache.getJunctions(CLIENT, BBOX, 'default');
             await waitFor(() => existsSync(file));
             expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -161,15 +159,14 @@ describe('saveCache (driven via a getJunctions miss)', () => {
     });
 
     test('a leftover world-readable tmp is tightened before it becomes the snapshot', async () => {
-        vi.useRealTimers();
         const file = tmpCacheFile();
         // writeFile's mode is applied only when the file is created. A tmp left
         // behind by a crash keeps its old mode unless saveCache chmods it.
         writeFileSync(file + '.tmp', '{}', { mode: 0o644 });
         const prev = process.umask(0o022);
         try {
-            const { cache, fetchMock } = await loadFresh(file);
-            fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+            const { cache, junctionsMock } = await loadFresh(file);
+            junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
             await cache.getJunctions(CLIENT, BBOX, 'default');
             await waitFor(() => existsSync(file));
             expect(existsSync(file + '.tmp')).toBe(false);
@@ -184,10 +181,9 @@ describe('saveCache (driven via a getJunctions miss)', () => {
 
 describe('bumpAndSave', () => {
     test('a burst of misses is debounced and coalesced into a single snapshot write', async () => {
-        vi.useRealTimers();
         const file = tmpCacheFile();
-        const { cache, fetchMock } = await loadFresh(file);
-        fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+        const { cache, junctionsMock } = await loadFresh(file);
+        junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
         // Save counter: cache-store.ts calls JSON.stringify only inside saveCache, on an
         // object whose keys are cache keys (they contain '|'). fs itself can't be
@@ -213,11 +209,10 @@ describe('bumpAndSave', () => {
     });
 
     test('a failed snapshot write is logged and does not stick, so a later miss still saves', async () => {
-        vi.useRealTimers();
         const dir = tmpDir();
         const file = join(dir, 'cache.json');
-        const { cache, fetchMock, log } = await loadFresh(file);
-        fetchMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+        const { cache, junctionsMock, log } = await loadFresh(file);
+        junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
 
         try {
             await cache.getJunctions(CLIENT, BBOX, 'default');

@@ -79,14 +79,8 @@ describe('osm3s freshness recording', () => {
 
     test('an answer with no osm3s header leaves the previous reading intact', async () => {
         vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
-        await query({
-            local: [
-                okJson({ osm3s: { timestamp_osm_base: '2026-09-01T11:00:00Z' }, elements: [] }),
-                okJson({ elements: [] }),                       // no header at all
-                okJson({ osm3s: { timestamp_osm_base: 'not a date' }, elements: [] }),
-            ],
-        });
-        await query({ local: [okJson({ elements: [] })] });
+        await query({ local: [okJson({ osm3s: { timestamp_osm_base: '2026-09-01T11:00:00Z' }, elements: [] })] });
+        await query({ local: [okJson({ elements: [] })] });    // no header at all
         await query({ local: [okJson({ osm3s: { timestamp_osm_base: 'not a date' }, elements: [] })] });
 
         // Unknown is no evidence about freshness — better a stale-but-true

@@ -29,10 +29,10 @@ async function loadFresh() {
         const overpass = await import('../src/overpass.js');
         const { getJunctionsAnchored } = await import('../src/cache.js');
         const { BodyTooLargeError } = await import('../src/lib/read-capped.js');
-        const fetchMock = overpass.fetchJunctionsFromOverpass as unknown as Mock;
-        fetchMock.mockReset();
+        const junctionsMock = overpass.fetchJunctionsFromOverpass as unknown as Mock;
+        junctionsMock.mockReset();
         return {
-            fetchMock,
+            junctionsMock,
             ask: (requested: Bbox, anchor = START, exclude: 'default' | 'winter' = 'default') =>
                 getJunctionsAnchored(CLIENT, anchor, exclude, requested),
             errors: {
@@ -44,63 +44,63 @@ async function loadFresh() {
 }
 
 // Answers every box but the wide one.
-function wideFails(fetchMock: Mock, error: () => Error): void {
-    fetchMock.mockImplementation(async (box: Bbox) => {
+function wideFails(junctionsMock: Mock, error: () => Error): void {
+    junctionsMock.mockImplementation(async (box: Bbox) => {
         if (box.minLat === WIDE.minLat) throw error();
         return [ROAD];
     });
 }
-const wideFetches = (fetchMock: Mock) =>
-    fetchMock.mock.calls.filter(([box]) => (box as Bbox).minLat === WIDE.minLat).length;
+const wideFetches = (junctionsMock: Mock) =>
+    junctionsMock.mock.calls.filter(([box]) => (box as Bbox).minLat === WIDE.minLat).length;
 
 describe('a budget box too big for one answer', () => {
     test.each(['tooLarge', 'incomplete'] as const)('(%s) is answered from the corridor alone', async kind => {
-        const { fetchMock, ask, errors } = await loadFresh();
-        wideFails(fetchMock, errors[kind]);
+        const { junctionsMock, ask, errors } = await loadFresh();
+        wideFails(junctionsMock, errors[kind]);
         expect(await ask(EAST)).toMatchObject({ cache: 'miss', points: [ROAD] });
-        expect(fetchMock.mock.calls.map(([box]) => box)).toEqual([WIDE, EAST]);
+        expect(junctionsMock.mock.calls.map(([box]) => box)).toEqual([WIDE, EAST]);
     });
 
     test('is not fetched again on the next re-roll', async () => {
-        const { fetchMock, ask, errors } = await loadFresh();
-        wideFails(fetchMock, errors.tooLarge);
+        const { junctionsMock, ask, errors } = await loadFresh();
+        wideFails(junctionsMock, errors.tooLarge);
         await ask(EAST);
         expect((await ask(NORTH)).points).toEqual([ROAD]);
         expect((await ask(EAST)).cache).toBe('hit');
-        expect(wideFetches(fetchMock)).toBe(1);
+        expect(wideFetches(junctionsMock)).toBe(1);
     });
 
     test('is tried again after an hour', async () => {
-        const { fetchMock, ask, errors } = await loadFresh();
-        wideFails(fetchMock, errors.tooLarge);
+        const { junctionsMock, ask, errors } = await loadFresh();
+        wideFails(junctionsMock, errors.tooLarge);
         await ask(EAST);
         vi.setSystemTime(Date.now() + HOUR_MS + 1);
         await ask(NORTH);
-        expect(wideFetches(fetchMock)).toBe(2);
+        expect(wideFetches(junctionsMock)).toBe(2);
     });
 
     test('says nothing about a smaller budget or another road preset', async () => {
-        const { fetchMock, ask, errors } = await loadFresh();
-        wideFails(fetchMock, errors.tooLarge);
+        const { junctionsMock, ask, errors } = await loadFresh();
+        wideFails(junctionsMock, errors.tooLarge);
         await ask(EAST);
         const smaller = { ...START, maxKm: 10 };
         await ask(EAST, smaller);
-        expect(fetchMock).toHaveBeenLastCalledWith(wideBboxFromStart(smaller), 'default');
+        expect(junctionsMock).toHaveBeenLastCalledWith(wideBboxFromStart(smaller), 'default');
         await ask(EAST, START, 'winter');
-        expect(wideFetches(fetchMock)).toBe(2);
+        expect(wideFetches(junctionsMock)).toBe(2);
     });
 
     test('with a corridor that is too big as well is reported, after one try of each', async () => {
-        const { fetchMock, ask, errors } = await loadFresh();
-        fetchMock.mockImplementation(async () => { throw errors.tooLarge(); });
+        const { junctionsMock, ask, errors } = await loadFresh();
+        junctionsMock.mockImplementation(async () => { throw errors.tooLarge(); });
         await expect(ask(EAST)).rejects.toThrow('too large');
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(junctionsMock).toHaveBeenCalledTimes(2);
     });
 
     test('that fails for any other reason is reported, not retried on the corridor', async () => {
-        const { fetchMock, ask } = await loadFresh();
-        fetchMock.mockRejectedValue(new Error('overpass exhausted'));
+        const { junctionsMock, ask } = await loadFresh();
+        junctionsMock.mockRejectedValue(new Error('overpass exhausted'));
         await expect(ask(EAST)).rejects.toThrow('overpass exhausted');
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 });

@@ -42,8 +42,8 @@ describe('GET /health', () => {
     // /health is public. A field that moves only when a lookup missed would tell
     // a caller whether someone else had already looked up walks from that start.
     test('reads the same after a miss as before it, within the hour', async () => {
-        const { fetch, fetchMock, freshness } = await loadServer();
-        fetchMock.mockImplementation(async () => {
+        const { fetch, junctionsMock, freshness } = await loadServer();
+        junctionsMock.mockImplementation(async () => {
             freshness.recordLocalDataTimestamp({ timestamp_osm_base: '2026-09-01T11:00:00Z' });
             return [{ lat: 60.2, lng: 24.2 }];
         });
@@ -52,7 +52,7 @@ describe('GET /health', () => {
         vi.setSystemTime(new Date('2026-09-01T12:40:00Z'));
         const before = await get(fetch, '/health');
         await get(fetch, `/junctions?bbox=${OK_BBOX}`);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(junctionsMock).toHaveBeenCalledTimes(2);
         expect((await get(fetch, '/health')).body).toEqual(before.body);
     });
 
@@ -100,11 +100,11 @@ describe('GET /junctions — bbox guard, exclude, parsing', () => {
     // logs, so GET refuses them even when bbox is also missing. POST-without-
     // bbox is the "missing bbox" case (post-junctions.test.ts).
     test('start params on the query string → 400 pointing at the POST body', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await get(fetch, '/junctions?startLat=60.2&startLng=24.2&maxKm=10');
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     test('exclude other than default|winter → 400', async () => {
@@ -153,8 +153,8 @@ describe('GET /junctions — bbox guard, exclude, parsing', () => {
     // Boundary that pins the comparator: the cap is `area > 4` (strict), so an
     // area of EXACTLY 4 must pass through to the lookup, not be rejected.
     test('bbox area exactly at the cap (4 deg²) is accepted, not "too large"', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 61, lng: 25 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 61, lng: 25 }]);
         // 2°×2° = 4 deg², all coords in range
         const { status, body } = await get(fetch, '/junctions?bbox=60,24,62,26');
         expect(status).toBe(200);
@@ -166,34 +166,34 @@ describe('GET /junctions — bbox guard, exclude, parsing', () => {
 
 describe('GET /junctions — legacy bbox lookup', () => {
     test('cache miss fetches Overpass and returns the legacy shape (no total)', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}`);
         expect(status).toBe(200);
         expect(body.count).toBe(1);
         expect(body.junctions).toEqual([{ lat: 60.2, lng: 24.2 }]);
         expect(body.total).toBeUndefined(); // legacy mode carries no `total`
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 
     test('second identical request is served from cache — no second fetch', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         await get(fetch, `/junctions?bbox=${OK_BBOX}`);              // miss
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}`); // hit
         expect(status).toBe(200);
         expect(body.count).toBe(1);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 
     test('a concurrent waiter joins the fetch in flight', async () => {
-        const { fetch, fetchMock, logMock } = await loadServer();
+        const { fetch, junctionsMock, logMock } = await loadServer();
         let resolveFetch: (v: { lat: number; lng: number }[]) => void = () => {};
-        fetchMock.mockReturnValue(new Promise(r => { resolveFetch = r; }));
+        junctionsMock.mockReturnValue(new Promise(r => { resolveFetch = r; }));
 
         const p1 = get(fetch, `/junctions?bbox=${OK_BBOX}`);
         const p2 = get(fetch, `/junctions?bbox=${OK_BBOX}`);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
 
         resolveFetch([{ lat: 60.2, lng: 24.2 }]);
         const [r1, r2] = await Promise.all([p1, p2]);
@@ -201,12 +201,12 @@ describe('GET /junctions — legacy bbox lookup', () => {
         expect(r1.status).toBe(200);
         expect(r2.status).toBe(200);
         expect(cacheOutcomes(logMock).sort()).toEqual(['coalesced', 'miss']);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 
     test('Overpass failure → 502 with the busy message', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockRejectedValue(new Error('overpass exhausted'));
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockRejectedValue(new Error('overpass exhausted'));
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}`);
         expect(status).toBe(502);
         expect(body.error).toBe('POI search is busy. Please try again.');
@@ -220,23 +220,23 @@ describe('GET /junctions — legacy bbox lookup', () => {
 
 describe('GET /junctions — query-string anchors refused', () => {
     test('bbox + start query params → 400 POST body, no Overpass call', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
         const { status, body } = await get(
             fetch,
             `/junctions?bbox=${OK_BBOX}&startLat=60.2&startLng=24.2&maxKm=10`,
         );
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 
     test('a partial start query (only startLat) is refused the same way', async () => {
-        const { fetch, fetchMock } = await loadServer();
+        const { fetch, junctionsMock } = await loadServer();
         const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}&startLat=60.2`);
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(junctionsMock).not.toHaveBeenCalled();
     });
 });
 
@@ -249,15 +249,15 @@ describe('GET /junctions — query-string anchors refused', () => {
 
 describe('per-IP rate limiting', () => {
     test('/junctions 429s once the per-IP budget is exhausted (cache hits still count)', async () => {
-        const { fetch, fetchMock } = await loadServer();
-        fetchMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]); // first call misses, rest hit cache
+        const { fetch, junctionsMock } = await loadServer();
+        junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]); // first call misses, rest hit cache
         const statuses: number[] = [];
         for (let i = 0; i < 61; i++) {
             statuses.push((await get(fetch, `/junctions?bbox=${OK_BBOX}`)).status);
         }
         expect(statuses.slice(0, 60).every(s => s === 200)).toBe(true); // budget = 60
         expect(statuses[60]).toBe(429);                                  // 61st blocked
-        expect(fetchMock).toHaveBeenCalledTimes(1);                      // only the first miss fetched
+        expect(junctionsMock).toHaveBeenCalledTimes(1);                      // only the first miss fetched
     });
 
     // Date is frozen by the fake timers, so a slow run cannot earn a token back.
