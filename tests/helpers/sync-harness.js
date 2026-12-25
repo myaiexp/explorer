@@ -13,6 +13,9 @@
 import { beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { jsonResponse } from './fetch-stub.js';
+import { bearerOf } from './sync-readers.js';
+
+export * from './sync-readers.js';
 
 // storage.js owns the walk_* key strings and readStoredArray that
 // sync-sections.js resolves off globalThis at call time; net.js registers
@@ -88,11 +91,6 @@ export function setLocalStorage(obj) {
 
 const ACCOUNTS_URL = '/wander/api/accounts';
 
-/** The Authorization header a request was sent with, or null. */
-export function bearerOf(init) {
-    return new Headers(init?.headers).get('Authorization');
-}
-
 /**
  * Build a mock fetch keyed by "METHOD url" or bare url for GET.
  * Value: body object (status defaults 200) or { status, headers?, ...body }.
@@ -101,7 +99,7 @@ export function bearerOf(init) {
  * Like the real API, every account-scoped route answers 401 to a request with
  * no Bearer token, whatever the table says. Only account creation is open. The
  * token's value is not checked here: a test that cares which one is sent
- * asserts it with bearerOf().
+ * asserts it with sentRequests().
  */
 export function mockFetch(routes) {
     global.fetch = vi.fn((url, opts = {}) => {
@@ -157,17 +155,13 @@ export async function flushMicrotasks(n = 3) {
 
 // ── Common starting states ───────────────────────────────────────────────────
 
+/** The account a test device is bound to, and the one a link switches it to. */
+export const ACCOUNT = { username: 'rugged-pine-42', token: 'tok-rp42' };
+export const OTHER_ACCOUNT = { username: 'mossy-fern-7', token: 'tok-mf7' };
+
 /** The stored walk_cloud_backup value of a device bound to an account. */
 export function acceptedRecord(username, token) {
     return JSON.stringify({ state: 'accepted', username, token });
-}
-
-/** The localStorage key every tab's flush worker reads its queue from. */
-export const OUTBOX_KEY = 'walk_sync_outbox';
-
-/** The queued mutations, oldest first; [] when nothing is stored. */
-export function outbox() {
-    return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
 }
 
 /**
@@ -224,17 +218,45 @@ export async function initSync(page) {
     return window.WanderSync.init();
 }
 
+/**
+ * The initSync/seedSync page of a bound device reloading its own account (init
+ * Case 2). `stored` adds to the consent record; `reply` is what the account's GET
+ * answers — an accountBody, { status: 500 } or 'OFFLINE'. For a test with its own
+ * fetch, spread the page and set `routes: undefined`.
+ */
+export function boundPage({ account = ACCOUNT, stored, reply = accountBody() } = {}) {
+    return {
+        path: '/wander/' + account.username,
+        stored: { walk_cloud_backup: acceptedRecord(account.username, account.token), ...stored },
+        routes: { ['/wander/api/' + account.username]: reply },
+    };
+}
+
+/**
+ * The page of a link to a second account, opened on a device bound to ACCOUNT that
+ * holds a visit and a history row (init Case 4/5). It prompts, so the test decides
+ * what window.confirm answers. Arguments as for boundPage; `account` is the link's.
+ */
+export function switchPage({ account = OTHER_ACCOUNT, stored, reply } = {}) {
+    return {
+        ...boundPage({ account, reply }),
+        hash: '#t=' + account.token,
+        stored: {
+            walk_cloud_backup: acceptedRecord(ACCOUNT.username, ACCOUNT.token),
+            walk_visits: JSON.stringify([{ id: 'local-v' }]),
+            walk_history: JSON.stringify([{ id: 'local-h' }]),
+            ...stored,
+        },
+    };
+}
+
 export function setupAnonymous() {
     seedSync();
 }
 
 /** A bound, already-synced account, with a bare fetch spy for the test to replace. */
 export async function setupAccepted(username) {
-    await initSync({
-        path: '/wander/' + username,
-        stored: { walk_cloud_backup: acceptedRecord(username, 'tok-' + username) },
-        routes: { ['/wander/api/' + username]: accountBody() },
-    });
+    await initSync(boundPage({ account: { username, token: 'tok-' + username } }));
     global.fetch = vi.fn();
 }
 

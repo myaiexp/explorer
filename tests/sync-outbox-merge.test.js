@@ -11,16 +11,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, acceptedRecord,
-    accountBody, OUTBOX_KEY, outboxOf,
+    installSyncLifecycle, serverTrip, drainFlushPump, seedSync, initSync, accountBody,
+    ACCOUNT, boundPage, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, storedSection,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
-const USER = 'rugged-pine-42';
-const ACCOUNT_URL = '/wander/api/' + USER;
-const OWN_RECORD = acceptedRecord(USER, 'tok');
+const ACCOUNT_URL = '/wander/api/' + ACCOUNT.username;
 
 // One server row per synced section, in the shape GET /:username emits.
 const SERVER_ROWS = {
@@ -42,28 +40,18 @@ const ROUTES = {
     savedLocations: 'saved-locations',
 };
 
-const stored = key => JSON.parse(localStorage.getItem(key) || '[]');
-const requests = method => global.fetch.mock.calls
-    .filter(([, opts = {}]) => (opts.method || 'GET') === method)
-    .map(([url]) => url);
-
 // Reload a synced account with `outbox` (outboxOf's arguments) queued and `account`
 // on the server.
 async function reload({ outbox, account, local = {} }) {
-    const routes = { [ACCOUNT_URL]: accountBody(account) };
+    const page = boundPage({
+        stored: { [OUTBOX_KEY]: outboxOf(...outbox), ...local },
+        reply: accountBody(account),
+    });
     Object.values(ROUTES).forEach((route) => {
-        routes['DELETE ' + ACCOUNT_URL + '/' + route + '/x'] = {};
-        routes['PUT ' + ACCOUNT_URL + '/' + route + '/x'] = {};
+        page.routes['DELETE ' + ACCOUNT_URL + '/' + route + '/x'] = {};
+        page.routes['PUT ' + ACCOUNT_URL + '/' + route + '/x'] = {};
     });
-    await initSync({
-        path: '/wander/' + USER,
-        stored: {
-            walk_cloud_backup: OWN_RECORD,
-            [OUTBOX_KEY]: outboxOf(...outbox),
-            ...local,
-        },
-        routes,
-    });
+    await initSync(page);
 }
 
 describe('Case 2 merge honours queued deletes', () => {
@@ -72,11 +60,11 @@ describe('Case 2 merge honours queued deletes', () => {
             outbox: [[section, 'delete', 'x']],
             account: { [section]: [SERVER_ROWS[section]] },
         });
-        expect(stored(LOCAL_KEYS[section])).toEqual([]);
+        expect(storedSection(LOCAL_KEYS[section])).toEqual([]);
 
         await drainFlushPump();
-        expect(stored(LOCAL_KEYS[section])).toEqual([]);
-        expect(requests('DELETE')).toEqual([ACCOUNT_URL + '/' + ROUTES[section] + '/x']);
+        expect(storedSection(LOCAL_KEYS[section])).toEqual([]);
+        expect(sentRoutes({ method: 'DELETE' })).toEqual(['DELETE ' + ACCOUNT_URL + '/' + ROUTES[section] + '/x']);
         expect(window.WanderSync._outbox.peek()).toEqual([]);
     });
 
@@ -88,7 +76,7 @@ describe('Case 2 merge honours queued deletes', () => {
             ],
             account: { visits: [SERVER_ROWS.visits] },
         });
-        expect(stored('walk_visits')).toEqual([]);
+        expect(storedSection('walk_visits')).toEqual([]);
     });
 
     test('a delete in another section leaves a same-id row alone', async () => {
@@ -96,7 +84,7 @@ describe('Case 2 merge honours queued deletes', () => {
             outbox: [['favorites', 'delete', 'x']],
             account: { visits: [SERVER_ROWS.visits] },
         });
-        expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
+        expect(storedSection('walk_visits').map(row => row.id)).toEqual(['x']);
     });
 
     test('rows with no queued mutation still merge in', async () => {
@@ -104,7 +92,7 @@ describe('Case 2 merge honours queued deletes', () => {
             outbox: [['visits', 'delete', 'other']],
             account: { visits: [SERVER_ROWS.visits] },
         });
-        expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
+        expect(storedSection('walk_visits').map(row => row.id)).toEqual(['x']);
     });
 });
 
@@ -119,7 +107,7 @@ describe('Case 2 merge honours queued puts', () => {
             account: { visits: [{ ...SERVER_ROWS.visits, destName: 'stale server' }] },
             local: { walk_visits: JSON.stringify([localVisit]) },
         });
-        expect(stored('walk_visits')).toEqual([localVisit]);
+        expect(storedSection('walk_visits')).toEqual([localVisit]);
     });
 
     test('a put queued after a delete wins: the row was re-added locally', async () => {
@@ -131,7 +119,7 @@ describe('Case 2 merge honours queued puts', () => {
             account: { visits: [{ ...SERVER_ROWS.visits, destName: 'stale server' }] },
             local: { walk_visits: JSON.stringify([localVisit]) },
         });
-        expect(stored('walk_visits')).toEqual([localVisit]);
+        expect(storedSection('walk_visits')).toEqual([localVisit]);
     });
 
     test('a queued put with no local row still takes the server row', async () => {
@@ -139,7 +127,7 @@ describe('Case 2 merge honours queued puts', () => {
             outbox: [['visits', 'put', 'x', localVisit]],
             account: { visits: [SERVER_ROWS.visits] },
         });
-        expect(stored('walk_visits').map(row => row.id)).toEqual(['x']);
+        expect(storedSection('walk_visits').map(row => row.id)).toEqual(['x']);
     });
 });
 
@@ -152,41 +140,37 @@ describe('the pump waits for the merge', () => {
             }
             return Promise.resolve(jsonResponse({}));
         });
-        seedSync({ path: '/wander/' + USER, stored: { walk_cloud_backup: OWN_RECORD } });
+        seedSync({ ...boundPage(), routes: undefined });
         const init = window.WanderSync.init();
 
         window.WanderSync.mutate('visits', 'delete', 'x');
         await drainFlushPump();
-        expect(requests('DELETE')).toEqual([]);
+        expect(sentRoutes({ method: 'DELETE' })).toEqual([]);
 
         answerGet(jsonResponse(accountBody({ visits: [SERVER_ROWS.visits] })));
         await init;
         await drainFlushPump();
 
-        expect(stored('walk_visits')).toEqual([]);
-        expect(requests('DELETE')).toEqual([ACCOUNT_URL + '/visits/x']);
+        expect(storedSection('walk_visits')).toEqual([]);
+        expect(sentRoutes({ method: 'DELETE' })).toEqual(['DELETE ' + ACCOUNT_URL + '/visits/x']);
         expect(window.WanderSync._outbox.peek()).toEqual([]);
     });
 
     test('a failed GET still releases the queue', async () => {
-        await initSync({
-            path: '/wander/' + USER,
-            stored: {
-                walk_cloud_backup: OWN_RECORD,
-                [OUTBOX_KEY]: outboxOf(['visits', 'delete', 'x']),
-            },
-            routes: { [ACCOUNT_URL]: { status: 500 }, ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} },
+        const page = boundPage({
+            stored: { [OUTBOX_KEY]: outboxOf(['visits', 'delete', 'x']) },
+            reply: { status: 500 },
         });
+        page.routes['DELETE ' + ACCOUNT_URL + '/visits/x'] = {};
+        await initSync(page);
         await drainFlushPump();
         expect(window.WanderSync._outbox.peek()).toEqual([]);
     });
 
     test('a rejected state machine still releases the queue', async () => {
-        seedSync({
-            path: '/wander/' + USER,
-            stored: { walk_cloud_backup: OWN_RECORD },
-            routes: { [ACCOUNT_URL]: accountBody(), ['DELETE ' + ACCOUNT_URL + '/visits/x']: {} },
-        });
+        const page = boundPage();
+        page.routes['DELETE ' + ACCOUNT_URL + '/visits/x'] = {};
+        seedSync(page);
         await window.WanderSync._runInit();
         window.WanderSync._runInit = () => Promise.reject(new Error('boom'));
 
@@ -208,7 +192,7 @@ describe('outbox entries reach real server routes', () => {
         sections.forEach(section => window.WanderSync.mutate(section, 'delete', 'x'));
         await drainFlushPump();
 
-        const flushed = requests('DELETE').map(url => url.split('/').at(-2));
+        const flushed = sentRequests({ method: 'DELETE' }).map(({ path }) => path.split('/').at(-2));
         expect(new Set(flushed)).toEqual(new Set(registered));
     });
 });

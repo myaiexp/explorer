@@ -8,7 +8,7 @@ import { describe, test, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { stubClipboard } from './helpers/clipboard-stub.js';
 import { loadScripts } from './helpers/load.js';
 import {
-    installSyncLifecycle, mockFetch, setupAccepted, createAccountRoutes,
+    installSyncLifecycle, mockFetch, setupAccepted, createAccountRoutes, consentRecord,
 } from './helpers/sync-harness.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
@@ -40,11 +40,6 @@ beforeEach(() => {
     window.WanderSyncUI = { showConsentToast: globalThis.showConsentToast };
     vi.useFakeTimers();
 });
-
-function consentRecord() {
-    const raw = localStorage.getItem('walk_cloud_backup');
-    return raw ? JSON.parse(raw) : null;
-}
 
 function toastEl() {
     return document.getElementById('cloudConsentToast');

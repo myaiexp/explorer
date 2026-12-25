@@ -8,7 +8,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, mockFetch, drainFlushPump,
-    acceptedRecord, accountBody, serverTrip, bearerOf, OUTBOX_KEY, outboxOf,
+    acceptedRecord, accountBody, serverTrip, OUTBOX_KEY, outboxOf,
+    sentRequests, sentRoutes, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -19,9 +20,7 @@ const OTHER = { state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42'
 // What accept() in another tab stores: `created` says the account holds this device's rows.
 const CREATED = JSON.stringify({ ...OTHER, created: true });
 
-const record = () => JSON.parse(localStorage.getItem(KEY));
 const state = () => window.WanderSync.getState();
-const requests = () => global.fetch.mock.calls.map(([url, o]) => `${o.method} ${url.replace('/wander/api/', '')}`);
 
 /** Another tab writes the record; `announce: false` is a tab the event has not reached yet. */
 function otherTabStores(raw, { announce = true } = {}) {
@@ -38,7 +37,7 @@ describe('acting on a stale anonymous state', () => {
         await initSync();
         otherTabStores(CREATED, { announce: false });
         window.WanderSync.decline();
-        expect(record()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(OTHER);
         expect(state()).toMatchObject(OTHER);
     });
 
@@ -47,8 +46,8 @@ describe('acting on a stale anonymous state', () => {
         okFetch();
         otherTabStores(CREATED, { announce: false });
         await expect(window.WanderSync.accept()).resolves.toEqual({ skipped: 0 });
-        expect(requests()).toEqual([]);
-        expect(record()).toMatchObject(OTHER);
+        expect(sentRoutes()).toEqual([]);
+        expect(consentRecord()).toMatchObject(OTHER);
         expect(state()).toMatchObject(OTHER);
     });
 
@@ -66,8 +65,9 @@ describe('acting on a stale anonymous state', () => {
         otherTabStores(CREATED, { announce: false });
         window.WanderSync.mutate('visits', 'put', 'v1', { id: 'v1' });
         await drainFlushPump();
-        expect(requests()).toEqual(['PUT rugged-pine-42/visits/v1']);
-        expect(bearerOf(global.fetch.mock.calls[0][1])).toBe('Bearer tok-rp42');
+        expect(sentRequests()).toMatchObject([
+            { method: 'PUT', path: '/wander/api/rugged-pine-42/visits/v1', bearer: 'Bearer tok-rp42' },
+        ]);
     });
 });
 
@@ -83,7 +83,7 @@ describe('storage event', () => {
         expect(state()).toMatchObject(OTHER);
         expect(onChange).toHaveBeenCalledTimes(1);
         await drainFlushPump();
-        expect(requests()).toEqual(['DELETE rugged-pine-42/visits/x']);
+        expect(sentRoutes()).toEqual(['DELETE /wander/api/rugged-pine-42/visits/x']);
     });
 
     test('follows a decline, a deletion and a switch made in another tab', async () => {
@@ -139,14 +139,14 @@ describe('changes made here while another tab was creating the account', () => {
         window.WanderSync.mutate('visits', 'put', 'gone', { id: 'gone' });
         window.WanderSync.mutate('visits', 'delete', 'gone');
         await drainFlushPump();
-        expect(requests()).toEqual([]);
+        expect(sentRoutes()).toEqual([]);
 
         otherTabStores(CREATED);
         await drainFlushPump();
-        expect(requests()).toEqual([
-            'PUT rugged-pine-42/visits/kept', 'DELETE rugged-pine-42/visits/gone',
+        expect(sentRoutes()).toEqual([
+            'PUT /wander/api/rugged-pine-42/visits/kept', 'DELETE /wander/api/rugged-pine-42/visits/gone',
         ]);
-        expect(JSON.parse(global.fetch.mock.calls[0][1].body).id).toBe('kept');
+        expect(sentRequests()[0].body.id).toBe('kept');
     });
 
     // The local rows are now that account's, some without their geometry; sending
@@ -157,7 +157,7 @@ describe('changes made here while another tab was creating the account', () => {
         window.WanderSync.mutate('visits', 'put', 'kept', rows[0]);
         otherTabStores(JSON.stringify(OTHER));
         await drainFlushPump();
-        expect(requests()).toEqual([]);
+        expect(sentRoutes()).toEqual([]);
         expect(state()).toMatchObject(OTHER);
     });
 });
@@ -186,15 +186,13 @@ describe('two tabs racing', () => {
         await expect(accepting).resolves.toEqual({ skipped: 0 });
         await drainFlushPump();
 
-        expect(record()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(OTHER);
         expect(state()).toMatchObject(OTHER);
         // The surplus account is deleted with its own token, and the change made
         // during the import goes to the account that won.
-        const sent = global.fetch.mock.calls.filter(([, o]) => o.method === 'DELETE')
-            .map(([url, o]) => [url, bearerOf(o)]);
-        expect(sent).toEqual([
-            ['/wander/api/quiet-lake-7', 'Bearer tok-ql7'],
-            ['/wander/api/rugged-pine-42/visits/mid-import', 'Bearer tok-rp42'],
+        expect(sentRequests({ method: 'DELETE' })).toMatchObject([
+            { path: '/wander/api/quiet-lake-7', bearer: 'Bearer tok-ql7' },
+            { path: '/wander/api/rugged-pine-42/visits/mid-import', bearer: 'Bearer tok-rp42' },
         ]);
     });
 
@@ -205,7 +203,7 @@ describe('two tabs racing', () => {
             return Promise.resolve(jsonResponse({}, { status: 204 }));
         });
         await window.WanderSync.deleteAccount();
-        expect(record()).toEqual(OTHER);
+        expect(consentRecord()).toEqual(OTHER);
         expect(state()).toMatchObject(OTHER);
     });
 
@@ -219,7 +217,7 @@ describe('two tabs racing', () => {
             return Promise.resolve(jsonResponse({}, { status: 401 }));
         });
         await expect(window.WanderSync.deleteAccount()).rejects.toThrow(/401/);
-        expect(record()).toEqual(stored);
+        expect(consentRecord()).toEqual(stored);
         expect(state()).toMatchObject(stored);
     });
 
@@ -235,9 +233,9 @@ describe('two tabs racing', () => {
             stored: { walk_visits: visits },
             routes: { '/wander/api/quiet-lake-7': accountBody() },
         });
-        expect(record()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(OTHER);
         expect(state()).toMatchObject(OTHER);
-        expect(JSON.parse(localStorage.getItem('walk_visits'))[0].id).toBe('mine');
+        expect(storedSection('walk_visits')[0].id).toBe('mine');
     });
 
     test('a queued change is never sent to the account another tab switched away from', async () => {
@@ -246,7 +244,7 @@ describe('two tabs racing', () => {
         window.WanderSync.mutate('visits', 'delete', 'x');
         otherTabStores(JSON.stringify(OTHER), { announce: false });
         await drainFlushPump();
-        expect(requests()).toEqual(['DELETE rugged-pine-42/visits/x']);
+        expect(sentRoutes()).toEqual(['DELETE /wander/api/rugged-pine-42/visits/x']);
     });
 });
 
@@ -266,7 +264,7 @@ test('a change made while a link download fails still reaches the account alread
         stored: { [KEY]: JSON.stringify(OTHER) },
     });
     await drainFlushPump();
-    expect(requests()).toContain('DELETE rugged-pine-42/visits/x');
+    expect(sentRoutes()).toContain('DELETE /wander/api/rugged-pine-42/visits/x');
 });
 
 // Another tab switches the device to OTHER (clearing the queue) while this one,
@@ -286,13 +284,13 @@ describe('switched by another tab during init()', () => {
         await initSync({ stored: { [KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page });
         await drainFlushPump();
         expect(state()).toMatchObject(OTHER);
-        expect(requests().filter((r) => !r.startsWith('GET'))).toEqual([]);
+        expect(sentRoutes().filter((r) => !r.startsWith('GET'))).toEqual([]);
     }
 
     test('its own account: neither its rows nor its changes reach the new one', async () => {
         await switchedDuringGet({ path: '/wander/quiet-lake-7' },
             jsonResponse(accountBody({ visits: [serverTrip({ id: 'old-account' })] })));
-        expect(JSON.parse(localStorage.getItem('walk_visits') || '[]')).toEqual([]);
+        expect(storedSection('walk_visits')).toEqual([]);
     });
 
     test('a link that then fails to load: its changes do not reach the new account', async () => {

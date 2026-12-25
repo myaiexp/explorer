@@ -7,13 +7,13 @@
 
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import {
-    installSyncLifecycle, drainFlushPump, setupAccepted, OUTBOX_KEY, outbox,
+    installSyncLifecycle, drainFlushPump, setupAccepted, OUTBOX_KEY, outbox, sentRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
 
-const sent = () => global.fetch.mock.calls.map(([url, opts]) => `${opts.method} ${url.split('/').pop()}`);
+const VISITS = '/wander/api/rugged-pine-42/visits/';
 
 // Answers every request 204, but parks the first one until release() is called.
 function parkFirstRequest() {
@@ -43,7 +43,7 @@ describe('queue changed by another tab while a request is in flight', () => {
         release();
         await drainFlushPump();
 
-        expect(sent()).toEqual(['PUT x', 'PUT y']);
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, `PUT ${VISITS}y`]);
         expect(outbox()).toEqual([]);
     });
 
@@ -61,7 +61,7 @@ describe('queue changed by another tab while a request is in flight', () => {
         release();
         await drainFlushPump();
 
-        expect(sent()).toEqual(['PUT x', 'DELETE y']);
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, `DELETE ${VISITS}y`]);
         expect(outbox()).toEqual([]);
     });
 
@@ -77,7 +77,7 @@ describe('queue changed by another tab while a request is in flight', () => {
         release();
         await drainFlushPump();
 
-        expect(sent()).toEqual(['PUT x', 'PUT x']);
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, `PUT ${VISITS}x`]);
         expect(outbox()).toEqual([]);
     });
 });
@@ -104,7 +104,7 @@ describe('cross-tab flush lock', () => {
         otherTabRemovesHead();
         grant();
         await drainFlushPump();
-        expect(sent()).toEqual(['PUT y']);
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}y`]);
         expect(outbox()).toEqual([]);
     });
 
@@ -138,7 +138,7 @@ describe('cross-tab flush lock', () => {
         await vi.advanceTimersByTimeAsync(999);
         expect(global.fetch).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
-        expect(sent()).toEqual(['PUT x']);
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`]);
         expect(outbox()).toEqual([]);
     });
 });

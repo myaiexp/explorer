@@ -14,7 +14,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, mockFetchOffline, drainFlushPump, flushMicrotasks,
     setupAccepted, initSync, acceptedRecord,
-    OUTBOX_KEY, outbox, outboxOf,
+    OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 
@@ -41,10 +41,7 @@ describe('outbox resume on startup (audit)', () => {
             routes: { 'PUT /wander/api/rugged-pine-42/visits/uuid-stranded': { status: 204 } },
         });
         await drainFlushPump();
-        const putCall = global.fetch.mock.calls.find(
-            c => (c[1] && c[1].method) === 'PUT' && c[0] === '/wander/api/rugged-pine-42/visits/uuid-stranded'
-        );
-        expect(putCall).toBeTruthy();
+        expect(sentRoutes()).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-stranded']);
         expect(outbox()).toEqual([]);
     });
 
@@ -57,8 +54,8 @@ describe('outbox resume on startup (audit)', () => {
             routes: { 'PUT /wander/api/rugged-pine-42/history/h1': { status: 204 } },
         });
         await drainFlushPump();
-        const put = global.fetch.mock.calls.find(c => c[1] && c[1].method === 'PUT');
-        expect(JSON.parse(put[1].body)).toEqual({ id: 'h1', destName: 'ab' });
+        const [put] = sentRequests({ method: 'PUT' });
+        expect(put.body).toEqual({ id: 'h1', destName: 'ab' });
         expect(outbox()).toEqual([]);
     });
 
@@ -187,10 +184,9 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
         window.WanderSync.mutate('visits', 'delete', 'uuid-del', undefined);
         await drainFlushPump();
 
-        const deleteCall = global.fetch.mock.calls.find(c => (c[1] && c[1].method) === 'DELETE');
-        expect(deleteCall).toBeTruthy();
-        expect(deleteCall[0]).toBe('/wander/api/rugged-pine-42/visits/uuid-del');
-        expect(deleteCall[1].body).toBeUndefined();
+        const [deletion] = sentRequests({ method: 'DELETE' });
+        expect(deletion.path).toBe('/wander/api/rugged-pine-42/visits/uuid-del');
+        expect(deletion.body).toBeUndefined();
         expect(outbox()).toEqual([]);
     });
 
@@ -309,13 +305,10 @@ describe('#1567 outbox flush DELETE / backoff / drain', () => {
 
         await drainFlushPump();
 
-        const putUrls = global.fetch.mock.calls
-            .filter(c => (c[1] && c[1].method) === 'PUT')
-            .map(c => c[0]);
         // FIFO order proves the post-success scheduleFlush(0) reschedule fired for entry 2
-        expect(putUrls).toEqual([
-            '/wander/api/rugged-pine-42/visits/uuid-1',
-            '/wander/api/rugged-pine-42/visits/uuid-2',
+        expect(sentRoutes({ method: 'PUT' })).toEqual([
+            'PUT /wander/api/rugged-pine-42/visits/uuid-1',
+            'PUT /wander/api/rugged-pine-42/visits/uuid-2',
         ]);
         expect(outbox()).toEqual([]);
     });
@@ -357,9 +350,7 @@ describe('flush pump recovery and single-flight guard', () => {
         await drainFlushPump();
         // Exactly one PUT — a leaked listener from an earlier loadSync() would add
         // its own request for the same entry against a stale username.
-        const putCalls = global.fetch.mock.calls.filter(c => (c[1] && c[1].method) === 'PUT');
-        expect(putCalls).toHaveLength(1);
-        expect(putCalls[0][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-on');
+        expect(sentRoutes({ method: 'PUT' })).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-on']);
         expect(outbox()).toEqual([]);
     });
 
@@ -387,7 +378,7 @@ describe('flush pump recovery and single-flight guard', () => {
         await flushMicrotasks();          // the clock has not moved
 
         expect(global.fetch).toHaveBeenCalledTimes(3);
-        expect(global.fetch.mock.calls[2][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-1');
+        expect(sentRoutes()[2]).toBe('PUT /wander/api/rugged-pine-42/visits/uuid-1');
         expect(outbox()).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(2000);
@@ -446,8 +437,7 @@ describe('flush pump recovery and single-flight guard', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
         await drainFlushPump();
-        expect(global.fetch).toHaveBeenCalledTimes(1);
-        expect(global.fetch.mock.calls[0][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-1');
+        expect(sentRoutes()).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-1']);
     });
 });
 
@@ -468,7 +458,7 @@ describe('request path encoding', () => {
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
 
-        const url = global.fetch.mock.calls[0][0];
+        const url = sentRequests()[0].path;
         expect(url).toBe('/wander/api/rugged-pine-42/visits/..%2F..%2Faccounts');
         // The decisive property: whatever it targets, it stays under the section.
         expect(new URL(url, 'https://mase.fi').pathname)
@@ -481,7 +471,7 @@ describe('request path encoding', () => {
         global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 204 })));
         window.dispatchEvent(new Event('online'));
         await drainFlushPump();
-        expect(global.fetch.mock.calls[0][0])
+        expect(sentRequests()[0].path)
             .toBe('/wander/api/rugged-pine-42/visits%2F..%2Ffavorites/uuid-1');
     });
 
@@ -490,6 +480,6 @@ describe('request path encoding', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-plain': { status: 204 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-plain', { id: 'uuid-plain' });
         await drainFlushPump();
-        expect(global.fetch.mock.calls[0][0]).toBe('/wander/api/rugged-pine-42/visits/uuid-plain');
+        expect(sentRequests()[0].path).toBe('/wander/api/rugged-pine-42/visits/uuid-plain');
     });
 });

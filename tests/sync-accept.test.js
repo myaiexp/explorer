@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, serverTrip, drainFlushPump, seedSync,
-    OUTBOX_KEY, createAccountRoutes,
+    OUTBOX_KEY, createAccountRoutes, sentRequests, storedSection,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
@@ -19,7 +19,7 @@ describe('WanderSync.accept', () => {
             routes: createAccountRoutes(),
         });
         await window.WanderSync.accept();
-        const stored = JSON.parse(localStorage.getItem('walk_saved_locations'));
+        const stored = storedSection('walk_saved_locations');
         expect(stored[0]).toHaveProperty('id');
         expect(stored[0].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     });
@@ -52,7 +52,6 @@ describe('WanderSync.accept', () => {
     // The server hands the token out once, so an account whose first upload
     // failed is unreachable the moment the client drops it.
     const DELETE_URL = '/wander/api/rugged-pine-42';
-    const deletes = () => global.fetch.mock.calls.filter(([, o]) => o.method === 'DELETE');
 
     test.each([[413], [500], ['OFFLINE']])('import failing with %s deletes the new account', async (failure) => {
         seedSync({
@@ -64,9 +63,9 @@ describe('WanderSync.accept', () => {
         const err = await window.WanderSync.accept().catch((e) => e);
         expect(err).toBeInstanceOf(Error);
         expect(err.status).toBe(failure === 'OFFLINE' ? undefined : failure);
-        expect(deletes()).toHaveLength(1);
-        expect(deletes()[0][0]).toBe(DELETE_URL);
-        expect(deletes()[0][1].headers.Authorization).toBe('Bearer tok-rp42');
+        expect(sentRequests({ method: 'DELETE' })).toMatchObject([
+            { path: DELETE_URL, bearer: 'Bearer tok-rp42' },
+        ]);
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', token: null });
     });
 
@@ -85,7 +84,7 @@ describe('WanderSync.accept', () => {
     test('a failed account creation has nothing to delete', async () => {
         seedSync({ routes: createAccountRoutes({ createReply: { status: 429 } }) });
         await expect(window.WanderSync.accept()).rejects.toThrow();
-        expect(deletes()).toHaveLength(0);
+        expect(sentRequests({ method: 'DELETE' })).toEqual([]);
     });
 
     test('an error after the account is recorded does not delete it or drop its token', async () => {
@@ -94,7 +93,7 @@ describe('WanderSync.accept', () => {
         });
         vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new Error('SecurityError'); });
         await expect(window.WanderSync.accept()).rejects.toThrow('SecurityError');
-        expect(deletes()).toHaveLength(0);
+        expect(sentRequests({ method: 'DELETE' })).toEqual([]);
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', token: 'tok-rp42' });
     });
 
@@ -130,16 +129,15 @@ describe('WanderSync.accept', () => {
         });
         await window.WanderSync.accept();
 
-        const imports = global.fetch.mock.calls.filter(([url]) => url.endsWith('/import'));
+        const imports = sentRequests().filter(({ path }) => path.endsWith('/import'));
         expect(imports).toHaveLength(1);
-        const [, init] = imports[0];
-        expect(new Headers(init.headers).get('Authorization')).toBe('Bearer tok-rp42');
+        expect(imports[0].bearer).toBe('Bearer tok-rp42');
 
         // The id minted for the legacy row must be the one kept locally, or a later
         // edit or delete would address a cloud row that does not exist.
-        const mintedId = JSON.parse(localStorage.getItem('walk_saved_locations'))[1].id;
+        const mintedId = storedSection('walk_saved_locations')[1].id;
         expect(mintedId).toEqual(expect.any(String));
-        expect(JSON.parse(init.body)).toMatchObject({
+        expect(imports[0].body).toMatchObject({
             visits: [visit],
             favorites: [favorite],
             savedLocations: [withId, { ...legacy, id: mintedId }],
@@ -158,9 +156,9 @@ describe('WanderSync.accept', () => {
         });
         await expect(window.WanderSync.accept()).resolves.toEqual({ skipped: 1 });
 
-        const [, init] = global.fetch.mock.calls.find(([url]) => url.endsWith('/import'));
-        expect(JSON.parse(init.body).visits.map((v) => v.id)).toEqual(['visit-1', '1714500000000']);
-        expect(JSON.parse(localStorage.getItem('walk_visits')))
+        const { body } = sentRequests().find(({ path }) => path.endsWith('/import'));
+        expect(body.visits.map((v) => v.id)).toEqual(['visit-1', '1714500000000']);
+        expect(storedSection('walk_visits'))
             .toEqual([good, { ...numeric, id: '1714500000000' }, unusable]);
     });
 

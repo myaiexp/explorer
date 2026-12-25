@@ -9,8 +9,8 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, setLocalStorage, mockFetch, serverTrip, seedSync, initSync,
-    acceptedRecord, accountBody,
+    installSyncLifecycle, setLocalStorage, serverTrip, seedSync, initSync,
+    accountBody, boundPage, switchPage, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -26,17 +26,15 @@ describe('#1566 mergeSection last-write-wins', () => {
     // Drive a single visits row through init Case 2 with a colliding id, varying
     // only the server row's updatedAt relative to the local row's.
     async function initCase2WithServerVisit(serverVisit) {
-        await initSync({
-            path: '/wander/rugged-pine-42',
+        await initSync(boundPage({
             stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
                 walk_visits: JSON.stringify([
                     { id: '1', updatedAt: '2024-06-01T00:00:00Z', destName: 'local' },
                 ]),
             },
-            routes: { '/wander/api/rugged-pine-42': accountBody({ visits: [serverVisit] }) },
-        });
-        return JSON.parse(localStorage.getItem('walk_visits'));
+            reply: accountBody({ visits: [serverVisit] }),
+        }));
+        return storedSection('walk_visits');
     }
 
     test('Branch A: server row older than local → local wins', async () => {
@@ -69,10 +67,8 @@ describe('#1566 mergeSection last-write-wins', () => {
         // on the whole row would replace local coords with null on every load.
         const coords = [[60, 25], [60.1, 25.1]];
         const ret = [[60.1, 25.1], [60, 25]];
-        await initSync({
-            path: '/wander/rugged-pine-42',
+        await initSync(boundPage({
             stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
                 walk_visits: JSON.stringify([{
                     id: '1',
                     updatedAt: '2024-06-01T00:00:00Z',
@@ -81,13 +77,11 @@ describe('#1566 mergeSection last-write-wins', () => {
                     returnRouteCoords: ret,
                 }]),
             },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' })],
-                }),
-            },
-        });
-        const merged = JSON.parse(localStorage.getItem('walk_visits'));
+            reply: accountBody({
+                visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' })],
+            }),
+        }));
+        const merged = storedSection('walk_visits');
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
         expect(merged[0].returnRouteCoords).toEqual(ret);
@@ -98,10 +92,8 @@ describe('#1566 mergeSection last-write-wins', () => {
         // (dest coords, no routeCoords). Last-write-wins on the whole row
         // would drop the route this device still has.
         const coords = [[60, 25], [60.1, 25.1]];
-        await initSync({
-            path: '/wander/rugged-pine-42',
+        await initSync(boundPage({
             stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
                 walk_favorites: JSON.stringify([{
                     id: '1',
                     updatedAt: '2024-06-01T00:00:00Z',
@@ -111,27 +103,23 @@ describe('#1566 mergeSection last-write-wins', () => {
                     routeCoords: coords,
                 }]),
             },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    favorites: [{
-                        id: '1',
-                        updatedAt: '2024-06-01T00:00:00Z',
-                        payload: { destName: 'server', destLat: 60, destLng: 25 },
-                    }],
-                }),
-            },
-        });
-        const merged = JSON.parse(localStorage.getItem('walk_favorites'));
+            reply: accountBody({
+                favorites: [{
+                    id: '1',
+                    updatedAt: '2024-06-01T00:00:00Z',
+                    payload: { destName: 'server', destLat: 60, destLng: 25 },
+                }],
+            }),
+        }));
+        const merged = storedSection('walk_favorites');
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
     });
 
     test('server polylines restore a locally-trimmed visit (cloud archive)', async () => {
         const coords = [[60, 25], [60.1, 25.1]];
-        await initSync({
-            path: '/wander/rugged-pine-42',
+        await initSync(boundPage({
             stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
                 walk_visits: JSON.stringify([{
                     id: '1',
                     updatedAt: '2024-06-01T00:00:00Z',
@@ -140,18 +128,16 @@ describe('#1566 mergeSection last-write-wins', () => {
                     returnRouteCoords: null,
                 }]),
             },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    visits: [serverTrip({
-                        updatedAt: '2024-06-01T00:00:00Z',
-                        destName: 'server',
-                        routeCoords: coords,
-                        returnRouteCoords: coords,
-                    })],
-                }),
-            },
-        });
-        const merged = JSON.parse(localStorage.getItem('walk_visits'));
+            reply: accountBody({
+                visits: [serverTrip({
+                    updatedAt: '2024-06-01T00:00:00Z',
+                    destName: 'server',
+                    routeCoords: coords,
+                    returnRouteCoords: coords,
+                })],
+            }),
+        }));
+        const merged = storedSection('walk_visits');
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
         expect(merged[0].returnRouteCoords).toEqual(coords);
@@ -159,27 +145,18 @@ describe('#1566 mergeSection last-write-wins', () => {
 
     test('account switch: different stored username wipes local sections before load', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_history: JSON.stringify([{ id: 'local-h' }]),
+        await initSync(switchPage({
+            // Server response deliberately OMITS `history`. If wipeSections() runs
+            // before populate, walk_history disappears; if it were skipped, the stale
+            // local history row would survive — making this test the wipe discriminator.
+            reply: {
+                visits: [serverTrip({ id: 'server-v' })], favorites: [], savedLocations: [],
             },
-            routes: {
-                // Server response deliberately OMITS `history`. If wipeSections() runs
-                // before populate, walk_history disappears; if it were skipped, the stale
-                // local history row would survive — making this test the wipe discriminator.
-                '/wander/api/mossy-fern-7': {
-                    visits: [serverTrip({ id: 'server-v' })], favorites: [], savedLocations: [],
-                },
-            },
-        });
+        }));
 
         expect(confirmSpy).toHaveBeenCalled();
         expect(confirmSpy.mock.calls[0][0]).toContain('Switching to account mossy-fern-7 from rugged-pine-42');
-        expect(JSON.parse(localStorage.getItem('walk_visits')).map((v) => v.id)).toEqual(['server-v']);
+        expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-v']);
         // wiped by wipeSections() and never repopulated (server omitted `history`)
         expect(localStorage.getItem('walk_history')).toBeNull();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'mossy-fern-7' });
@@ -194,7 +171,7 @@ describe('mergeSection with junk in local storage', () => {
         const server = { id: 'b', label: 'work', value: 'Work St 2' };
         setLocalStorage({ walk_saved_locations: JSON.stringify([null, local]) });
         window.SyncSections.mergeSection('savedLocations', [server], []);
-        expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toEqual([local, server]);
+        expect(storedSection('walk_saved_locations')).toEqual([local, server]);
     });
 });
 
@@ -204,13 +181,13 @@ describe('mergeSection with an id that names an Object.prototype member', () => 
         const local = { id, destName: 'local' };
         setLocalStorage({ walk_visits: JSON.stringify([local]) });
         window.SyncSections.mergeSection('visits', [], []);
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([local]);
+        expect(storedSection('walk_visits')).toEqual([local]);
     });
 
     test.each(['__proto__', 'constructor'])('a server row with id %s is stored', (id) => {
         const server = { id, label: 'work', value: 'Work St 2' };
         window.SyncSections.mergeSection('savedLocations', [server], []);
-        expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toEqual([server]);
+        expect(storedSection('walk_saved_locations')).toEqual([server]);
     });
 });
 
@@ -223,24 +200,10 @@ describe('mergeSection with an id that names an Object.prototype member', () => 
 // success-path wipe test above; this pins the failure path.
 
 describe('account switch: a failed download after confirm preserves local data', () => {
-    function setupSwitch(fetchConfig) {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
-        seedSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_history: JSON.stringify([{ id: 'local-h' }]),
-            },
-            routes: { '/wander/api/mossy-fern-7': fetchConfig },
-        });
-    }
-
     function expectLocalDataSurvived() {
         // The wipe never ran — both local sections are byte-for-byte intact.
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
-        expect(JSON.parse(localStorage.getItem('walk_history'))).toEqual([{ id: 'local-h' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
+        expect(storedSection('walk_history')).toEqual([{ id: 'local-h' }]);
         // The failed switch rolls back to the account this device was already
         // bound to — the one the surviving local data belongs to. No foreign
         // account is bound, and the stored consent record is untouched. (It used
@@ -250,18 +213,18 @@ describe('account switch: a failed download after confirm preserves local data',
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        expect(JSON.parse(localStorage.getItem('walk_cloud_backup')).username).toBe('rugged-pine-42');
+        expect(consentRecord().username).toBe('rugged-pine-42');
     }
 
     test('non-ok response (500) after confirm: local sections survive, token rolled back', async () => {
-        setupSwitch({ status: 500 });
-        await window.WanderSync.init();
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        await initSync(switchPage({ reply: { status: 500 } }));
         expectLocalDataSurvived();
     });
 
     test('network error after confirm: local sections survive, token rolled back', async () => {
-        setupSwitch('OFFLINE');
-        await window.WanderSync.init();
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        await initSync(switchPage({ reply: 'OFFLINE' }));
         expectLocalDataSurvived();
     });
 });
@@ -284,12 +247,8 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
     };
 
     test('init Case 2 merge: favorites are stored flat, not payload-wrapped', async () => {
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: { '/wander/api/rugged-pine-42': accountBody({ favorites: [serverFavRow] }) },
-        });
-        const stored = JSON.parse(localStorage.getItem('walk_favorites'));
+        await initSync(boundPage({ reply: accountBody({ favorites: [serverFavRow] }) }));
+        const stored = storedSection('walk_favorites');
         expect(stored).toHaveLength(1);
         // Flat shape the renderer reads — NOT {payload:{…}}
         expect(stored[0].destLat).toBe(60.1);
@@ -302,20 +261,10 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
 
     test('init Case 4/5 populate: favorites from a switched account are stored flat', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            },
-            routes: {
-                '/wander/api/mossy-fern-7': accountBody({
-                    favorites: [{ ...serverFavRow, username: 'mossy-fern-7' }],
-                }),
-            },
-        });
-        const stored = JSON.parse(localStorage.getItem('walk_favorites'));
+        await initSync(switchPage({
+            reply: accountBody({ favorites: [{ ...serverFavRow, username: 'mossy-fern-7' }] }),
+        }));
+        const stored = storedSection('walk_favorites');
         expect(stored).toHaveLength(1);
         expect(stored[0].destLat).toBe(60.1);
         expect(stored[0].payload).toBeUndefined();
@@ -325,16 +274,12 @@ describe('#2065 favorites round-trip (sync-down unwraps payload)', () => {
         // Visits arrive flat (typed columns), so the payload unwrap must not
         // touch them. They do go through normalizeVisit (#2735), which is a
         // field-level gate and leaves a valid row's values as they are.
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    visits: [serverTrip({ id: 'v1', destLat: 61.0, updatedAt: '2024-06-01T00:00:00Z' })],
-                }),
-            },
-        });
-        const stored = JSON.parse(localStorage.getItem('walk_visits'));
+        await initSync(boundPage({
+            reply: accountBody({
+                visits: [serverTrip({ id: 'v1', destLat: 61.0, updatedAt: '2024-06-01T00:00:00Z' })],
+            }),
+        }));
+        const stored = storedSection('walk_visits');
         expect(stored[0]).toMatchObject({ id: 'v1', destLat: 61.0 });
         expect(stored[0].payload).toBeUndefined();
     });
@@ -367,14 +312,10 @@ describe('quota-full sync-down', () => {
 
     test('Case 2 merge: a section that overflows quota is reported, not thrown', async () => {
         const { errors } = installToastStubs();
-        seedSync({
-            path: '/wander/rugged-pine-42',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            },
-            routes: { '/wander/api/rugged-pine-42': accountBody({ visits: [fatVisit] }) },
-        });
+        seedSync(boundPage({
+            stored: { walk_visits: JSON.stringify([{ id: 'local-v' }]) },
+            reply: accountBody({ visits: [fatVisit] }),
+        }));
         quotaCeiling(200);
 
         const rendered = vi.fn();
@@ -387,7 +328,7 @@ describe('quota-full sync-down', () => {
         expect(errors).not.toHaveLength(0);
         // Nothing was wiped on this path, so the failed write left the prior value
         // in place — degraded, not lost.
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
         // Still 'accepted', and the UI is still told to re-render: the sections that
         // did land must not be stranded behind a missing state-change event.
         expect(window.WanderSync.getState().state).toBe('accepted');
@@ -397,24 +338,15 @@ describe('quota-full sync-down', () => {
     test('account switch: an apply that overflows quota rolls the wipe back', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const { errors } = installToastStubs();
-        seedSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_history: JSON.stringify([{ id: 'local-h' }]),
-            },
-            routes: { '/wander/api/mossy-fern-7': accountBody({ visits: [fatVisit] }) },
-        });
+        seedSync(switchPage({ reply: accountBody({ visits: [fatVisit] }) }));
         quotaCeiling(200);
 
         await window.WanderSync.init();
 
         // wipeSections() ran before the failed populate; without the rollback the
         // device would be left erased holding only part of the new account.
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
-        expect(JSON.parse(localStorage.getItem('walk_history'))).toEqual([{ id: 'local-h' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
+        expect(storedSection('walk_history')).toEqual([{ id: 'local-h' }]);
         // The switch did not happen: no foreign account is bound, and the device
         // is rolled back onto the account its restored data belongs to.
         expect(window.WanderSync.getState()).toMatchObject({
@@ -428,18 +360,7 @@ describe('quota-full sync-down', () => {
     test('account switch: an apply that throws rolls the wipe back', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const { errors } = installToastStubs();
-        seedSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_history: JSON.stringify([{ id: 'local-h' }]),
-            },
-            routes: {
-                '/wander/api/mossy-fern-7': accountBody({ visits: [serverTrip({ id: 'server-v' })] }),
-            },
-        });
+        seedSync(switchPage({ reply: accountBody({ visits: [serverTrip({ id: 'server-v' })] }) }));
         failSetItem(
             (k, v) => k === 'walk_visits' && String(v).includes('server-v'),
             () => new DOMException('denied', 'SecurityError'),
@@ -447,8 +368,8 @@ describe('quota-full sync-down', () => {
 
         await window.WanderSync.init();
 
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
-        expect(JSON.parse(localStorage.getItem('walk_history'))).toEqual([{ id: 'local-h' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
+        expect(storedSection('walk_history')).toEqual([{ id: 'local-h' }]);
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
@@ -462,7 +383,7 @@ describe('quota-full sync-down', () => {
         const snap = globalThis.SyncSections.snapshotSections();
         globalThis.SyncSections.populateSection('history', [{ id: 'server-h' }]);
         expect(globalThis.SyncSections.restoreSections(snap)).toBe(true);
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
         expect(localStorage.getItem('walk_history')).toBeNull();
     });
 });
@@ -481,7 +402,7 @@ describe('isLocalStorageEmpty', () => {
             },
         });
         expect(window.WanderSync.getState().state).toBe('accepted');
-        expect(JSON.parse(localStorage.getItem('walk_visits')).map((v) => v.id)).toEqual(['server-1']);
+        expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-1']);
     });
 });
 
@@ -495,20 +416,8 @@ describe('isLocalStorageEmpty', () => {
 // why the sync-down gate exists.
 
 describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
-    // Init Case 2: URL username matches the stored accepted account → GET →
-    // mergeSection per section. Local storage is empty of trip rows, so what
+    // boundPage is init Case 2: GET → mergeSection per section. Local storage is empty of trip rows, so what
     // lands in walk_visits / walk_history is exactly the normalized server rows.
-    async function syncDown(sections) {
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: { '/wander/api/rugged-pine-42': accountBody(sections) },
-        });
-        return {
-            visits: JSON.parse(localStorage.getItem('walk_visits') || '[]'),
-            history: JSON.parse(localStorage.getItem('walk_history') || '[]'),
-        };
-    }
 
     // The harness fixture plus what only a real GET row carries: the username
     // column (server-side bookkeeping, not app data) and updatedAt.
@@ -525,19 +434,25 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
         // destLat 999 predates parseCoord's WGS-84 bounds. visitRenderParts
         // returns null for it, so it can never be drawn — but it used to sit in
         // walk_visits inflating the counter forever.
-        const { visits } = await syncDown({
-            visits: [cloudTrip({ id: 'bad', destLat: 999 }), cloudTrip()],
-        });
+        await initSync(boundPage({
+            reply: accountBody({
+                visits: [cloudTrip({ id: 'bad', destLat: 999 }), cloudTrip()],
+            }),
+        }));
+        const visits = storedSection('walk_visits');
         expect(visits.map((v) => v.id)).toEqual(['v1']);
     });
 
     test('a repairable row lands normalized, keeping id and updatedAt', async () => {
-        const { visits } = await syncDown({
-            // Coords as strings: normalizeVisit repairs rather than rejects, so
-            // the walk survives. `username` is a server column that has no
-            // business in localStorage (quota is finite).
-            visits: [cloudTrip({ startLat: '62.0', destLat: '62.01' })],
-        });
+        await initSync(boundPage({
+            reply: accountBody({
+                // Coords as strings: normalizeVisit repairs rather than rejects, so
+                // the walk survives. `username` is a server column that has no
+                // business in localStorage (quota is finite).
+                visits: [cloudTrip({ startLat: '62.0', destLat: '62.01' })],
+            }),
+        }));
+        const visits = storedSection('walk_visits');
         expect(visits).toHaveLength(1);
         expect(visits[0].startLat).toBe(62.0);
         expect(visits[0].destLat).toBe(62.01);
@@ -550,9 +465,12 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
     });
 
     test('history gets the same gate, without a grafted poiCategory', async () => {
-        const { history } = await syncDown({
-            history: [cloudTrip({ id: 'bad', startLng: 'not a number' }), cloudTrip({ id: 'h1' })],
-        });
+        await initSync(boundPage({
+            reply: accountBody({
+                history: [cloudTrip({ id: 'bad', startLng: 'not a number' }), cloudTrip({ id: 'h1' })],
+            }),
+        }));
+        const history = storedSection('walk_history');
         expect(history.map((h) => h.id)).toEqual(['h1']);
         // history rows are snapshotSession's shape with no poiCategory —
         // normalizeVisit's visits-only key must not be grafted onto them.
@@ -563,17 +481,13 @@ describe('#2735 cloud-synced trip rows go through normalizeVisit', () => {
         // Neither is a trip row: a favorite is a bookmark (dest only, no start,
         // no distance) and a saved location is {label, value}. Running either
         // through normalizeVisit would delete the whole section.
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    favorites: [{ id: 'f1', payload: { destLat: 62, destLng: 25, destName: 'Lake' } }],
-                    savedLocations: [{ id: 's1', label: 'Home', value: '62,25' }],
-                }),
-            },
-        });
-        expect(JSON.parse(localStorage.getItem('walk_favorites'))).toHaveLength(1);
-        expect(JSON.parse(localStorage.getItem('walk_saved_locations'))).toHaveLength(1);
+        await initSync(boundPage({
+            reply: accountBody({
+                favorites: [{ id: 'f1', payload: { destLat: 62, destLng: 25, destName: 'Lake' } }],
+                savedLocations: [{ id: 's1', label: 'Home', value: '62,25' }],
+            }),
+        }));
+        expect(storedSection('walk_favorites')).toHaveLength(1);
+        expect(storedSection('walk_saved_locations')).toHaveLength(1);
     });
 });

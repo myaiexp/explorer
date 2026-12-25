@@ -9,7 +9,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import {
     installSyncLifecycle, loadSync, drainFlushPump, setupAccepted, accountBody,
-    OUTBOX_KEY, outbox,
+    OUTBOX_KEY, outbox, storedSection,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -19,14 +19,13 @@ installSyncLifecycle();
 const queuedIds = () => outbox().map(e => e.id);
 const mutate = (...args) => window.WanderSync.mutate(...args);
 // Local row first, then the mutation — the order sync-helpers.js writes in.
-const localVisits = () => JSON.parse(localStorage.getItem('walk_visits') || '[]');
 const saveVisits = (rows) => localStorage.setItem('walk_visits', JSON.stringify(rows));
 const put = (id, data) => {
-    saveVisits([...localVisits().filter(v => v.id !== id), { id, ...data }]);
+    saveVisits([...storedSection('walk_visits').filter(v => v.id !== id), { id, ...data }]);
     mutate('visits', 'put', id, { id, ...data });
 };
 const del = (id) => {
-    saveVisits(localVisits().filter(v => v.id !== id));
+    saveVisits(storedSection('walk_visits').filter(v => v.id !== id));
     mutate('visits', 'delete', id);
 };
 

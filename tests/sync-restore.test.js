@@ -8,7 +8,7 @@
  */
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, setLocalStorage, serverTrip, seedSync, acceptedRecord, accountBody,
+    installSyncLifecycle, setLocalStorage, serverTrip, seedSync, accountBody, switchPage,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -32,16 +32,7 @@ describe('restoreSections failure', () => {
         // too. That is the remaining data-loss path.
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const { errors } = installToastStubs();
-        seedSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                walk_history: JSON.stringify([{ id: 'local-h' }]),
-            },
-            routes: { '/wander/api/mossy-fern-7': accountBody({ visits: [{ id: 'server-v' }] }) },
-        });
+        seedSync(switchPage({ reply: accountBody({ visits: [{ id: 'server-v' }] }) }));
 
         const restoreSpy = vi.spyOn(globalThis.SyncSections, 'restoreSections');
         failSetItem((k) => SECTION_KEYS.includes(k));
@@ -66,16 +57,11 @@ describe('consent record cannot be written after the sections landed', () => {
         history: [serverTrip({ id: 'server-h' })],
     };
 
-    async function adoptWithFailingConsentWrite(stored) {
+    async function adoptWithFailingConsentWrite(page) {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { errors } = installToastStubs();
-        seedSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored,
-            routes: { '/wander/api/mossy-fern-7': LINKED },
-        });
+        seedSync(page);
 
         const setItem = failSetItem((k) => k === 'walk_cloud_backup');
         await window.WanderSync.init();
@@ -86,16 +72,11 @@ describe('consent record cannot be written after the sections landed', () => {
     }
 
     test('account switch puts the previous rows and account back', async () => {
-        const visits = JSON.stringify([{ id: 'local-v' }]);
-        const history = JSON.stringify([{ id: 'local-h' }]);
-        const errors = await adoptWithFailingConsentWrite({
-            walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-            walk_visits: visits,
-            walk_history: history,
-        });
+        const page = switchPage({ reply: LINKED });
+        const errors = await adoptWithFailingConsentWrite(page);
 
-        expect(localStorage.getItem('walk_visits')).toBe(visits);
-        expect(localStorage.getItem('walk_history')).toBe(history);
+        expect(localStorage.getItem('walk_visits')).toBe(page.stored.walk_visits);
+        expect(localStorage.getItem('walk_history')).toBe(page.stored.walk_history);
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
@@ -103,7 +84,7 @@ describe('consent record cannot be written after the sections landed', () => {
     });
 
     test('adopt on an empty device leaves it empty and unbound', async () => {
-        await adoptWithFailingConsentWrite({});
+        await adoptWithFailingConsentWrite({ ...switchPage({ reply: LINKED }), stored: {} });
 
         for (const key of SECTION_KEYS) expect(localStorage.getItem(key)).toBeNull();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });

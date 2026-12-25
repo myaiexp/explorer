@@ -7,24 +7,18 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, bearerOf, setupAccepted, drainFlushPump, serverTrip,
-    initSync, acceptedRecord, accountBody,
+    installSyncLifecycle, mockFetch, setupAccepted, drainFlushPump, serverTrip,
+    initSync, accountBody, boundPage, switchPage, sentRequests,
 } from './helpers/sync-harness.js';
+
 installSyncLifecycle();
-
-const OWN_RECORD = acceptedRecord('rugged-pine-42', 'tok-rp42');
-
-// Every request made, as [method, url, Authorization].
-const sent = () => global.fetch.mock.calls.map(([url, init]) => [init.method, url, bearerOf(init)]);
 
 describe('the Bearer token each request carries', () => {
     test('reloading a bound account downloads it with the stored token', async () => {
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: OWN_RECORD },
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
-        expect(sent()).toEqual([['GET', '/wander/api/rugged-pine-42', 'Bearer tok-rp42']]);
+        await initSync(boundPage());
+        expect(sentRequests()).toMatchObject([
+            { method: 'GET', path: '/wander/api/rugged-pine-42', bearer: 'Bearer tok-rp42' },
+        ]);
     });
 
     test('opening a private link on a fresh device downloads with the token from the link', async () => {
@@ -34,18 +28,17 @@ describe('the Bearer token each request carries', () => {
             hash: '#t=tok-link',
             routes: { '/wander/api/rugged-pine-42': accountBody() },
         });
-        expect(sent()).toEqual([['GET', '/wander/api/rugged-pine-42', 'Bearer tok-link']]);
+        expect(sentRequests()).toMatchObject([
+            { method: 'GET', path: '/wander/api/rugged-pine-42', bearer: 'Bearer tok-link' },
+        ]);
     });
 
     test('switching to another account downloads with its token, not the stored one', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: { walk_cloud_backup: OWN_RECORD },
-            routes: { '/wander/api/mossy-fern-7': accountBody() },
-        });
-        expect(sent()).toEqual([['GET', '/wander/api/mossy-fern-7', 'Bearer tok-mf7']]);
+        await initSync(switchPage());
+        expect(sentRequests()).toMatchObject([
+            { method: 'GET', path: '/wander/api/mossy-fern-7', bearer: 'Bearer tok-mf7' },
+        ]);
     });
 
     test('queued puts and deletes are sent with the account token', async () => {
@@ -57,9 +50,9 @@ describe('the Bearer token each request carries', () => {
         window.WanderSync.mutate('visits', 'put', 'v1', serverTrip({ id: 'v1' }));
         window.WanderSync.mutate('visits', 'delete', 'v2');
         await drainFlushPump();
-        expect(sent()).toEqual([
-            ['PUT', '/wander/api/rugged-pine-42/visits/v1', 'Bearer tok-rugged-pine-42'],
-            ['DELETE', '/wander/api/rugged-pine-42/visits/v2', 'Bearer tok-rugged-pine-42'],
+        expect(sentRequests()).toMatchObject([
+            { method: 'PUT', path: '/wander/api/rugged-pine-42/visits/v1', bearer: 'Bearer tok-rugged-pine-42' },
+            { method: 'DELETE', path: '/wander/api/rugged-pine-42/visits/v2', bearer: 'Bearer tok-rugged-pine-42' },
         ]);
     });
 
@@ -67,6 +60,8 @@ describe('the Bearer token each request carries', () => {
         await setupAccepted('rugged-pine-42');
         mockFetch({ 'DELETE /wander/api/rugged-pine-42': { status: 204 } });
         await window.WanderSync.deleteAccount();
-        expect(sent()).toEqual([['DELETE', '/wander/api/rugged-pine-42', 'Bearer tok-rugged-pine-42']]);
+        expect(sentRequests()).toMatchObject([
+            { method: 'DELETE', path: '/wander/api/rugged-pine-42', bearer: 'Bearer tok-rugged-pine-42' },
+        ]);
     });
 });

@@ -101,6 +101,18 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 
 One page load is `initSync({ path, hash, stored, routes })`: it seeds the URL, localStorage and fetch table, loads the scripts and runs `init()`. `seedSync` takes the same argument and stops before `init()`, for a test that installs a spy or a storage fault in between. Write the seeds with `acceptedRecord(username, token)` and `accountBody({ visits })` (sections not named are empty), so the consent-record and snapshot shapes stay in the harness; spell a body out only when a missing section is the point. `setupAccepted(username)` is the shorthand for an already-synced empty account.
 
+Two page builders return that argument for the loads most tests start from. Both take `{ account, stored, reply }`, where `account` is `{ username, token }`, `stored` adds raw localStorage strings and `reply` is what the account's GET answers (an empty `accountBody()` by default):
+
+- `boundPage()` is a device bound to `ACCOUNT` (rugged-pine-42) reloading it.
+- `switchPage()` is a link to `OTHER_ACCOUNT` (mossy-fern-7) opened on that device, which holds one visit (`local-v`) and one history row (`local-h`). It prompts, so stub `window.confirm`.
+
+Write the path, hash or record out by hand only when it is what the test is about.
+
+Read results back through the harness too (`helpers/sync-readers.js`, re-exported by `sync-harness.js`), not by decoding `global.fetch.mock.calls`:
+
+- `sentRequests({ method })` is every request as `{ method, path, bearer, body }`, body parsed; the filter is optional. `sentRoutes({ method })` is the same list as `'PUT /wander/api/…'` strings, spelled like `mockFetch`'s route keys.
+- `storedSection(key)` is a section's rows (`[]` when absent) and `consentRecord()` the stored record (`null` when absent). Use `localStorage.getItem` to assert that a key is absent or byte-identical.
+
 The harness also owns the queue and account-creation shapes:
 
 - `outbox()` is the parsed queue (`[]` when nothing is stored). `outboxOf(['visits', 'put', 'x', row], …)` is the stored string for a seed, each entry given as `WanderSync.mutate`'s arguments; use it as `stored: { [OUTBOX_KEY]: outboxOf(…) }`. Write a raw entry under `OUTBOX_KEY` only when the test is about a legacy or malformed stored value, such as an entry with no queue id.

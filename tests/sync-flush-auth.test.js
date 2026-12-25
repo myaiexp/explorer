@@ -10,7 +10,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, drainFlushPump, setupAccepted, accountBody,
-    outbox, createAccountRoutes,
+    outbox, createAccountRoutes, sentRoutes,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -117,7 +117,7 @@ describe('auth hard-stop (audit #6223)', () => {
         await window.WanderSync.accept();
         window.WanderSync.mutate('visits', 'put', 'b', { id: 'b' });
         await drainFlushPump();
-        expect(global.fetch.mock.calls.map(([url]) => url)).toContain('/wander/api/quiet-lake-7/visits/b');
+        expect(sentRoutes()).toContain('PUT /wander/api/quiet-lake-7/visits/b');
         expect(window.WanderSync.getState().outboxLength).toBe(0);
     });
 

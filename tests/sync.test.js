@@ -12,8 +12,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, drainFlushPump, setupAnonymous, setupAccepted, serverTrip,
-    seedSync, initSync, setLocation, acceptedRecord, accountBody,
-    OUTBOX_KEY, outboxOf, createAccountRoutes,
+    seedSync, initSync, setLocation, acceptedRecord, accountBody, boundPage, switchPage,
+    OUTBOX_KEY, outboxOf, createAccountRoutes, sentRoutes, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
 installSyncLifecycle();
@@ -27,11 +27,7 @@ describe('WanderSync.init', () => {
     });
 
     test('accepted when flag matches URL segment and merges server data', async () => {
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(boundPage());
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42' });
     });
 
@@ -50,11 +46,11 @@ describe('WanderSync.init', () => {
         });
         expect(confirmSpy).toHaveBeenCalled();
         expect(confirmSpy.mock.calls[0][0]).toContain('Load shared backup account rugged-pine-42');
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toHaveLength(1);
+        expect(storedSection('walk_visits')).toHaveLength(1);
         expect(window.WanderSync.getState().state).toBe('accepted');
         // The token from the fragment is captured and persisted to the record.
         expect(window.WanderSync.getState().token).toBe('tok-rp42');
-        expect(JSON.parse(localStorage.getItem('walk_cloud_backup')).token).toBe('tok-rp42');
+        expect(consentRecord().token).toBe('tok-rp42');
     });
 
     test('URL segment + token on a fresh device: declining consent stays anonymous and uploads nothing', async () => {
@@ -99,7 +95,7 @@ describe('WanderSync.init', () => {
         });
         expect(confirmSpy).toHaveBeenCalled();
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'old' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'old' }]);
         expect(window.WanderSync.getState().state).toBe('anonymous');
     });
 
@@ -114,7 +110,7 @@ describe('WanderSync.init', () => {
             },
         });
         expect(window.WanderSync.getState().state).toBe('accepted');
-        expect(JSON.parse(localStorage.getItem('walk_visits')).map((v) => v.id)).toEqual(['server-1']);
+        expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-1']);
     });
 
     test('declined flag with no URL segment stays declined', async () => {
@@ -140,17 +136,13 @@ describe('WanderSync.init', () => {
     // BEFORE the fetch, so a non-ok GET must leave it 'accepted', skip the merge,
     // and not throw.
     test('Case 2: server 500 during merge keeps accepted state and leaves local data untouched', async () => {
-        await expect(initSync({
-            path: '/wander/rugged-pine-42',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-1' }]),
-            },
-            routes: { '/wander/api/rugged-pine-42': { status: 500 } },
-        })).resolves.toBeUndefined();
+        await expect(initSync(boundPage({
+            stored: { walk_visits: JSON.stringify([{ id: 'local-1' }]) },
+            reply: { status: 500 },
+        }))).resolves.toBeUndefined();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42' });
         // merge runs only inside the res.ok branch → local row survives unchanged
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-1' }]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-1' }]);
     });
 
     // init Case 3 (no flag, empty storage, URL + token) — server 500. _token is
@@ -175,22 +167,13 @@ describe('WanderSync.init', () => {
     test('Case 4/5: switching accounts shows both usernames; cancel strips URL and loads nothing', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        const fetchSpy = vi.fn();
-        global.fetch = fetchSpy;
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-            },
-        });
+        await initSync(switchPage());
         expect(confirmSpy).toHaveBeenCalled();
         expect(confirmSpy.mock.calls[0][0]).toContain('Switching to account mossy-fern-7 from rugged-pine-42');
         // cancel: URL reset, no GET issued, local data preserved
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('walk_visits'))).toEqual([{ id: 'local-v' }]);
+        expect(sentRoutes()).toEqual([]);
+        expect(storedSection('walk_visits')).toEqual([{ id: 'local-v' }]);
         // …and the device stays bound to the account it already owned. Dropping to
         // 'anonymous' here (audit #5426) desynced the session from localStorage,
         // which still said accepted/rugged-pine-42.
@@ -222,23 +205,15 @@ describe('WanderSync.init', () => {
 
     test('Case 4/5 confirm onto a different account drops the previous outbox', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: {
-                walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-                walk_visits: JSON.stringify([{ id: 'local-v' }]),
-                [OUTBOX_KEY]: outboxOf(['visits', 'put', 'local-v', { id: 'local-v' }]),
-            },
-            routes: { '/wander/api/mossy-fern-7': accountBody() },
-        });
+        await initSync(switchPage({
+            stored: { [OUTBOX_KEY]: outboxOf(['visits', 'put', 'local-v', { id: 'local-v' }]) },
+        }));
         await drainFlushPump();
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'mossy-fern-7',
         });
         expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
-        const urls = global.fetch.mock.calls.map((c) => String(c[0]));
-        expect(urls.some((u) => u.includes('/mossy-fern-7/visits/local-v'))).toBe(false);
+        expect(sentRoutes()).toEqual(['GET /wander/api/mossy-fern-7']);
     });
 
     // The user-visible consequence of that state drop: mutate() gates on
@@ -247,12 +222,7 @@ describe('WanderSync.init', () => {
     // UI signal. Pins the behaviour, not just the state fields.
     test('Case 4/5 cancel: the still-bound account keeps queueing mutations', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(false);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: {},
-        });
+        await initSync(switchPage());
         window.WanderSync.mutate('visits', 'put', 'v1', { id: 'v1' });
         // Synchronous assertion: enqueue schedules the flush on a microtask, so
         // the entry is still queued here regardless of what the pump does next.
@@ -286,19 +256,13 @@ describe('WanderSync.init', () => {
 // the app.js refreshDataViews hook runs; a failed GET must NOT fire it.
 
 describe('init Case 2 merge fires state-change so the UI re-renders', () => {
-    function loadCase2(fetchConfig) {
-        return initSync({
-            path: '/wander/rugged-pine-42',
-            stored: { walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42') },
-            routes: { '/wander/api/rugged-pine-42': fetchConfig },
-        });
-    }
-
     test('own-device merge dispatches wander-sync-state-change on success', async () => {
         const eventSpy = vi.fn();
         window.addEventListener('wander-sync-state-change', eventSpy);
-        await loadCase2(accountBody({
-            visits: [serverTrip({ id: 'server-1', updatedAt: '2024-06-01T00:00:00Z' })],
+        await initSync(boundPage({
+            reply: accountBody({
+                visits: [serverTrip({ id: 'server-1', updatedAt: '2024-06-01T00:00:00Z' })],
+            }),
         }));
         expect(eventSpy).toHaveBeenCalled();
         window.removeEventListener('wander-sync-state-change', eventSpy);
@@ -307,7 +271,7 @@ describe('init Case 2 merge fires state-change so the UI re-renders', () => {
     test('a failed merge GET does NOT fire state-change (fires only on success)', async () => {
         const eventSpy = vi.fn();
         window.addEventListener('wander-sync-state-change', eventSpy);
-        await loadCase2({ status: 500 });
+        await initSync(boundPage({ reply: { status: 500 } }));
         expect(eventSpy).not.toHaveBeenCalled();
         window.removeEventListener('wander-sync-state-change', eventSpy);
     });
@@ -347,7 +311,7 @@ describe('WanderSync.decline', () => {
         window.addEventListener('wander-sync-state-change', eventSpy);
         window.WanderSync.decline();
         expect(window.WanderSync.getState().state).toBe('declined');
-        expect(JSON.parse(localStorage.getItem('walk_cloud_backup'))).toEqual({ state: 'declined' });
+        expect(consentRecord()).toEqual({ state: 'declined' });
         expect(eventSpy).toHaveBeenCalled();
         window.removeEventListener('wander-sync-state-change', eventSpy);
     });

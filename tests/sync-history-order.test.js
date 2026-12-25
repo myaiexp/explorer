@@ -8,7 +8,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, serverTrip, initSync, acceptedRecord, accountBody,
+    installSyncLifecycle, serverTrip, initSync, accountBody, boundPage, storedSection,
 } from './helpers/sync-harness.js';
 import { loadScripts } from './helpers/load.js';
 
@@ -16,22 +16,12 @@ installSyncLifecycle();
 
 const walk = (id, day) => serverTrip({ id, destName: id, date: `2026-05-${day}T10:00:00.000Z` });
 
-function serveHistory(history) {
-    mockFetch({ '/wander/api/rugged-pine-42': accountBody({ history }) });
-}
+const storedIds = () => storedSection('walk_history').map((h) => h.id);
 
-const storedIds = () => JSON.parse(localStorage.getItem('walk_history')).map((h) => h.id);
-
-async function mergeInto(local, server) {
-    serveHistory(server);
-    await initSync({
-        path: '/wander/rugged-pine-42',
-        stored: {
-            walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'),
-            walk_history: JSON.stringify(local),
-        },
-    });
-}
+const mergeInto = (local, server) => initSync(boundPage({
+    stored: { walk_history: JSON.stringify(local) },
+    reply: accountBody({ history: server }),
+}));
 
 describe('synced history is stored newest-first', () => {
     test('a merge puts a newer server-only walk above older local ones', async () => {
@@ -76,8 +66,12 @@ describe('synced history is stored newest-first', () => {
 
     test('adopting an account on an empty device stores its history newest-first', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        serveHistory([walk('server-01', '01'), walk('server-03', '03'), walk('server-02', '02')]);
-        await initSync({ path: '/wander/rugged-pine-42', hash: '#t=tok-rp42' });
+        const history = [walk('server-01', '01'), walk('server-03', '03'), walk('server-02', '02')];
+        await initSync({
+            path: '/wander/rugged-pine-42',
+            hash: '#t=tok-rp42',
+            routes: { '/wander/api/rugged-pine-42': accountBody({ history }) },
+        });
         expect(storedIds()).toEqual(['server-03', 'server-02', 'server-01']);
     });
 });
