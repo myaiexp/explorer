@@ -106,6 +106,11 @@ POST body:
 
 `startLat`/`startLng`/`maxKm` are optional as a set (all-or-nothing). Numbers or numeric strings are accepted; any other value (`"60abc"`, `true`) 400s.
 
+Two size limits, both a 400 (`src/lib/parse-request.ts`):
+
+- `maxKm` must be in (0, 50] (`MAX_RADIUS_KM`). The app sends its max-distance budget unscaled and the form allows 100 km, so a round trip with a budget over 50 km gets no junctions: `buildJunctionLoop` falls back to `buildLoop` without telling the user.
+- `bbox` may cover at most 4 square degrees (`MAX_AREA_DEG2`), on GET and POST.
+
 Two cache modes:
 
 - **Start-anchored** (POST, when `startLat`/`startLng`/`maxKm` are all sent): one Overpass call per `(start≈100m, ⌈maxKm⌉, exclude)`. Server fetches `start ± maxKm` once, around the start rounded to 3 decimals and padded for the rounding, and filters to `bbox` per response. Designed so re-rolls from the same start hit the cache regardless of destination. A `bbox` that leaves `start ± maxKm` (a pick-on-map destination beyond the budget) is fetched and cached on its own, rounded outward to 3 decimals; if that is more than one Overpass answer may carry, the response falls back to the roads inside `start ± maxKm`.

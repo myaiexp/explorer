@@ -103,6 +103,8 @@ Stacking scale (must stay in this order — a restyle that drops the top bar bac
 
 | Use             | Size    | Weight                     | Color              | Notes                                                 |
 | --------------- | ------- | -------------------------- | ------------------ | ----------------------------------------------------- |
+| Destination     | 17px    | 700                        | `#fff`             | `.dest-name`, `letter-spacing: -0.02em`               |
+| Modal header    | 16px    | 600                        | `--text`           | `.modal-header`                                       |
 | Brand name      | 15px    | 600                        | `--text`           | `letter-spacing: -0.01em`                             |
 | Body / inputs   | 14px    | 400                        | `--text`           |                                                       |
 | Buttons         | 14px    | 600 (primary), 500 (ghost) | —                  |                                                       |
@@ -135,6 +137,53 @@ input::placeholder { color: #555; }
 ```
 
 Inputs sit inside `.input-group` (flex column, `gap: 6px`) with a `<label>` above.
+
+**Number stepper** — `.num-input` wraps a number input and a `.num-btns` column of two `.num-btn` buttons (`+` above `−`), laid over the input's right edge. Native spinners are hidden:
+
+```css
+.num-input { position: relative; display: flex; }
+.num-input input[type="number"] { padding-right: 28px; }
+.num-btns {
+    position: absolute; right: 1px; top: 1px; bottom: 1px;
+    display: flex; flex-direction: column; width: 24px;
+}
+.num-btn {
+    flex: 1; background: none;
+    border: none; border-left: 1px solid var(--border);
+    color: var(--text-secondary); font-size: 11px;
+    transition: color 0.1s, background 0.1s;
+}
+.num-btn:first-child { border-bottom: 1px solid var(--border); }
+.num-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+```
+
+### Select
+
+`.poi-select` has the same surface, border, radius, text size and focus border as a text input. `appearance: none` removes the native arrow, and an inline SVG chevron (`#888`) replaces it:
+
+```css
+.poi-select {
+    width: 100%;
+    padding: 8px 28px 8px 10px;   /* room for the chevron */
+    appearance: none;
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+}
+```
+
+### Checkbox Row
+
+A `<label class="checkbox-option">` holding the native checkbox and its text. An optional `.hint` span is the same colour at `opacity: 0.6`:
+
+```css
+.checkbox-option {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--text-secondary); cursor: pointer;
+}
+.checkbox-option input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; }
+```
+
+The base `label` rule still applies, so the row's text is uppercase with `0.04em` tracking.
 
 ### Buttons
 
@@ -173,7 +222,7 @@ Inputs sit inside `.input-group` (flex column, `gap: 6px`) with a `<label>` abov
 .btn-ghost:hover { color: var(--text); border-color: var(--text-secondary); }
 ```
 
-**Icon button** — square, 28–36px, no fill:
+**Icon button** — `.icon-btn` sits beside an input: 36px wide, as tall as the row, filled with `--surface`:
 
 ```css
 .icon-btn {
@@ -187,6 +236,14 @@ Inputs sit inside `.input-group` (flex column, `gap: 6px`) with a `<label>` abov
 }
 .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
 ```
+
+The others have the same border and secondary text colour but `background: none`:
+
+| Class            | Where           | Size       | Radius | Hover colour                   |
+| ---------------- | --------------- | ---------- | ------ | ------------------------------ |
+| `.overflow-btn`  | top bar         | 28 × 28px  | `6px`  | `--text`                       |
+| `.link-icon-btn` | result links    | 28 × 28px  | `4px`  | `--accent`                     |
+| `.btn-favorite`  | result actions  | 38px wide  | `6px`  | `#fbbf24`, also while `.active` |
 
 **Action row** — primary + ghost side by side:
 
@@ -314,6 +371,30 @@ Attached to an icon button in the top bar:
 
 Toggle with a `.open` class (or `display: none` / `display: block`).
 
+### Modal
+
+Used by the FIT export (`#fitModal`) and preferences (`#prefsModal`) dialogs. `.modal-backdrop` covers the viewport and centres one `.modal`; adding `.active` shows it:
+
+```css
+.modal-backdrop {
+    position: fixed; inset: 0; z-index: 10000;
+    display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(0,0,0,0.6);
+}
+.modal-backdrop.active { display: flex; animation: slideUpFade 0.15s ease-out; }
+.modal {
+    width: 100%; max-width: 480px;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    padding: 20px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.modal-header { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.modal-actions button { padding: 8px 16px; font-size: 13px; }
+```
+
+`.modal-actions` comes last and holds an optional `.btn-ghost`, then the `.btn-primary`. The dialog closes from its buttons, a click on the backdrop or Escape.
+
 ### Color Swatches (Preferences)
 
 The preferences modal (`#prefsModal`, z-index 10000 with the FIT modal) hosts a route-color picker. `#routeColorSwatches` is a `.swatch-grid` filled at open time by `renderRouteColorSwatches()` (`prefs-modal.js`). Each `.swatch` is a 36px circular button; `.active` marks the current `ROUTE_COLORS` pick.
@@ -395,7 +476,7 @@ Thin, unobtrusive, on the panel's scroll container:
 | Gap between form sections | `12–14px`                                                           |
 | Gap within input group    | `6px`                                                               |
 | Gap in action rows        | `8px`                                                               |
-| Border radius             | `6px` (components), `4px` (inner elements like badges, mono blocks) |
+| Border radius             | `6px` (components), `4px` (inner elements like badges, mono blocks), `10px` (modal) |
 | Top bar height            | `40px`                                                              |
 | Transition duration       | `0.15s` (most), `0.1s` (hover bg fills)                             |
 

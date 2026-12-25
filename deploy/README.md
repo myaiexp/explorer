@@ -12,7 +12,7 @@ Canonical nginx snippets, systemd units, and the shelly OSRM-foot tree for Wande
 2. diffs `junctions-cache/` between the commit recorded by the previous push (a `.last-deploy-sha` file in that checkout) and the new tip — the first push, with no marker, always counts as changed — then records the new tip;
 3. only when `junctions-cache/` changed: `pnpm install --frozen-lockfile`, `pnpm build`, and `sudo systemctl restart wander-junctions`.
 
-The hook lives only in shelly's bare repo: it is not committed here, and neither drift check compares it, so read it on shelly before relying on anything beyond the above (idea #9053 tracks committing it with a drift check). It never installs the unit — see **Config drift**.
+The hook lives only in shelly's bare repo: it is not committed here, and neither drift check compares it, so read it on shelly before relying on anything beyond the above. It never installs the unit — see **Config drift**.
 
 The project was renamed `explorer` → `wander` (2026-09-01). The webroot is `/var/www/html/wander`. Design docs under `docs/plans/` predate the rename and still say `explorer` throughout — they are records of what was built, not current state.
 

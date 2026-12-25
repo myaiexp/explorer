@@ -1,6 +1,7 @@
-// Walk-form state — the one place a route build's settings are read off the DOM:
+// Walk-form state — reads the settings every route build shares off the DOM:
 // trip mode, spread, winter, max km, avoid-backtracking, plus the distance label
-// that follows trip mode.
+// that follows trip mode. generate.js reads the distances and destination type
+// itself, and builds with the maxKm it validated rather than the one read here.
 //
 // Loaded after geometry.js (computeSpreadParams).
 //

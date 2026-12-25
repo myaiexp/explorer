@@ -28,10 +28,11 @@ DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env)_test" pnpm dev   # wander_tes
 
 `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — production — so it is
 guarded (`scripts/db-migrate.ts`): from a worktree it **refuses** a pending
-migration containing destructive DDL (drop, rename, truncate, `SET NOT NULL`,
-a type change) and points at `deploy`, which runs drizzle-kit from
-`~/Projects/wander` right after the push. Additive DDL still applies
-straight from a worktree. `--force` overrides. `src/lib/guarded-migrate.ts` runs the
+migration containing a destructive statement (drop, rename, truncate,
+`DELETE FROM`, `SET NOT NULL`, a type change) and points at `deploy`, which runs
+drizzle-kit from `~/Projects/wander` right after the push. Additive DDL still
+applies straight from a worktree, and so does `DROP NOT NULL`, which only relaxes
+a constraint. `--force` overrides. `src/lib/guarded-migrate.ts` runs the
 sequence and `src/lib/pending-migrations.ts` reads the journal and `.sql` files. The
 policy is two pure modules, `src/lib/migrate-guard.ts` and
 `src/lib/destructive-ddl.ts`. Their other inputs come from
