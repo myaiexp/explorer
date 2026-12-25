@@ -129,8 +129,8 @@ async function generateDestination() {
             // build also pays the self-hosted timeout before falling back, so
             // it is both the slowest and, without this, the only unexplained one.
             const degradedNow = degraded || readRouteBuildOptions(tripMode).degraded;
-            // One toast for everything this build has to say: a second showWarning
-            // would replace the first before it was ever painted.
+            // One toast for everything this build has to say. A storage message
+            // from saveToHistory above joins it (toast.js, same task).
             const buildWarnings = [];
             if (degradedNow && !degradedNoticeShown) {
                 degradedNoticeShown = true;
