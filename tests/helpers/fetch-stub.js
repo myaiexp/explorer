@@ -1,9 +1,7 @@
 // Fake-fetch primitives shared by every suite that stubs global fetch.
 /**
- * Each piece has ONE contract. The suite previously carried a same-named local
- * copy of each, and the copies drifted (finding #9762: requestOf's body, three
- * installFetch argument shapes; finding #12677: four stalled-fetch copies whose
- * AbortError text had already forked).
+ * Each piece has ONE contract. Import it rather than keeping a local copy in a
+ * suite: same-named copies drift apart.
  *
  * - jsonResponse(body, {status, headers})
  *                                 — the Response subset the app reads.
@@ -15,8 +13,8 @@
  *                                   'body': headers are 200, json() is what stalls.
  *
  * The OSRM suites route by URL, through an installer named after what it keys
- * on: ./osrm-fetch.js's installOsrmKindFetch, or osrm-fallback.test.js's own
- * installOsrmBackendFetch. The OSRM response/echo fixtures live in ./osrm-fetch.js.
+ * on: installOsrmKindFetch or installOsrmBackendFetch, both in ./osrm-fetch.js
+ * with the OSRM response/echo fixtures.
  */
 import { expect, vi } from 'vitest';
 

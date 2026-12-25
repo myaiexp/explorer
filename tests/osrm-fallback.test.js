@@ -25,7 +25,7 @@
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
-import { echoNearest, echoRoute } from './helpers/osrm-fetch.js';
+import { echoNearest, echoRoute, installOsrmBackendFetch } from './helpers/osrm-fetch.js';
 
 beforeAll(() => {
     loadScripts('osrm');
@@ -40,29 +40,6 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
 });
-
-// Keyed on which backend BASE the composed URL starts with — every test here
-// cares about self-hosted vs. public. helpers/osrm-fetch.js's
-// installOsrmKindFetch keys on the endpoint kind (/route, /nearest, /table, /junctions) instead and never
-// tells the two backends apart. A backend with no handler throws "unexpected
-// self-hosted/public fetch". (`public` is rebound to `pub` only because it is a
-// reserved word as a binding name.)
-function installOsrmBackendFetch({ selfHosted, public: pub }) {
-    const fetch = vi.fn(async (url) => {
-        const u = String(url);
-        if (u.startsWith(globalThis.OSRM_FI_BASE) || u.startsWith(globalThis.OSRM_FI_NEAREST) || u.startsWith(globalThis.OSRM_FI_TABLE)) {
-            if (!selfHosted) throw new Error(`unexpected self-hosted fetch: ${u}`);
-            return selfHosted(u);
-        }
-        if (u.startsWith(globalThis.OSRM_PUBLIC_BASE) || u.startsWith(globalThis.OSRM_PUBLIC_NEAREST) || u.startsWith(globalThis.OSRM_PUBLIC_TABLE)) {
-            if (!pub) throw new Error(`unexpected public fetch: ${u}`);
-            return pub(u);
-        }
-        throw new Error(`unexpected fetch: ${u}`);
-    });
-    vi.stubGlobal('fetch', fetch);
-    return fetch;
-}
 
 const START = { lat: 60, lng: 24 };
 const C0 = { lat: 60.05, lng: 24.05 };

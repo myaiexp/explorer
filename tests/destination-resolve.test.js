@@ -167,12 +167,14 @@ describe('resolveCandidatePool', () => {
 
 describe('screenCandidatePool', () => {
     const pool = [{ lat: 60.1, lng: 24.1 }, { lat: 60.2, lng: 24.2 }];
+    const screenOpts = (over = {}) => ({
+        candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn(), ...over,
+    });
 
     test('survivors → pool replaced, fresh novelty pick, waterLocked false', async () => {
         const survivors = [{ lat: 60.3, lng: 24.3, name: 'Reachable' }];
         globalThis.screenCandidates.mockResolvedValue({ survivors, bestRejected: null });
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts());
         expect(r.candidatePool).toBe(survivors);
         expect(r.dest).toBe(survivors[0]);
         expect(r.destName).toBe('Reachable');
@@ -182,8 +184,7 @@ describe('screenCandidatePool', () => {
     test('no survivors but bestRejected → waterLocked true, pool is [bestRejected]', async () => {
         const bestRejected = { lat: 60.9, lng: 24.9, name: 'Far' };
         globalThis.screenCandidates.mockResolvedValue({ survivors: [], bestRejected });
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts());
         expect(r.waterLocked).toBe(true);
         expect(r.candidatePool).toEqual([bestRejected]);
         expect(r.dest).toBe(bestRejected);
@@ -193,8 +194,7 @@ describe('screenCandidatePool', () => {
     test('unnamed survivor does not inherit the previous destName', async () => {
         const survivors = [{ lat: 60.3, lng: 24.3 }];
         globalThis.screenCandidates.mockResolvedValue({ survivors, bestRejected: null });
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts());
         expect(r.dest).toBe(survivors[0]);
         expect(r.destName).toBeNull();
         expect(r.waterLocked).toBe(false);
@@ -202,8 +202,7 @@ describe('screenCandidatePool', () => {
 
     test('unnamed bestRejected does not inherit the previous destName', async () => {
         globalThis.screenCandidates.mockResolvedValue({ survivors: [], bestRejected: { lat: 60.9, lng: 24.9 } });
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts());
         expect(r.destName).toBeNull();
         expect(r.waterLocked).toBe(true);
     });
@@ -211,8 +210,7 @@ describe('screenCandidatePool', () => {
     test('screening throws → unscreened pool/dest/destName pass through, waterLocked false, warns', async () => {
         globalThis.screenCandidates.mockRejectedValue(new Error('table 500'));
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[1], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts({ dest: pool[1] }));
         expect(r.candidatePool).toBe(pool);
         expect(r.dest).toBe(pool[1]);
         expect(r.destName).toBe('orig');
@@ -223,8 +221,7 @@ describe('screenCandidatePool', () => {
 
     test('no survivors and no bestRejected → passes through unchanged', async () => {
         globalThis.screenCandidates.mockResolvedValue({ survivors: [], bestRejected: null });
-        const r = await globalThis.screenCandidatePool(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'orig', existingDests: [], onProgress: vi.fn() });
+        const r = await globalThis.screenCandidatePool(60, 24, screenOpts());
         expect(r.candidatePool).toBe(pool);
         expect(r.dest).toBe(pool[0]);
         expect(r.waterLocked).toBe(false);
@@ -268,10 +265,6 @@ describe('isBetterLoop null-overlap ordering', () => {
 // ── findBestLoop ──────────────────────────────────────────────────────────────
 
 describe('findBestLoop', () => {
-    // Return a loop with the given overlap.
-    function loop(overlap) {
-        return { outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap };
-    }
     const opts = (candidatePool) => ({
         candidatePool, dest: candidatePool[0], existingDests: [],
         maxKm: 5, winterMode: false, spread: SPREAD, onProgress: vi.fn(),
@@ -279,7 +272,7 @@ describe('findBestLoop', () => {
 
     test('early-exit: first sub-threshold overlap stops the retry loop', async () => {
         const pool = [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, { lat: 3, lng: 3 }];
-        globalThis.buildJunctionLoop.mockResolvedValue(loop(0.1));   // 0.1 < 0.4
+        globalThis.buildJunctionLoop.mockResolvedValue(usable(0.1));   // 0.1 < 0.4
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
         expect(best.overlap).toBe(0.1);
@@ -289,9 +282,9 @@ describe('findBestLoop', () => {
     test('retries past bad overlaps and keeps the lowest, exiting once below threshold', async () => {
         const pool = [{ lat: 1, lng: 1, name: 'a' }, { lat: 2, lng: 2, name: 'b' }, { lat: 3, lng: 3, name: 'c' }];
         globalThis.buildJunctionLoop
-            .mockResolvedValueOnce(loop(0.5))   // bad → continue
-            .mockResolvedValueOnce(loop(0.3))   // 0.3 < 0.4 → keep + break
-            .mockResolvedValueOnce(loop(0.1));  // never reached
+            .mockResolvedValueOnce(usable(0.5))   // bad → continue
+            .mockResolvedValueOnce(usable(0.3))   // 0.3 < 0.4 → keep + break
+            .mockResolvedValueOnce(usable(0.1));  // never reached
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
         expect(best.overlap).toBe(0.3);
@@ -305,7 +298,7 @@ describe('findBestLoop', () => {
         const pool = [1, 2, 3, 4, 5, 6].map((n) => ({ lat: n, lng: n }));
         const ranked = pool.slice().reverse();
         globalThis.rankByNovelty.mockReturnValue(ranked);
-        globalThis.buildJunctionLoop.mockResolvedValue(loop(0.9));
+        globalThis.buildJunctionLoop.mockResolvedValue(usable(0.9));
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         const tried = globalThis.buildJunctionLoop.mock.calls.map(([, , lat, lng]) => ({ lat, lng }));
         expect(tried).toEqual(ranked.slice(0, 3));
@@ -315,8 +308,8 @@ describe('findBestLoop', () => {
     test('a measured overlap is preferred over an earlier null (unknown) overlap', async () => {
         const pool = [{ lat: 1, lng: 1, name: 'null-loop' }, { lat: 2, lng: 2, name: 'real-loop' }];
         globalThis.buildJunctionLoop
-            .mockResolvedValueOnce(loop(null))   // unknown overlap → does not early-exit
-            .mockResolvedValueOnce(loop(0.5));   // measured, still > threshold → no break, budget ends
+            .mockResolvedValueOnce(usable(null))   // unknown overlap → does not early-exit
+            .mockResolvedValueOnce(usable(0.5));   // measured, still > threshold → no break, budget ends
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
         expect(best.overlap).toBe(0.5);
@@ -325,9 +318,7 @@ describe('findBestLoop', () => {
 
     test('all attempts return null legs → null (nothing usable built)', async () => {
         const pool = [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }];
-        globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: null, return: null, overlap: null,
-        });
+        globalThis.buildJunctionLoop.mockResolvedValue(unusable());
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
         expect(best).toBeNull();
@@ -338,8 +329,8 @@ describe('findBestLoop', () => {
         // null-overlap loop (buildJunctionLoop's buildLoop fallback).
         const pool = [{ lat: 1, lng: 1, name: 'fail' }, { lat: 2, lng: 2, name: 'ok' }];
         globalThis.buildJunctionLoop
-            .mockResolvedValueOnce({ outbound: null, return: null, overlap: null })
-            .mockResolvedValueOnce(loop(null));
+            .mockResolvedValueOnce(unusable())
+            .mockResolvedValueOnce(usable(null));
         const best = await globalThis.findBestLoop(60, 24, opts(pool));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(2);
         expect(best.dest).toBe(pool[1]);
@@ -350,9 +341,7 @@ describe('findBestLoop', () => {
     });
 
     test('empty pool builds nothing and returns null', async () => {
-        const best = await globalThis.findBestLoop(60, 24, {
-            candidatePool: [], dest: undefined, existingDests: [],
-            maxKm: 5, winterMode: false, spread: SPREAD, onProgress: vi.fn() });
+        const best = await globalThis.findBestLoop(60, 24, opts([]));
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         expect(best).toBeNull();
     });
@@ -440,15 +429,16 @@ describe('findBestLoop budget-aware ranking', () => {
 
 describe('buildRouteForDestination', () => {
     const dest = { lat: 61, lng: 25, name: 'Dest' };
+    // A healthy round trip to `dest`; each test names only what it varies.
+    const buildOpts = (over = {}) => ({
+        candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
+        maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false, onProgress: vi.fn(), ...over,
+    });
 
     test('round-trip → findBestLoop path, returns the substituted best loop', async () => {
         const better = { lat: 62, lng: 26, name: 'Better' };
-        globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
-        });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [better], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false, onProgress: vi.fn() });
+        globalThis.buildJunctionLoop.mockResolvedValue(usable(0.1));
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({ candidatePool: [better] }));
         expect(globalThis.buildRouteForMode).not.toHaveBeenCalled();
         expect(built.dest).toBe(better);
         expect(built.destName).toBe('Better');
@@ -457,9 +447,7 @@ describe('buildRouteForDestination', () => {
     });
 
     test('round-trip with nothing built → undefined legs, null overlap', async () => {
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false, onProgress: vi.fn() });
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({ candidatePool: [] }));
         expect(built.dest).toBe(dest);
         expect(built.outbound).toBeUndefined();
         expect(built.return).toBeUndefined();
@@ -470,9 +458,8 @@ describe('buildRouteForDestination', () => {
     // buildRouteForMode, where tripMode is the whole signal.
     test('one-way dispatches through buildRouteForMode with winterMode off and null overlap', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'one-way', spread: SPREAD, winterMode: true, onProgress: vi.fn() });
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({
+            tripMode: 'one-way', winterMode: true }));
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({ tripMode: 'one-way', winterMode: false }));
@@ -486,10 +473,7 @@ describe('buildRouteForDestination', () => {
     test('a degraded round trip dispatches through buildRouteForMode and skips the junction loop', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
-            onProgress: vi.fn(), degraded: true });
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({ degraded: true }));
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({ tripMode: 'round', degraded: true }));
@@ -503,10 +487,7 @@ describe('buildRouteForDestination', () => {
     test('a degraded round trip forwards avoidBacktracking', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
-        await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
-            onProgress: vi.fn(), degraded: true, avoidBacktracking: true });
+        await globalThis.buildRouteForDestination(60, 24, buildOpts({ degraded: true, avoidBacktracking: true }));
         expect(globalThis.buildRouteForMode).toHaveBeenCalledWith(60, 24, 61, 25, expect.objectContaining({
             degraded: true, avoidBacktracking: true }));
     });
@@ -516,10 +497,7 @@ describe('buildRouteForDestination', () => {
             outbound: { coords: ['o'], distance: 2500 }, return: { coords: ['r'], distance: 2500 },
             overlap: 0.1,
         });
-        await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
-            onProgress: vi.fn(), avoidBacktracking: true });
+        await globalThis.buildRouteForDestination(60, 24, buildOpts({ avoidBacktracking: true }));
         expect(globalThis.buildJunctionLoop.mock.calls[0][4].avoidBacktracking).toBe(true);
     });
 
@@ -531,10 +509,8 @@ describe('buildRouteForDestination', () => {
         ];
         globalThis.buildRouteForMode.mockResolvedValue({
             outbound: { coords: ['lo'] }, return: { coords: ['lr'] } });
-        await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: pool, dest: pool[0], destName: 'a', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
-            onProgress: vi.fn(), degraded: true });
+        await globalThis.buildRouteForDestination(60, 24, buildOpts({
+            candidatePool: pool, dest: pool[0], destName: 'a', degraded: true }));
         // findBestLoop would call buildJunctionLoop up to MAX_RETRY_ATTEMPTS (3)
         // times for this pool; degraded must never enter that loop at all.
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
@@ -542,13 +518,8 @@ describe('buildRouteForDestination', () => {
     });
 
     test('degraded: false on a round trip takes the findBestLoop path', async () => {
-        globalThis.buildJunctionLoop.mockResolvedValue({
-            outbound: { coords: ['o'] }, return: { coords: ['r'] }, overlap: 0.1,
-        });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'round', spread: SPREAD, winterMode: false,
-            onProgress: vi.fn(), degraded: false });
+        globalThis.buildJunctionLoop.mockResolvedValue(usable(0.1));
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({ degraded: false }));
         expect(globalThis.buildJunctionLoop).toHaveBeenCalledTimes(1);
         expect(globalThis.buildRouteForMode).not.toHaveBeenCalled();
         expect(built.overlap).toBe(0.1);
@@ -556,10 +527,8 @@ describe('buildRouteForDestination', () => {
 
     test('one-way builds are unaffected by degraded', async () => {
         globalThis.buildRouteForMode.mockResolvedValue({ outbound: { coords: ['ow'] }, return: null });
-        const built = await globalThis.buildRouteForDestination(60, 24, {
-            candidatePool: [dest], dest, destName: 'Dest', existingDests: [],
-            maxKm: 5, tripMode: 'one-way', spread: SPREAD, winterMode: true,
-            onProgress: vi.fn(), degraded: true });
+        const built = await globalThis.buildRouteForDestination(60, 24, buildOpts({
+            tripMode: 'one-way', winterMode: true, degraded: true }));
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();
         const opts = globalThis.buildRouteForMode.mock.calls[0][4];
         expect(opts).toEqual(expect.objectContaining({

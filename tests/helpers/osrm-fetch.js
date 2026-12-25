@@ -10,9 +10,9 @@
  *   for route, `{ waypoints: [{ location: [lng,lat] }] }` for nearest.
  *
  * The two fetch installers key on different things and are named for it:
- * installOsrmKindFetch here (URL path kind, shared by osrm.test.js and
- * the loop-builder suites) and osrm-fallback.test.js's local
- * installOsrmBackendFetch (self-hosted vs public base).
+ * installOsrmKindFetch on the URL path kind (osrm.test.js and the loop-builder
+ * suites), installOsrmBackendFetch on the self-hosted vs public base
+ * (osrm-fallback.test.js and osrm-rate-limit.test.js).
  */
 import { vi } from 'vitest';
 import { jsonResponse } from './fetch-stub.js';
@@ -54,9 +54,9 @@ export function echoRoute(url) {
 
 // Keyed on the endpoint KIND in the URL path (/table/, /nearest/, /route/,
 // /junctions) — `overrides` replaces the default handler per kind. It never
-// tells the self-hosted and public backends apart; osrm-fallback.test.js's
-// installOsrmBackendFetch keys on the backend base instead. Installed via
-// vi.stubGlobal, so the suite's afterEach calls vi.unstubAllGlobals().
+// tells the self-hosted and public backends apart; installOsrmBackendFetch
+// below keys on the backend base instead. Both install via vi.stubGlobal, so the
+// suite's afterEach calls vi.unstubAllGlobals().
 export function installOsrmKindFetch(overrides = {}) {
     const handlers = {
         table: () => jsonResponse({ code: 'Ok', destinations: [{ distance: 0 }], distances: [[0]] }),
@@ -74,6 +74,31 @@ export function installOsrmKindFetch(overrides = {}) {
             : null;
         if (!kind) throw new Error(`unexpected fetch: ${u}`);
         return handlers[kind](u);
+    });
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+}
+
+// Keyed on which backend BASE the composed URL starts with, whatever the
+// endpoint kind. Each handler gets the URL. A backend with no handler throws, and
+// so does a URL on neither backend. osrm.js handles a throw like a network
+// failure, so a test fails on its result or call count, not with this message.
+// The bases are read from globalThis per call, so the suite must have loaded
+// osrm.js. (`public` is rebound to `pub` only because it is a reserved word as a
+// binding name.)
+export function installOsrmBackendFetch({ selfHosted, public: pub }) {
+    const fetch = vi.fn(async (url) => {
+        const u = String(url);
+        const isUnder = (...bases) => bases.some((base) => u.startsWith(base));
+        if (isUnder(globalThis.OSRM_FI_BASE, globalThis.OSRM_FI_NEAREST, globalThis.OSRM_FI_TABLE)) {
+            if (!selfHosted) throw new Error(`unexpected self-hosted fetch: ${u}`);
+            return selfHosted(u);
+        }
+        if (isUnder(globalThis.OSRM_PUBLIC_BASE, globalThis.OSRM_PUBLIC_NEAREST, globalThis.OSRM_PUBLIC_TABLE)) {
+            if (!pub) throw new Error(`unexpected public fetch: ${u}`);
+            return pub(u);
+        }
+        throw new Error(`unexpected fetch: ${u}`);
     });
     vi.stubGlobal('fetch', fetch);
     return fetch;
