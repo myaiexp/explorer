@@ -44,8 +44,9 @@ function readRouteBuildOptions(tripMode) {
 }
 
 // Trip-mode distance label — the number the user types is one-way km or
-// round-trip km depending on the radio. form-controls.js (change) and
-// settings.js (restore) both call this so the two strings live in one place.
+// round-trip km depending on the radio. form-controls.js (change), settings.js
+// (restore) and share-link.js (a restored link) all call this so the two strings
+// live in one place.
 function syncDistanceLabel() {
     document.getElementById('distanceLabel').textContent =
         readTripMode() === 'one-way' ? 'One-way distance (km)' : 'Round-trip distance (km)';

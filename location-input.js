@@ -41,8 +41,12 @@ function useMyLocation() {
     btn.disabled = true;
     navigator.geolocation.getCurrentPosition(
         (pos) => {
-            document.getElementById('location').value =
-                `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+            const field = document.getElementById('location');
+            field.value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+            // This is a user edit: the save-location star listens for input,
+            // settings persistence for change. A bare value write fires neither.
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.dispatchEvent(new Event('change', { bubbles: true }));
             btn.disabled = false;
         },
         (err) => {

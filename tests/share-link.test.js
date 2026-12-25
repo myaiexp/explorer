@@ -4,8 +4,9 @@
  *
  * share-link.js is a non-module browser script; helpers/load.js evaluates it so
  * its free identifiers resolve to the stubs installed on globalThis. bbox.js
- * (inFinland) is the one real collaborator (SCRIPT_DEPS); buildAndDisplay /
- * toast / session are faked.
+ * (inFinland), route-options.js (syncDistanceLabel) and saved-locations.js
+ * (updateSaveLocationBtn) are real (SCRIPT_DEPS); buildAndDisplay / toast /
+ * session / the stored saved locations are faked.
  *
  * These pin the audit cleanup: restoreFromHash's parse used to sit inside a
  * try/catch whose catch was unreachable (URLSearchParams/split/Number/isNaN have
@@ -25,6 +26,7 @@ import { installToastStubs } from './helpers/toast-stubs.js';
 let built;
 let errors;
 let successes;
+let savedLocations;
 
 const SESSION = {
   startLat: 62.1, startLng: 25.7, destLat: 62.2, destLng: 25.8,
@@ -33,14 +35,18 @@ const SESSION = {
 
 beforeEach(() => {
   built = [];
+  savedLocations = [];
   document.body.innerHTML =
     '<input id="location">' +
-    '<input type="radio" name="tripMode" id="roundTrip" checked>' +
-    '<input type="radio" name="tripMode" id="oneWay">';
+    '<button id="saveLocationBtn"><svg fill="none"></svg></button>' +
+    '<input type="radio" name="tripMode" id="roundTrip" value="round" checked>' +
+    '<input type="radio" name="tripMode" id="oneWay" value="one-way">' +
+    '<label id="distanceLabel">Round-trip distance (km)</label>';
   location.hash = '';
 
   ({ errors, successes } = installToastStubs());
   globalThis.getCurrentSession = () => null;
+  globalThis.getSavedLocations = () => savedLocations;
   globalThis.withLoading = async (fn) => { await fn(() => {}); return true; };
   globalThis.buildAndDisplay = async (...args) => { built.push(args); };
   loadScripts('share-link');
@@ -69,6 +75,50 @@ describe('restoreFromHash', () => {
     expect(built[0][4].tripMode).toBe('round');
     expect(built[0][4].destName).toBe(null);
     expect(document.getElementById('roundTrip').checked).toBe(true);
+  });
+
+  test.each([
+    ['one-way', 'roundTrip', 'One-way distance (km)'],
+    ['round', 'oneWay', 'Round-trip distance (km)'],
+  ])('a %s link relabels the distance field for its trip mode', async (mode, before, label) => {
+    document.getElementById(before).checked = true;
+    syncDistanceLabel();
+    expect(document.getElementById('distanceLabel').textContent).not.toBe(label);
+
+    location.hash = `#s=62.1,25.7&d=62.2,25.8&m=${mode}`;
+    await restoreFromHash();
+
+    expect(document.getElementById('distanceLabel').textContent).toBe(label);
+  });
+
+  test.each([
+    ['fills for a saved start', '62.1,25.7', '#fbbf24'],
+    ['empties for an unsaved start', 'Harju', 'none'],
+  ])('the save-location star %s', async (_label, savedValue, fill) => {
+    savedLocations = [{ id: 'sl-1', label: 'Home', value: savedValue }];
+    document.getElementById('location').value = 'Harju';
+    updateSaveLocationBtn();
+    const star = document.querySelector('#saveLocationBtn svg');
+    expect(star.getAttribute('fill')).not.toBe(fill);
+
+    location.hash = '#s=62.1,25.7&d=62.2,25.8';
+    await restoreFromHash();
+
+    expect(star.getAttribute('fill')).toBe(fill);
+  });
+
+  // settings.js saves the form on 'change', so firing one here would replace the
+  // user's own saved start and trip mode with the link's.
+  test('fires no change event, so the link does not become the saved settings', async () => {
+    const onChange = vi.fn();
+    for (const id of ['location', 'roundTrip', 'oneWay']) {
+      document.getElementById(id).addEventListener('change', onChange);
+    }
+    location.hash = '#s=62.1,25.7&d=62.2,25.8&m=one-way';
+    await restoreFromHash();
+
+    expect(built).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   // The session built from a link is saved and backed up, so the link cannot

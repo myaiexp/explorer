@@ -1,6 +1,7 @@
 // Route sharing via the URL hash — encode the current route into a link, copy it,
 // and restore one on load. Loaded after route-restore.js (buildAndDisplay),
-// loading.js, session-state.js, toast.js and bbox.js (inFinland); resolved as
+// loading.js, session-state.js, toast.js, bbox.js (inFinland), route-options.js
+// (syncDistanceLabel) and saved-locations.js (updateSaveLocationBtn); resolved as
 // globals at call time.
 
 function encodeRouteHash() {
@@ -70,10 +71,14 @@ async function restoreFromHash() {
         return;
     }
 
-    // Set UI state
+    // Set UI state. Value writes fire no events, so refresh what follows these
+    // fields directly. Dispatching 'change' would also save the link's start and
+    // mode over the user's own settings.
     document.getElementById('location').value = s;
     if (m === 'one-way') document.getElementById('oneWay').checked = true;
     else document.getElementById('roundTrip').checked = true;
+    syncDistanceLabel();
+    updateSaveLocationBtn();
 
     try {
         await withLoading(async (onProgress) => {

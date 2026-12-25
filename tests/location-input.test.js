@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Tests for location-input.js — parseLocation, geocodeAddress, resolveStart,
- * and useMyLocation (finding #7064). inFinland is the real bbox.js helper so
- * a broken Finland gate fails here, not only in the browser.
+ * and useMyLocation. inFinland is the real bbox.js helper so a broken Finland
+ * gate fails here, not only in the browser.
  *
  * fetchWithTimeout / showError are faked on globalThis; bbox.js is loaded for
  * real. Mirrors share-link's parseCoordPair empty-pair trap: '62.1,' must not
@@ -176,6 +176,39 @@ describe('useMyLocation', () => {
         expect(document.getElementById('location').value).toBe('62.241600, 25.720900');
         expect(btn.disabled).toBe(false);
         expect(errors).toEqual([]);
+    });
+
+    // settings.js persists on 'change'; app.js redraws the save-location star on
+    // 'input'. A bare value write fires neither.
+    test('saves the device coords as the start and fires input for the star', () => {
+        localStorage.clear();
+        document.body.insertAdjacentHTML('beforeend', `
+            <input id="minDistance" value="0">
+            <input id="maxDistance" value="5">
+            <input id="maxMinutes" value="">
+            <select id="locationTypeSelect"><option value="any_poi">any POI</option></select>
+            <input type="range" id="spreadSlider" value="50">
+            <input type="checkbox" id="winterMode">
+            <input type="checkbox" id="avoidBacktracking">`);
+        globalThis.readTripMode = () => 'round';
+        loadScripts('settings');
+        initSettingsListeners();
+        const field = document.getElementById('location');
+        const seenOnInput = [];
+        field.addEventListener('input', () => seenOnInput.push(field.value));
+        Object.defineProperty(navigator, 'geolocation', {
+            configurable: true,
+            value: {
+                getCurrentPosition(ok) {
+                    ok({ coords: { latitude: 62.2416, longitude: 25.7209 } });
+                },
+            },
+        });
+
+        useMyLocation();
+
+        expect(JSON.parse(localStorage.getItem('walk_settings'))?.location).toBe('62.241600, 25.720900');
+        expect(seenOnInput).toEqual(['62.241600, 25.720900']);
     });
 
     test('geolocation failure surfaces and re-enables the button', () => {

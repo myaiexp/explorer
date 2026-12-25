@@ -7,10 +7,12 @@
  * dependencies only — loadScripts walks the graph transitively.
  *
  * What belongs here: the real-source dependencies a module needs when a test
- * loads it for real. A module whose collaborators the test fakes on globalThis
- * instead (destination-resolve, visited, favorites, history, …) needs no entry —
- * the stubs are its dependencies, and pulling real sources in would clobber
- * them. When a module gains a real dependency — as screening.js did when it
+ * loads it for real. List only the collaborators its suites load for real and
+ * leave out the ones any of them fakes on globalThis, because pulling in the real
+ * source would clobber the stub. A module can have both (visited, route-view);
+ * one whose collaborators are all faked (route-dispatch, prefs-modal) needs no
+ * entry. A real script that only one suite wants goes in that suite's own
+ * loadScripts call. When a module gains a real dependency — as screening.js did when it
  * moved to geo-utils' haversineM — adding the edge here is the single edit, and
  * every test that loads the module picks it up.
  */
@@ -22,7 +24,6 @@ export const SCRIPT_DEPS = {
     'fit-encoder':  ['geo-utils'],             // haversineM
     // Sampling interpolates with haversineM; fetch goes through fetchWithTimeout.
     'elevation':    ['net', 'geo-utils'],
-    // geometry → geo-utils and loop-quality → geo-utils transitively; net has no deps.
     // fetchWithTimeout, plus haversineKm for snapToRoad's distance check.
     'osrm':         ['net', 'geo-utils'],
     // osrm owns fetchRouteThrough + snapToRoad; overpass owns
@@ -71,8 +72,8 @@ export const SCRIPT_DEPS = {
     'sync-repair':  ['visit-shape'],
     // accept() reads, repairs and rewrites the local sections it uploads.
     'sync-accept':  ['sync-sections', 'sync-repair'],
-    // restoreFromHash gates on inFinland so a shared Stockholm link never
-    // hits OSRM-foot. Tests load share-link for real; bbox is the one
-    // collaborator that is not faked.
-    'share-link':   ['bbox'],
+    // restoreFromHash gates on inFinland so a shared Stockholm link never hits
+    // OSRM-foot, then refreshes the distance label (route-options) and the
+    // save-location star (saved-locations). Its other collaborators are faked.
+    'share-link':   ['bbox', 'route-options', 'saved-locations'],
 };

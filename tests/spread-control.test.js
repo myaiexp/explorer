@@ -25,6 +25,10 @@ const FORM_HTML = `
   <input type="checkbox" id="winterMode">
   <input type="checkbox" id="avoidBacktracking">
   <input id="maxDistance" value="5">
+  <input id="location" value="">
+  <input id="minDistance" value="0">
+  <input id="maxMinutes" value="">
+  <select id="locationTypeSelect"><option value="any_poi">any POI</option></select>
   <div id="loading"><p>Finding your random destination…</p></div>
   <button id="generateBtn"></button>
 `;
@@ -292,6 +296,21 @@ describe('adjustSpread', () => {
         expect(slider.value).toBe('100');
         await vi.advanceTimersByTimeAsync(2000);
         expect(buildRouteForMode).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['with no route on screen', () => null],
+        ['with a route on screen', () => baseSession()],
+    ])('saves the new spread %s', (_label, makeSession) => {
+        localStorage.clear();
+        globalThis.readTripMode = () => 'round';
+        loadScripts('settings');
+        initSettingsListeners();
+        setCurrentSession(makeSession());
+
+        adjustSpread(5);
+
+        expect(JSON.parse(localStorage.getItem('walk_settings'))?.spread).toBe('55');
     });
 
     test('with a session, reroutes after the 200ms stepper debounce', async () => {

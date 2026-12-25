@@ -84,6 +84,9 @@ function adjustSpread(delta) {
     const slider = document.getElementById('spreadSlider');
     const newVal = Math.max(0, Math.min(100, parseInt(slider.value, 10) + delta));
     slider.value = newVal;
+    // Settings are saved on change, which a bare value write does not fire. Not
+    // input as well: that listener is the drag debounce, and a step has its own.
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
     if (!getCurrentSession()) return;
     scheduleReroute(SPREAD_STEP_DEBOUNCE_MS);
 }
