@@ -9,6 +9,7 @@ import {
   MISSING_ACCOUNT,
   resetRateLimiter,
   sendAs,
+  storedIds,
   truncateAll,
   VISIT_BODY,
   type TestAccount,
@@ -146,9 +147,7 @@ describe('DELETE /:username/visits/:id', () => {
     const res = await sendAs(account, 'DELETE', `/visits/${id1}`);
     expect(res.status).toBe(204);
 
-    const remaining = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0].id).toBe(id2);
+    expect((await storedIds(account.username)).visits).toEqual([id2]);
   });
 
   test('returns 401 when no matching account exists (no existence oracle)', async () => {
@@ -169,9 +168,7 @@ describe('DELETE /:username/visits/:id', () => {
     expect(res.status).toBe(204);
 
     // the unrelated existing row is untouched
-    const remaining = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0].id).toBe(survivorId);
+    expect((await storedIds(account.username)).visits).toEqual([survivorId]);
   });
 });
 
@@ -308,7 +305,7 @@ describe('history', () => {
     expect(rows).toHaveLength(0);
   });
 
-  // History shares buildTripBase with visits, so the same required-field set
+  // History shares validateTripRow with visits, so the same required-field set
   // (date/startLat/startLng/destLat/destLng/distance) gates the upsert.
   test('PUT history returns 400 when required fields missing', async () => {
     const account = await createTestAccount();
@@ -465,9 +462,7 @@ describe('PUT per-section row cap (finding #7278)', () => {
     const body = await res.json() as { error: string };
     expect(body.error).toMatch(String(MAX_ROWS_PER_SECTION));
 
-    const rows = await db.select({ id: schema.visits.id }).from(schema.visits)
-      .where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(MAX_ROWS_PER_SECTION);
+    expect((await storedIds(account.username)).visits).toHaveLength(MAX_ROWS_PER_SECTION);
   });
 
   test('still updates an existing row when the section is at the cap', async () => {
@@ -493,9 +488,7 @@ describe('PUT per-section row cap (finding #7278)', () => {
     );
     expect(responses.map((r) => r.status).sort()).toEqual([204, 409, 409, 409, 409, 409]);
 
-    const rows = await db.select({ id: schema.visits.id }).from(schema.visits)
-      .where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(MAX_ROWS_PER_SECTION);
+    expect((await storedIds(account.username)).visits).toHaveLength(MAX_ROWS_PER_SECTION);
   });
 
   test("one account at the cap does not block another account's insert", async () => {

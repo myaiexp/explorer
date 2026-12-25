@@ -1,4 +1,5 @@
-// Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders.
+// Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders and readers.
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
@@ -135,4 +136,30 @@ export async function seedAllSections(username: string): Promise<void> {
   await insertTestFavorite(username, 'seed-fav');
   await db.insert(schema.savedLocations).values({ id: 'seed-sl', username, label: 'Seed', value: '60,25' });
   await insertTrip(schema.history, username, 'seed-hist');
+}
+
+type SectionTable =
+  | typeof schema.visits
+  | typeof schema.favorites
+  | typeof schema.savedLocations
+  | typeof schema.history;
+
+// An account's whole rows in one table, in no particular order, for a test that reads columns.
+export async function rowsOf<T extends SectionTable | typeof schema.accounts>(
+  table: T,
+  username: string,
+): Promise<T['$inferSelect'][]> {
+  return db.select().from<SectionTable | typeof schema.accounts>(table).where(eq(table.username, username));
+}
+
+// The sorted row ids an account has in every section, for a test that asks which rows survived.
+export async function storedIds(username: string) {
+  const idsIn = async (table: SectionTable) =>
+    (await db.select({ id: table.id }).from(table).where(eq(table.username, username))).map((r) => r.id).sort();
+  return {
+    visits: await idsIn(schema.visits),
+    favorites: await idsIn(schema.favorites),
+    savedLocations: await idsIn(schema.savedLocations),
+    history: await idsIn(schema.history),
+  };
 }

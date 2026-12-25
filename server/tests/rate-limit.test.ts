@@ -71,9 +71,10 @@ describe('rate limiting', () => {
 
   test('X-Forwarded-For chain keys the bucket on the last hop only (finding #7895)', async () => {
     const account = await createTestAccount();
-    // nginx $proxy_add_x_forwarded_for appends $remote_addr as the last hop;
-    // the leftmost hops are client-supplied. TRUSTED_PROXY_ENV simulates nginx
-    // on the proxy socket so the forwarding headers are honoured.
+    // The fallback for a proxy that sends no X-Real-IP and appends the address it saw to
+    // X-Forwarded-For: only the last hop is the proxy's, the earlier ones are client-supplied.
+    // The deployed nginx sends no chain — it overwrites both headers with $remote_addr.
+    // TRUSTED_PROXY_ENV simulates the proxy socket, so the headers are honoured.
     const chained = { env: TRUSTED_PROXY_ENV, headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' } };
 
     // Drain the 60 reads/min budget via the chain header.
@@ -83,7 +84,7 @@ describe('rate limiting', () => {
     expect((await sendAs(account, 'GET', '', undefined, chained)).status).toBe(429);
 
     // The last hop alone hits the *same* bucket → still blocked, proving the
-    // key is '5.6.7.8' (the trailing element nginx appended), not the whole
+    // key is '5.6.7.8' (the hop the proxy appended), not the whole
     // header string or the spoofable first hop.
     const lastAlone = { env: TRUSTED_PROXY_ENV, headers: { 'x-forwarded-for': '5.6.7.8' } };
     expect((await sendAs(account, 'GET', '', undefined, lastAlone)).status).toBe(429);

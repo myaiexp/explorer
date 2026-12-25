@@ -10,6 +10,7 @@ import {
   insertTestVisit,
   makeVisit,
   sendAs,
+  storedIds,
   VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
@@ -136,11 +137,7 @@ describe('PUT per-account stored-bytes budget (finding #7756)', () => {
     expect(body.error).toMatch(/stored size/i);
     expect(body.error).toMatch(String(MAX_STORED_BYTES));
 
-    const rows = await db
-      .select({ id: schema.favorites.id })
-      .from(schema.favorites)
-      .where(eq(schema.favorites.username, account.username));
-    expect(rows.map((r) => r.id)).toEqual(['fat-fill']);
+    expect((await storedIds(account.username)).favorites).toEqual(['fat-fill']);
   });
 
   test('still replaces an over-budget row with a smaller payload', async () => {
@@ -215,16 +212,9 @@ describe('POST /api/:username/import stored-bytes budget (finding #7756)', () =>
       error: 'import exceeds maximum stored size of 1 bytes',
     });
 
-    const visits = await db
-      .select({ id: schema.visits.id })
-      .from(schema.visits)
-      .where(eq(schema.visits.username, account.username));
-    expect(visits.map((r) => r.id)).toEqual(['survivor']);
-    const favorites = await db
-      .select({ id: schema.favorites.id })
-      .from(schema.favorites)
-      .where(eq(schema.favorites.username, account.username));
-    expect(favorites).toHaveLength(0);
+    expect(await storedIds(account.username)).toEqual({
+      visits: ['survivor'], favorites: [], savedLocations: [], history: [],
+    });
   });
 
   test('a small import still replaces an over-budget account (replace, not add)', async () => {
@@ -239,10 +229,6 @@ describe('POST /api/:username/import stored-bytes budget (finding #7756)', () =>
     });
     expect(res.status).toBe(204);
 
-    const rows = await db
-      .select({ id: schema.favorites.id })
-      .from(schema.favorites)
-      .where(eq(schema.favorites.username, account.username));
-    expect(rows.map((r) => r.id)).toEqual(['f-1']);
+    expect((await storedIds(account.username)).favorites).toEqual(['f-1']);
   });
 });

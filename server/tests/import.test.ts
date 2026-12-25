@@ -1,15 +1,15 @@
 // Integration tests for POST /api/:username/import — atomic replace, validation and size limits.
 import { describe, test, expect, beforeEach } from 'vitest';
-import { eq } from 'drizzle-orm';
 import {
   createTestAccount,
-  db,
   insertTestVisit,
   makeVisit,
   MISSING_ACCOUNT,
   resetRateLimiter,
+  rowsOf,
   seedAllSections,
   sendAs,
+  storedIds,
   truncateAll,
   VISIT_BODY,
 } from './helpers.js';
@@ -39,10 +39,7 @@ describe('POST /api/:username/import', () => {
     const res = await sendAs(account, 'POST', '/import', payload);
     expect(res.status).toBe(204);
 
-    const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(3);
-    const ids = rows.map((r) => r.id).sort();
-    expect(ids).toEqual(['new-1', 'new-2', 'new-3']);
+    expect((await storedIds(account.username)).visits).toEqual(['new-1', 'new-2', 'new-3']);
   });
 
   test('returns 401 when no matching account exists (no existence oracle)', async () => {
@@ -65,10 +62,8 @@ describe('POST /api/:username/import', () => {
     const rB = await sendAs(b, 'POST', '/import', shared);
     expect(rB.status).toBe(204);
 
-    const rowsA = await db.select().from(schema.visits).where(eq(schema.visits.username, a.username));
-    const rowsB = await db.select().from(schema.visits).where(eq(schema.visits.username, b.username));
-    expect(rowsA.map((r) => r.id).sort()).toEqual(['shared-1', 'shared-2']);
-    expect(rowsB.map((r) => r.id).sort()).toEqual(['shared-1', 'shared-2']);
+    expect((await storedIds(a.username)).visits).toEqual(['shared-1', 'shared-2']);
+    expect((await storedIds(b.username)).visits).toEqual(['shared-1', 'shared-2']);
   });
 
   test('returns 400 when unknown section is present', async () => {
@@ -96,9 +91,7 @@ describe('POST /api/:username/import', () => {
 
     // Rejected by validation, so the replace transaction never started. Its rollback
     // is covered in import-transaction.test.ts.
-    const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].id).toBe('existing');
+    expect((await storedIds(account.username)).visits).toEqual(['existing']);
   });
 
   // idea #2485 — two rows sharing an id in one section violate the composite
@@ -121,9 +114,7 @@ describe('POST /api/:username/import', () => {
     expect(body.error).toMatch(/dup-1/);
 
     // Pre-check failure — no write, original visit intact
-    const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].id).toBe('existing');
+    expect((await storedIds(account.username)).visits).toEqual(['existing']);
   });
 
   test('accepts an empty body: all four sections default to empty and are wiped', async () => {
@@ -133,10 +124,7 @@ describe('POST /api/:username/import', () => {
     const res = await sendAs(account, 'POST', '/import', {});
     expect(res.status).toBe(204);
 
-    for (const table of [schema.visits, schema.favorites, schema.savedLocations, schema.history]) {
-      const rows = await db.select().from(table).where(eq(table.username, account.username));
-      expect(rows).toHaveLength(0);
-    }
+    expect(await storedIds(account.username)).toEqual({ visits: [], favorites: [], savedLocations: [], history: [] });
   });
 
   test('imports all four sections', async () => {
@@ -151,15 +139,9 @@ describe('POST /api/:username/import', () => {
     const res = await sendAs(account, 'POST', '/import', payload);
     expect(res.status).toBe(204);
 
-    const visits = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    const favorites = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
-    const savedLocations = await db.select().from(schema.savedLocations).where(eq(schema.savedLocations.username, account.username));
-    const history = await db.select().from(schema.history).where(eq(schema.history.username, account.username));
-
-    expect(visits).toHaveLength(1);
-    expect(favorites).toHaveLength(1);
-    expect(savedLocations).toHaveLength(1);
-    expect(history).toHaveLength(1);
+    expect(await storedIds(account.username)).toEqual({
+      visits: ['v-imp-1'], favorites: ['f-imp-1'], savedLocations: ['sl-imp-1'], history: ['h-imp-1'],
+    });
   });
 
   // The client (sync.js) stores favorites FLAT — {id, destLat, destName, …} with no
@@ -172,7 +154,7 @@ describe('POST /api/:username/import', () => {
     const res = await sendAs(account, 'POST', '/import', { visits: [], favorites: [flatFav], savedLocations: [], history: [] });
     expect(res.status).toBe(204);
 
-    const favorites = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
+    const favorites = await rowsOf(schema.favorites, account.username);
     expect(favorites).toHaveLength(1);
     expect(favorites[0].id).toBe('f-flat-1');
     // Stored as the jsonb payload, identical to the per-row PUT path.
@@ -185,7 +167,7 @@ describe('POST /api/:username/import', () => {
     const account = await createTestAccount();
     const res = await sendAs(account, 'POST', '/import', { visits: [], favorites: [{ id: 'f-wrap-1', payload: { destName: 'Lake' } }], savedLocations: [], history: [] });
     expect(res.status).toBe(204);
-    const favorites = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
+    const favorites = await rowsOf(schema.favorites, account.username);
     expect(favorites).toHaveLength(1);
     expect(favorites[0].payload).toEqual({ destName: 'Lake' });
   });
@@ -204,17 +186,10 @@ describe('POST /api/:username/import', () => {
       const res = await sendAs(account, 'POST', '/import', { visits: [makeVisit('new-visit')] });
       expect(res.status).toBe(204);
 
-      const visits = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-      const favorites = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
-      const savedLocations = await db.select().from(schema.savedLocations).where(eq(schema.savedLocations.username, account.username));
-      const history = await db.select().from(schema.history).where(eq(schema.history.username, account.username));
-
-      // Present section: seeded row gone, new row in.
-      expect(visits.map((r) => r.id)).toEqual(['new-visit']);
-      // Omitted sections: wiped, not preserved.
-      expect(favorites).toHaveLength(0);
-      expect(savedLocations).toHaveLength(0);
-      expect(history).toHaveLength(0);
+      // Present section: seeded row gone, new row in. Omitted sections: wiped, not preserved.
+      expect(await storedIds(account.username)).toEqual({
+        visits: ['new-visit'], favorites: [], savedLocations: [], history: [],
+      });
     });
 
     test('two sections present — replaces that subset, wipes the two omitted sections', async () => {
@@ -228,17 +203,10 @@ describe('POST /api/:username/import', () => {
       });
       expect(res.status).toBe(204);
 
-      const visits = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-      const favorites = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
-      const savedLocations = await db.select().from(schema.savedLocations).where(eq(schema.savedLocations.username, account.username));
-      const history = await db.select().from(schema.history).where(eq(schema.history.username, account.username));
-
-      // Present subset: replaced with the new rows.
-      expect(favorites.map((r) => r.id)).toEqual(['new-fav']);
-      expect(history.map((r) => r.id)).toEqual(['new-hist']);
-      // Omitted subset: wiped.
-      expect(visits).toHaveLength(0);
-      expect(savedLocations).toHaveLength(0);
+      // Present subset: replaced with the new rows. Omitted subset: wiped.
+      expect(await storedIds(account.username)).toEqual({
+        visits: [], favorites: ['new-fav'], savedLocations: [], history: ['new-hist'],
+      });
     });
   });
 
@@ -258,7 +226,7 @@ describe('POST /api/:username/import', () => {
       ['favorite id with slash', { favorites: [{ id: 'a/b', payload: { name: 'Park' } }] }],
       ['visit id over 128 chars', { visits: [{ ...VISIT_BODY, id: 'a'.repeat(129) }] }],
       ['savedLocation traversal id', { savedLocations: [{ id: '..', label: 'Home', value: '60,25' }] }],
-      // validateSavedLocation: missing required `value`.
+      // validateSavedLocationRow: missing required `value`.
       ['savedLocation missing value', { savedLocations: [{ id: 'sl-1', label: 'Home' }] }],
       // importTripRow: missing required route-row fields.
       ['history row missing required fields', { history: [{ id: 'bad', date: VISIT_BODY.date }] }],
@@ -272,8 +240,7 @@ describe('POST /api/:username/import', () => {
         expect(res.status).toBe(400);
 
         // Transaction never started — the pre-existing visit is untouched.
-        const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-        expect(rows.map((r) => r.id)).toEqual(['survivor']);
+        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
       });
     }
   });
@@ -297,8 +264,7 @@ describe('POST /api/:username/import', () => {
         expect(res.status).toBe(400);
         expect(await res.json()).toEqual({ error: 'Body must be an object' });
 
-        const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-        expect(rows.map((r) => r.id)).toEqual(['survivor']);
+        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
       });
     }
   });
@@ -320,8 +286,7 @@ describe('POST /api/:username/import', () => {
         expect(res.status).toBe(400);
         expect(await res.json()).toEqual({ error: 'Each section must be an array' });
 
-        const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-        expect(rows.map((r) => r.id)).toEqual(['survivor']);
+        expect((await storedIds(account.username)).visits).toEqual(['survivor']);
       });
     }
   });
@@ -352,8 +317,7 @@ describe('POST /api/:username/import', () => {
       expect(await res.json()).toEqual({ error: 'Request body too large' });
 
       // No write reached the DB.
-      const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-      expect(rows.map((r) => r.id)).toEqual(['survivor']);
+      expect((await storedIds(account.username)).visits).toEqual(['survivor']);
     });
 
     test('rejects a section with more than MAX_ROWS_PER_SECTION rows', async () => {
@@ -370,8 +334,7 @@ describe('POST /api/:username/import', () => {
       expect(body.error).toMatch(String(MAX_ROWS_PER_SECTION));
 
       // Pre-check failure — no replace transaction, seeded visit intact.
-      const rows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-      expect(rows.map((r) => r.id)).toEqual(['survivor']);
+      expect((await storedIds(account.username)).visits).toEqual(['survivor']);
     });
   });
 });

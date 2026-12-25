@@ -1,11 +1,12 @@
 // The per-source storage cap: accounts created from one network share one disk budget
 import { beforeEach, describe, expect, test } from 'vitest';
-import { eq, getTableName, sql } from 'drizzle-orm';
+import { getTableName, sql } from 'drizzle-orm';
 import {
   db,
   makeVisit,
   resetRateLimiter,
   sendAs,
+  storedIds,
   TRUSTED_PROXY_ENV,
   truncateAll,
   VISIT_BODY,
@@ -161,8 +162,7 @@ describe('import', () => {
 
     const res = await send(second, 'POST', '/import', { favorites: [{ id: 'b', payload: favorite(15_000) }] });
     expect(res.status).toBe(409);
-    const kept = await db.select().from(schema.visits).where(eq(schema.visits.username, second.username));
-    expect(kept.map((r) => r.id)).toEqual(['old']);
+    expect((await storedIds(second.username)).visits).toEqual(['old']);
   });
 
   test('replaces the account, so its own old rows are not added on top', async () => {

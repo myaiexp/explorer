@@ -16,8 +16,8 @@ export function accountsRoutes(db: Db, storage: ServiceStorage): Hono {
   // time it is ever sent back); the client must persist it to retain access.
   app.post('/accounts', accountCreationRateLimit(), async (c) => {
     if (await storage.isFull()) return c.json({ error: SERVICE_FULL_ERROR }, 507);
-    // Only records the client hop when the peer is a trusted proxy (nginx).
-    // Raw client XFF from untrusted peers is ignored — see lib/client-ip.ts.
+    // Records an address only from a trusted proxy's forwarding header (nginx on
+    // the proxy socket); any other connection stores null — see lib/client-ip.ts.
     const ip = clientIpForStorage(c);
     try {
       const { username, token } = await createAccount(db, ip);

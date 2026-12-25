@@ -13,8 +13,8 @@
 // request with X-Real-IP.
 //
 // Behind a trusted proxy, prefer X-Real-IP (nginx overwrites it with
-// $remote_addr) then the *last* X-Forwarded-For hop (the address nginx
-// appended). The leftmost XFF hops are client-supplied and must not key
+// $remote_addr) then the *last* X-Forwarded-For hop (the only one the proxy
+// itself wrote). The leftmost XFF hops are client-supplied and must not key
 // buckets or ipFirstSeen.
 
 import type { Context } from 'hono';

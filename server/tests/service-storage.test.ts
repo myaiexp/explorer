@@ -1,6 +1,5 @@
 // The service-wide storage ceiling: what a full database refuses and still allows
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
@@ -9,6 +8,7 @@ import {
   resetRateLimiter,
   seedAllSections,
   sendAs,
+  storedIds,
   truncateAll,
   VISIT_BODY,
   type AccountPath,
@@ -34,14 +34,6 @@ afterEach(() => vi.restoreAllMocks());
 
 const send = (method: string, path: AccountPath, body?: unknown) =>
   sendAs(account, method, path, body, { app: fullApp });
-
-async function visitIds(): Promise<string[]> {
-  const rows = await db
-    .select({ id: schema.visits.id })
-    .from(schema.visits)
-    .where(eq(schema.visits.username, account.username));
-  return rows.map((r) => r.id).sort();
-}
 
 describe('the measured size', () => {
   test('is the real size of the connected database', async () => {
@@ -96,20 +88,20 @@ describe('past the service ceiling', () => {
     await insertTestVisit(account.username, 'old');
     const res = await send('POST', '/import', { visits: [makeVisit('new-1'), makeVisit('new-2')] });
     expect(res.status).toBe(507);
-    expect(await visitIds()).toEqual(['old']);
+    expect((await storedIds(account.username)).visits).toEqual(['old']);
   });
 
   test('an import that shrinks the account still lands', async () => {
     await seedAllSections(account.username);
     expect((await send('POST', '/import', { visits: [makeVisit('only')] })).status).toBe(204);
-    expect(await visitIds()).toEqual(['only']);
+    expect((await storedIds(account.username)).visits).toEqual(['only']);
   });
 
   test('reads, row deletes and account deletion still work', async () => {
     await insertTestVisit(account.username, 'v');
     expect((await send('GET', '')).status).toBe(200);
     expect((await send('DELETE', '/visits/v')).status).toBe(204);
-    expect(await visitIds()).toEqual([]);
+    expect((await storedIds(account.username)).visits).toEqual([]);
     expect((await send('DELETE', '')).status).toBe(204);
   });
 });

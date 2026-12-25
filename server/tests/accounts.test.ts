@@ -1,16 +1,16 @@
 // Integration tests for account creation, ipFirstSeen storage and account deletion.
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
 import {
   app,
   db,
   truncateAll,
   createTestAccount,
-  insertTestVisit,
-  insertTestFavorite,
   resetRateLimiter,
+  rowsOf,
   MISSING_ACCOUNT,
+  seedAllSections,
   sendAs,
+  storedIds,
   TRUSTED_PROXY_ENV,
 } from './helpers.js';
 import { schema } from '../src/db.js';
@@ -30,7 +30,7 @@ describe('POST /api/accounts', () => {
     // base64url token of 32 random bytes ≈ 43 chars, high-entropy
     expect(typeof token).toBe('string');
     expect(token.length).toBeGreaterThanOrEqual(40);
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows).toHaveLength(1);
     expect(rows[0].username).toBe(username);
     // The DB holds the SHA-256 digest, never the bearer itself (audit #7058).
@@ -41,18 +41,16 @@ describe('POST /api/accounts', () => {
   test('a dumped digest is not a usable Bearer credential', async () => {
     const res = await app.request('/api/accounts', { method: 'POST' });
     const { username, token } = await res.json() as { username: string; token: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     const dumped = rows[0].token;
 
     const asHash = await sendAs({ username, token: dumped }, 'DELETE', '');
     expect(asHash.status).toBe(401);
-    expect(await db.select().from(schema.accounts).where(eq(schema.accounts.username, username)))
-      .toHaveLength(1);
+    expect(await rowsOf(schema.accounts, username)).toHaveLength(1);
 
     const asPlain = await sendAs({ username, token }, 'DELETE', '');
     expect(asPlain.status).toBe(204);
-    expect(await db.select().from(schema.accounts).where(eq(schema.accounts.username, username)))
-      .toHaveLength(0);
+    expect(await rowsOf(schema.accounts, username)).toHaveLength(0);
   });
 
   test('each call returns a different username', async () => {
@@ -86,7 +84,7 @@ describe('POST /api/accounts', () => {
     // Observable behaviour: a new account exists under the retried name, distinct
     // from the collision row, which is left untouched — two rows total.
     expect(username).not.toBe(fixedName);
-    const created = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const created = await rowsOf(schema.accounts, username);
     expect(created).toHaveLength(1);
     const all = await db.select().from(schema.accounts);
     expect(all).toHaveLength(2);
@@ -141,8 +139,9 @@ describe('POST /api/accounts', () => {
 });
 
 describe('ipFirstSeen storage', () => {
-  // Forwarding headers are only honoured when the TCP peer is a trusted proxy
-  // (nginx on loopback). Inject that peer via TRUSTED_PROXY_ENV — see lib/client-ip.ts.
+  // Forwarding headers are honoured only on requests accepted on the proxy socket, which
+  // only nginx can connect to. No TCP peer is trusted by default, loopback included.
+  // TRUSTED_PROXY_ENV simulates the socket through PROXY_SOCKET_FLAG — see lib/client-ip.ts.
   test('stores the x-forwarded-for IP on account creation', async () => {
     const res = await app.request(
       '/api/accounts',
@@ -151,7 +150,7 @@ describe('ipFirstSeen storage', () => {
     );
     expect(res.status).toBe(201);
     const { username } = await res.json() as { username: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows).toHaveLength(1);
     expect(rows[0].ipFirstSeen).toBe('203.0.113.5');
   });
@@ -164,7 +163,7 @@ describe('ipFirstSeen storage', () => {
     );
     expect(res.status).toBe(201);
     const { username } = await res.json() as { username: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows[0].ipFirstSeen).toBe('10.0.0.2');
   });
 
@@ -182,7 +181,7 @@ describe('ipFirstSeen storage', () => {
     );
     expect(res.status).toBe(201);
     const { username } = await res.json() as { username: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows[0].ipFirstSeen).toBe('203.0.113.9');
   });
 
@@ -190,7 +189,7 @@ describe('ipFirstSeen storage', () => {
     const res = await app.request('/api/accounts', { method: 'POST' }, TRUSTED_PROXY_ENV);
     expect(res.status).toBe(201);
     const { username } = await res.json() as { username: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows[0].ipFirstSeen).toBeNull();
   });
 
@@ -202,7 +201,7 @@ describe('ipFirstSeen storage', () => {
     );
     expect(res.status).toBe(201);
     const { username } = await res.json() as { username: string };
-    const rows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const rows = await rowsOf(schema.accounts, username);
     expect(rows[0].ipFirstSeen).toBeNull();
   });
 
@@ -222,12 +221,12 @@ describe('ipFirstSeen storage', () => {
     expect(username).not.toBe(fixedName);
 
     // The IP is stored on the second (successful) insert, not lost during retry.
-    const created = await db.select().from(schema.accounts).where(eq(schema.accounts.username, username));
+    const created = await rowsOf(schema.accounts, username);
     expect(created[0].ipFirstSeen).toBe('192.0.2.50');
 
     // The colliding pre-existing row keeps its original (null) ip_first_seen —
     // a later creation attempt never overwrites an account's first-seen IP.
-    const collided = await db.select().from(schema.accounts).where(eq(schema.accounts.username, fixedName));
+    const collided = await rowsOf(schema.accounts, fixedName);
     expect(collided[0].ipFirstSeen).toBeNull();
   });
 });
@@ -235,19 +234,13 @@ describe('ipFirstSeen storage', () => {
 describe('DELETE /api/:username', () => {
   test('cascades to all child tables', async () => {
     const account = await createTestAccount();
-    await insertTestVisit(account.username);
-    await insertTestFavorite(account.username);
+    await seedAllSections(account.username);
 
     const res = await sendAs(account, 'DELETE', '');
     expect(res.status).toBe(204);
 
-    const visitRows = await db.select().from(schema.visits).where(eq(schema.visits.username, account.username));
-    const favRows = await db.select().from(schema.favorites).where(eq(schema.favorites.username, account.username));
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
-
-    expect(visitRows).toHaveLength(0);
-    expect(favRows).toHaveLength(0);
-    expect(accRows).toHaveLength(0);
+    expect(await rowsOf(schema.accounts, account.username)).toHaveLength(0);
+    expect(await storedIds(account.username)).toEqual({ visits: [], favorites: [], savedLocations: [], history: [] });
   });
 
   test('returns 401 without a token', async () => {
@@ -255,7 +248,7 @@ describe('DELETE /api/:username', () => {
     const res = await sendAs({ username: account.username }, 'DELETE', '');
     expect(res.status).toBe(401);
     // The account must survive an unauthenticated delete attempt.
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
+    const accRows = await rowsOf(schema.accounts, account.username);
     expect(accRows).toHaveLength(1);
   });
 
@@ -263,7 +256,7 @@ describe('DELETE /api/:username', () => {
     const account = await createTestAccount();
     const res = await sendAs({ username: account.username, token: 'wrong' }, 'DELETE', '');
     expect(res.status).toBe(401);
-    const accRows = await db.select().from(schema.accounts).where(eq(schema.accounts.username, account.username));
+    const accRows = await rowsOf(schema.accounts, account.username);
     expect(accRows).toHaveLength(1);
   });
 

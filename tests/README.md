@@ -138,10 +138,11 @@ A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `ent
 
 ### Shared server fixtures
 
-`server/tests/helpers.ts` owns the requests and rows the integration suites share:
+`server/tests/helpers.ts` owns the requests, seeded rows and read-backs the integration suites share:
 
 - `sendAs(account, method, path, body?, { app, env, headers, rawBody })` sends every request to an account's own routes: it adds the Bearer token and serializes the body. Leave `token` off the account for an unauthenticated request, and use `MISSING_ACCOUNT` for one that does not exist. A suite with its own app or a fixed account binds `sendAs` in one line instead of calling `app.request`.
 - `insertTrip(table, username, id, overrides)` stores a visits or history row built on `VISIT_BODY`; `makeVisit(id)` is the same row as a request body, and `dayStamp(i)` a date that sorts by `i`. A new required trip column goes in `VISIT_BODY`. The exceptions are the `generate_series` bulk inserts in `sections.test.ts` and `stored-bytes-budget.test.ts`, which name their columns in SQL.
+- `storedIds(username)` returns the sorted row ids an account has in all four sections, and `rowsOf(table, username)` its whole rows in one table (`accounts` included) for a test that reads columns. Ask what an account has stored through these instead of an inline select.
 
 ### Type-checking
 
