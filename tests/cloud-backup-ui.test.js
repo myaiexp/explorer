@@ -18,6 +18,9 @@ beforeAll(() => {
     loadScripts('cloud-backup-ui');
 });
 
+// Enabling backup puts the account's token in the address bar.
+const SHARE_REMINDER = ' Share walks with the route’s link button, not this page’s address.';
+
 let errors;
 let successes;
 let warnings;
@@ -92,6 +95,16 @@ describe('showConsentToast', () => {
         await expect(first).resolves.toBe('declined');
     });
 
+    test('says before the choice that the page address will open the backup', async () => {
+        const pending = globalThis.showConsentToast();
+        expect(toastEl().querySelector('.toast-consent-message').textContent).toContain(
+            'This page’s address then becomes the private key to that backup: ' +
+            'anyone you send it to can read, change, or delete it.',
+        );
+        button('Decline').click();
+        await pending;
+    });
+
     test('Decline calls WanderSync.decline() and persists declined', async () => {
         const decline = vi.spyOn(window.WanderSync, 'decline');
         const pending = globalThis.showConsentToast();
@@ -132,7 +145,7 @@ describe('showConsentToast', () => {
         expect(consentRecord()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
-        expect(successes).toEqual(['Cloud backup enabled.']);
+        expect(successes).toEqual([`Cloud backup enabled.${SHARE_REMINDER}`]);
         expect(toastEl()).toBeNull();
         expectAcceptedMenu('rugged-pine-42');
 
@@ -185,7 +198,7 @@ describe('showConsentToast', () => {
         const pending = globalThis.showConsentToast();
         button('Accept').click();
         await expect(pending).resolves.toBe('accepted');
-        expect(warnings).toEqual([message]);
+        expect(warnings).toEqual([message + SHARE_REMINDER]);
         expect(successes).toEqual([]);
     });
 
@@ -204,7 +217,7 @@ describe('showConsentToast', () => {
         expect(toastEl()).not.toBeNull();
         resolveAccept();
         await expect(pending).resolves.toBe('accepted');
-        expect(successes).toEqual(['Cloud backup enabled.']);
+        expect(successes).toEqual([`Cloud backup enabled.${SHARE_REMINDER}`]);
         expect(consentRecord()).toBeNull(); // accept() was mocked, so no persist
     });
 });

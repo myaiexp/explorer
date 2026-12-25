@@ -175,9 +175,11 @@ html, body {
 
 .toast-consent {
     position: fixed;
-    left: 50%;
+    /* Centred by margins: slideUpFade's end state would override a transform. */
+    left: 12px;
+    right: 12px;
+    margin-inline: auto;
     bottom: 24px;
-    transform: translateX(-50%);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);

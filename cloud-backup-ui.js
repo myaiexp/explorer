@@ -3,6 +3,10 @@
 // WanderSync lives in sync.js; showError/showSuccess/showWarning in toast.js — both loaded
 // before this and used as globals.
 
+// accept() leaves the account's token in the address bar, so sharing the page
+// from the browser hands over the backup.
+const SHARE_REMINDER = 'Share walks with the route’s link button, not this page’s address.';
+
 function showConsentToast() {
     return new Promise((resolve) => {
         if (document.getElementById('cloudConsentToast')) {
@@ -18,7 +22,9 @@ function showConsentToast() {
         msg.className = 'toast-consent-message';
         msg.textContent =
             'Wander can save your visits, saved locations, and favorites ' +
-            'to a database on mase.fi so they survive clearing your browser.';
+            'to a database on mase.fi so they survive clearing your browser. ' +
+            'This page’s address then becomes the private key to that backup: ' +
+            'anyone you send it to can read, change, or delete it.';
         toast.appendChild(msg);
 
         const buttons = document.createElement('div');
@@ -70,9 +76,9 @@ function showConsentToast() {
                 if (skipped > 0) {
                     showWarning(`Cloud backup enabled. ${skipped} damaged ${skipped === 1
                         ? 'entry could not be backed up and is'
-                        : 'entries could not be backed up and are'} on this device only.`);
+                        : 'entries could not be backed up and are'} on this device only. ${SHARE_REMINDER}`);
                 } else {
-                    showSuccess('Cloud backup enabled.');
+                    showSuccess(`Cloud backup enabled. ${SHARE_REMINDER}`);
                 }
                 settle('accepted');
             }).catch((err) => {

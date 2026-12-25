@@ -14,7 +14,8 @@
 
     // In every prompt that can bind this browser to a link's account.
     var ADOPT_DISCLOSURE = 'Your walks, favourites, and saved locations on this device will ' +
-        'be backed up to this account, which anyone holding its link can read.';
+        'be backed up to this account. Anyone holding its link can read, change, or delete them, ' +
+        'and this page’s address is that link, so do not share it.';
 
     // deps:
     //   apiFetch(method, segments, body) → Promise<Response>, Bearer-authenticated

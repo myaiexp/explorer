@@ -20,7 +20,8 @@ function encodeRouteHash() {
 function copyRouteLink() {
     const hash = encodeRouteHash();
     if (!hash) return;
-    const url = location.origin + location.pathname + hash;
+    // Not location.pathname: with cloud backup on, that names the sharer's account.
+    const url = location.origin + '/wander/' + hash;
     navigator.clipboard.writeText(url).then(
         () => showSuccess('Link copied to clipboard.'),
         () => showError('Failed to copy link.')

@@ -212,7 +212,8 @@ describe('encodeRouteHash', () => {
 });
 
 describe('copyRouteLink', () => {
-  test('copies origin+pathname+hash and toasts success', async () => {
+  test('copies a link without the backup username in the page path', async () => {
+    history.replaceState(null, '', '/wander/rugged-pine-42');
     globalThis.getCurrentSession = () => SESSION;
     const hash = encodeRouteHash();
     const writeText = vi.fn(() => Promise.resolve());
@@ -220,7 +221,7 @@ describe('copyRouteLink', () => {
 
     copyRouteLink();
 
-    expect(writeText).toHaveBeenCalledWith(location.origin + location.pathname + hash);
+    expect(writeText).toHaveBeenCalledWith(location.origin + '/wander/' + hash);
     await writeText.mock.results[0].value;
     expect(successes).toEqual(['Link copied to clipboard.']);
     expect(errors).toHaveLength(0);

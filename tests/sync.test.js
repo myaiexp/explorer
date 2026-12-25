@@ -231,13 +231,14 @@ describe('WanderSync.init', () => {
         ['a switch from another account', {
             walk_cloud_backup: acceptedRecord('rugged-pine-42', 'tok-rp42'), walk_visits: localVisits,
         }],
-    ])('adopt prompt discloses the upload and who can read it: %s', async (_name, stored) => {
+    ])('adopt prompt discloses the upload and that the page address opens the account: %s', async (_name, stored) => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         await initSync({ path: '/wander/mossy-fern-7', hash: '#t=tok-mf7', stored });
         expect(confirmSpy).toHaveBeenCalledOnce();
         expect(confirmSpy.mock.calls[0][0]).toContain(
             'Your walks, favourites, and saved locations on this device will be backed up ' +
-            'to this account, which anyone holding its link can read.'
+            'to this account. Anyone holding its link can read, change, or delete them, and ' +
+            'this page’s address is that link, so do not share it.'
         );
     });
 

@@ -234,4 +234,11 @@ stored consent record for that username) always prompts a `window.confirm`
 before adopting it — even on a fresh/empty browser — so a shared link can't
 silently bind a visitor's browser to a foreign account and harvest their
 future walks. Every variant of the prompt says that later walks upload to that
-account and that anyone holding its link can read them.
+account, that anyone holding its link can read, change or delete them, and that
+the page address is that link.
+
+The fragment stays in the address bar after enabling or adopting a backup: for
+someone who never used "Copy backup link", a bookmark or history entry is the
+only way back in once site data is cleared. The consent toast, the success toast
+and the adopt prompts warn against sharing it. "Copy link" on a route (`share-link.js`) builds a
+bare `/wander/#…` link with neither the username nor the token.
