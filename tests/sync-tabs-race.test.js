@@ -10,7 +10,9 @@ import {
     accountBody, serverTrip, OUTBOX_KEY, sentRequests, sentRoutes, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
-import { KEY, OTHER, CREATED, state, otherTabStores, okFetch } from './helpers/sync-tabs-suite.js';
+import {
+    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores, okFetch,
+} from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();
 
@@ -33,13 +35,13 @@ describe('two tabs racing', () => {
         const accepting = window.WanderSync.accept();
         await drainFlushPump();
         window.WanderSync.mutate('visits', 'delete', 'mid-import');
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         release(status);
         await expect(accepting).resolves.toEqual({ skipped: 0 });
         await drainFlushPump();
 
-        expect(consentRecord()).toMatchObject(OTHER);
-        expect(state()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(ACCOUNT_RECORD);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
         // The surplus account is deleted with its own token, and the change made
         // during the import goes to the account that won.
         expect(sentRequests({ method: 'DELETE' })).toMatchObject([
@@ -51,16 +53,16 @@ describe('two tabs racing', () => {
     test('deleteAccount() leaves a record that names a different account by then', async () => {
         await setupAccepted('quiet-lake-7');
         global.fetch = vi.fn(() => {
-            otherTabStores(JSON.stringify(OTHER));
+            otherTabStores(JSON.stringify(ACCOUNT_RECORD));
             return Promise.resolve(jsonResponse({}, { status: 204 }));
         });
         await window.WanderSync.deleteAccount();
-        expect(consentRecord()).toEqual(OTHER);
-        expect(state()).toMatchObject(OTHER);
+        expect(consentRecord()).toEqual(ACCOUNT_RECORD);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
     });
 
     test.each([
-        ['a different account', OTHER],
+        ['a different account', ACCOUNT_RECORD],
         ['a new token for the same account', { state: 'accepted', username: 'quiet-lake-7', token: 'tok-new' }],
     ])('deleteAccount() refused with 401 binds to %s stored by then', async (_, stored) => {
         await setupAccepted('quiet-lake-7');
@@ -77,7 +79,7 @@ describe('two tabs racing', () => {
         const visits = JSON.stringify([serverTrip({ id: 'mine' })]);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         vi.spyOn(window, 'confirm').mockImplementation(() => {
-            otherTabStores(CREATED, { announce: false });
+            otherTabStores(CREATED_RECORD_JSON, { announce: false });
             return true;
         });
         await initSync({
@@ -85,8 +87,8 @@ describe('two tabs racing', () => {
             stored: { walk_visits: visits },
             routes: { '/wander/api/quiet-lake-7': accountBody() },
         });
-        expect(consentRecord()).toMatchObject(OTHER);
-        expect(state()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(ACCOUNT_RECORD);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(storedSection('walk_visits')[0].id).toBe('mine');
     });
 
@@ -94,7 +96,7 @@ describe('two tabs racing', () => {
         await setupAccepted('quiet-lake-7');
         okFetch();
         window.WanderSync.mutate('visits', 'delete', 'x');
-        otherTabStores(JSON.stringify(OTHER), { announce: false });
+        otherTabStores(JSON.stringify(ACCOUNT_RECORD), { announce: false });
         await drainFlushPump();
         expect(sentRoutes()).toEqual(['DELETE /wander/api/rugged-pine-42/visits/x']);
     });
@@ -113,13 +115,13 @@ test('a change made while a link download fails still reaches the account alread
     });
     await initSync({
         path: '/wander/quiet-lake-7', hash: '#t=tok-ql7',
-        stored: { [KEY]: JSON.stringify(OTHER) },
+        stored: { [CONSENT_KEY]: JSON.stringify(ACCOUNT_RECORD) },
     });
     await drainFlushPump();
     expect(sentRoutes()).toContain('DELETE /wander/api/rugged-pine-42/visits/x');
 });
 
-// Another tab switches the device to OTHER (clearing the queue) while this one,
+// Another tab switches the device to ACCOUNT (clearing the queue) while this one,
 // bound to quiet-lake-7, is still downloading an account in init().
 describe('switched by another tab during init()', () => {
     async function switchedDuringGet(page, reply) {
@@ -128,14 +130,14 @@ describe('switched by another tab during init()', () => {
         global.fetch = vi.fn((url, o) => {
             if (o.method !== 'GET') return Promise.resolve(jsonResponse({}, { status: 204 }));
             window.WanderSync.mutate('visits', 'delete', 'before');
-            otherTabStores(JSON.stringify(OTHER));
+            otherTabStores(JSON.stringify(ACCOUNT_RECORD));
             localStorage.removeItem(OUTBOX_KEY);
             window.WanderSync.mutate('visits', 'delete', 'after');
             return Promise.resolve(reply);
         });
-        await initSync({ stored: { [KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page });
+        await initSync({ stored: { [CONSENT_KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page });
         await drainFlushPump();
-        expect(state()).toMatchObject(OTHER);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(sentRoutes().filter((r) => !r.startsWith('GET'))).toEqual([]);
     }
 

@@ -12,7 +12,7 @@ import { jsonResponse } from './helpers/fetch-stub.js';
 import { failSetItem } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 import { loadScripts } from './helpers/load.js';
-import { KEY, CREATED, otherTabStores } from './helpers/sync-tabs-suite.js';
+import { CONSENT_KEY, CREATED_RECORD_JSON, otherTabStores } from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();
 loadScripts('sync-helpers');
@@ -92,7 +92,7 @@ describe('a row saved while the link is loading', () => {
     test.each([
         ['the download fails', (finish) => finish({}, 500)],
         ['the account cannot be bound', (finish) => {
-            failSetItem((key) => key === KEY);
+            failSetItem((key) => key === CONSENT_KEY);
             return finish(accountBody({ history: [theirs] }));
         }],
     ])('it stays on the unbound device, unsent, when %s', async (_name, settle) => {
@@ -112,7 +112,7 @@ describe('a row saved while the link is loading', () => {
         installToastStubs();
         const finish = openLink();
         save('walk_history', 'history', mine);
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         await finish(accountBody({ history: [theirs] }));
         expect(ids('walk_history')).toEqual(['mine']);
         expect(sentRequests({ method: 'PUT' }).map((r) => r.path))
@@ -121,12 +121,12 @@ describe('a row saved while the link is loading', () => {
 });
 
 describe('another tab loaded the same link first', () => {
-    const LINKED = JSON.stringify({ state: 'accepted', ...OTHER_ACCOUNT });
+    const LINKED_RECORD_JSON = JSON.stringify({ state: 'accepted', ...OTHER_ACCOUNT });
 
     test('only changes made here are sent, not the rows that tab downloaded', async () => {
         const finish = openLink();
         localStorage.setItem('walk_visits', JSON.stringify([theirs, serverTrip({ id: 'gone-since' })]));
-        otherTabStores(LINKED);
+        otherTabStores(LINKED_RECORD_JSON);
         save('walk_visits', 'visits', mine);
         await finish(accountBody({ visits: [theirs] }));
         expect(ids('walk_visits')).toContain('mine');
@@ -136,7 +136,7 @@ describe('another tab loaded the same link first', () => {
     test('a row deleted here is not brought back by the older download', async () => {
         const finish = openLink();
         localStorage.setItem('walk_visits', JSON.stringify([theirs]));
-        otherTabStores(LINKED);
+        otherTabStores(LINKED_RECORD_JSON);
         globalThis.syncedDelete('walk_visits', [], 'visits', 'theirs');
         await finish(accountBody({ visits: [theirs] }));
         expect(ids('walk_visits')).toEqual([]);
@@ -145,7 +145,7 @@ describe('another tab loaded the same link first', () => {
 
     test('a change that tab still has queued is not undone', async () => {
         const finish = openLink();
-        otherTabStores(LINKED);
+        otherTabStores(LINKED_RECORD_JSON);
         localStorage.setItem('walk_sync_outbox', JSON.stringify([
             { queueId: 'q1', section: 'visits', op: 'delete', id: 'theirs' }]));
         await finish(accountBody({ visits: [theirs] }));

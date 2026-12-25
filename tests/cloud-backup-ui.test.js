@@ -3,7 +3,7 @@
  * tab. The overflow-menu controls are in cloud-backup-ui-menu.test.js.
  */
 import { describe, test, expect, vi } from 'vitest';
-import { mockFetch, createAccountRoutes, consentRecord } from './helpers/sync-harness.js';
+import { ACCOUNT, mockFetch, createAccountRoutes, consentRecord } from './helpers/sync-harness.js';
 import {
     installCloudBackupUiSuite, errors, successes, warnings, syncMenu, expectAcceptedMenu,
     expectAnonymousMenu,
@@ -170,13 +170,13 @@ describe('showConsentToast', () => {
 // ── toast answered in another tab ────────────────────────────────────────────
 
 describe('consent answered in another tab while the toast is open', () => {
-    const OTHER = { state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42', created: true };
+    const CREATED_RECORD = { state: 'accepted', ...ACCOUNT, created: true };
     function otherTabStores(record) {
         localStorage.setItem('walk_cloud_backup', JSON.stringify(record));
         window.dispatchEvent(new StorageEvent('storage', { key: 'walk_cloud_backup' }));
     }
 
-    test.each([['accepted', OTHER], ['declined', { state: 'declined' }]])(
+    test.each([['accepted', CREATED_RECORD], ['declined', { state: 'declined' }]])(
         '%s closes it, and its timer leaves the record alone', async (state, record) => {
             const pending = globalThis.showConsentToast();
             otherTabStores(record);
@@ -188,10 +188,10 @@ describe('consent answered in another tab while the toast is open', () => {
 
     test('the timer firing before the event arrives keeps the account', async () => {
         const pending = globalThis.showConsentToast();
-        localStorage.setItem('walk_cloud_backup', JSON.stringify(OTHER));
+        localStorage.setItem('walk_cloud_backup', JSON.stringify(CREATED_RECORD));
         vi.advanceTimersByTime(30000);
         await expect(pending).resolves.toBe('accepted');
-        expect(consentRecord()).toEqual(OTHER);
+        expect(consentRecord()).toEqual(CREATED_RECORD);
         expectAcceptedMenu('rugged-pine-42');
     });
 

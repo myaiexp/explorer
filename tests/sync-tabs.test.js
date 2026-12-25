@@ -11,33 +11,35 @@ import {
     installSyncLifecycle, initSync, setupAccepted, drainFlushPump, acceptedRecord, accountBody,
     serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
 } from './helpers/sync-harness.js';
-import { KEY, OTHER, CREATED, state, otherTabStores, okFetch } from './helpers/sync-tabs-suite.js';
+import {
+    CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores, okFetch,
+} from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();
 
 describe('acting on a stale anonymous state', () => {
     test('decline() keeps the account another tab enabled, and binds to it', async () => {
         await initSync();
-        otherTabStores(CREATED, { announce: false });
+        otherTabStores(CREATED_RECORD_JSON, { announce: false });
         window.WanderSync.decline();
-        expect(consentRecord()).toMatchObject(OTHER);
-        expect(state()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(ACCOUNT_RECORD);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
     });
 
     test('accept() binds to that account instead of creating a second one', async () => {
         await initSync();
         okFetch();
-        otherTabStores(CREATED, { announce: false });
+        otherTabStores(CREATED_RECORD_JSON, { announce: false });
         await expect(window.WanderSync.accept()).resolves.toEqual({ skipped: 0 });
         expect(sentRoutes()).toEqual([]);
-        expect(consentRecord()).toMatchObject(OTHER);
-        expect(state()).toMatchObject(OTHER);
+        expect(consentRecord()).toMatchObject(ACCOUNT_RECORD);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
     });
 
     test('requestConsent() asks nothing once the device is bound', async () => {
         await initSync();
         window.WanderSyncUI = { showConsentToast: vi.fn() };
-        otherTabStores(CREATED, { announce: false });
+        otherTabStores(CREATED_RECORD_JSON, { announce: false });
         await expect(window.WanderSync.requestConsent()).resolves.toBe('accepted');
         expect(window.WanderSyncUI.showConsentToast).not.toHaveBeenCalled();
     });
@@ -45,7 +47,7 @@ describe('acting on a stale anonymous state', () => {
     test('mutate() queues for that account instead of dropping the change', async () => {
         await initSync();
         okFetch();
-        otherTabStores(CREATED, { announce: false });
+        otherTabStores(CREATED_RECORD_JSON, { announce: false });
         window.WanderSync.mutate('visits', 'put', 'v1', { id: 'v1' });
         await drainFlushPump();
         expect(sentRequests()).toMatchObject([
@@ -61,9 +63,9 @@ describe('storage event', () => {
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'delete', 'x']));
         const onChange = vi.fn();
         window.addEventListener('wander-sync-state-change', onChange);
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         window.removeEventListener('wander-sync-state-change', onChange);
-        expect(state()).toMatchObject(OTHER);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(onChange).toHaveBeenCalledTimes(1);
         await drainFlushPump();
         expect(sentRoutes()).toEqual(['DELETE /wander/api/rugged-pine-42/visits/x']);
@@ -73,7 +75,7 @@ describe('storage event', () => {
         await initSync();
         otherTabStores(JSON.stringify({ state: 'declined' }));
         expect(state().state).toBe('declined');
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         otherTabStores(acceptedRecord('quiet-lake-7', 'tok-ql7'));
         expect(state()).toMatchObject({ username: 'quiet-lake-7', token: 'tok-ql7' });
         const replaceSpy = vi.spyOn(history, 'replaceState');
@@ -88,7 +90,7 @@ describe('storage event', () => {
         const onChange = vi.fn();
         window.addEventListener('wander-sync-state-change', onChange);
         window.dispatchEvent(new StorageEvent('storage', { key: 'walk_visits' }));
-        window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+        window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
         window.removeEventListener('wander-sync-state-change', onChange);
         expect(onChange).not.toHaveBeenCalled();
     });
@@ -96,10 +98,10 @@ describe('storage event', () => {
     test('a token known only from the link survives a record that has none', async () => {
         await initSync({
             path: '/wander/rugged-pine-42', hash: '#t=tok-rp42',
-            stored: { [KEY]: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) },
+            stored: { [CONSENT_KEY]: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) },
             routes: { '/wander/api/rugged-pine-42': accountBody() },
         });
-        window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+        window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
         expect(state().token).toBe('tok-rp42');
     });
 
@@ -107,7 +109,7 @@ describe('storage event', () => {
         await initSync();
         const old = window.WanderSync;
         old._destroy();
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         expect(old.getState().state).toBe('anonymous');
     });
 });
@@ -124,7 +126,7 @@ describe('changes made here while another tab was creating the account', () => {
         await drainFlushPump();
         expect(sentRoutes()).toEqual([]);
 
-        otherTabStores(CREATED);
+        otherTabStores(CREATED_RECORD_JSON);
         await drainFlushPump();
         expect(sentRoutes()).toEqual([
             'PUT /wander/api/rugged-pine-42/visits/kept', 'DELETE /wander/api/rugged-pine-42/visits/gone',
@@ -138,9 +140,9 @@ describe('changes made here while another tab was creating the account', () => {
         await initSync({ stored: { walk_visits: JSON.stringify(rows) } });
         okFetch();
         window.WanderSync.mutate('visits', 'put', 'kept', rows[0]);
-        otherTabStores(JSON.stringify(OTHER));
+        otherTabStores(JSON.stringify(ACCOUNT_RECORD));
         await drainFlushPump();
         expect(sentRoutes()).toEqual([]);
-        expect(state()).toMatchObject(OTHER);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
     });
 });
