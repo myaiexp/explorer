@@ -69,8 +69,8 @@ describe.each(SCRIPTS)('$name remote reads', (s) => {
     test('a hung ssh is cut off and reported unreachable, not MISSING', () => {
         const name = add(1);
         const start = Date.now();
-        const { code, out, signal } = run('exec sleep 30', { DRIFT_SSH_TIMEOUT: '1' });
-        expect(signal).toBeNull();
+        const { code, out, timedOut } = run('exec sleep 30', { DRIFT_SSH_TIMEOUT: '1' });
+        expect(timedOut).toBe(false);
         expect(Date.now() - start).toBeLessThan(5_000);
         expect(out).toMatch(new RegExp(`${name.replace('.', '\\.')}.*unreachable`));
         expect(out).not.toMatch(/MISSING/);
