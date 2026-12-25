@@ -155,7 +155,8 @@ describe('fetchRoadsFromOverpass — way.center + winter exclude', () => {
         expect(q).toContain(`["highway"!~"${HIGHWAY_EXCLUDE.default}"]`);
         expect(q).not.toContain(HIGHWAY_EXCLUDE.winter);
         expect(q).toContain(BBOX_LITERAL);
-        expect(q).toContain('out center;');
+        // Centres without tags or node lists: a quarter of the bytes against the cap.
+        expect(q).toContain('\nout ids center;');
     });
 
     test('the winter preset uses the winter highway-exclude list', async () => {

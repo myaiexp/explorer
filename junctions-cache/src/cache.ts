@@ -4,8 +4,7 @@
 //
 // Keys are namespaced by query kind, because different queries over the same
 // bbox return different things — roads and junctions share an `exclude` preset
-// but run `out center` versus `out body; >; out skel qt;`, so a shared key would
-// serve junction points as road candidates:
+// but run different queries, so a shared key would serve junction points as road candidates:
 //   start-anchored:  "s|lat,lng|maxKm|exclude"
 //   one bbox alone:  "c|minLat,minLng,maxLat,maxLng|exclude"
 // The second serves GET, bbox-only POST, and an anchored POST whose bbox leaves
@@ -20,6 +19,7 @@ import { fetchJunctionsFromOverpass, OverpassIncompleteError } from './overpass.
 import { BodyTooLargeError } from './lib/read-capped.js';
 import { log } from './log.js';
 import { runWithOverpassSlot } from './overpass-limit.js';
+import { isKnownTooBig, markTooBig } from './too-big.js';
 import { readFresh, setEntry, prune, bumpAndSave, type CachedPoint } from './cache-store.js';
 
 // Re-exported so cache.js stays the module's public face for consumers that
@@ -181,36 +181,41 @@ function isAreaTooBig(e: unknown): boolean {
 // answered from one wide fetch cached by (start, maxKm, exclude), so re-rolls hit
 // it whatever their destination.
 //
-// A `requested` that leaves the wide box is fetched on its own instead. Widening
-// the box to reach it would grow the area with the square of the distance: for a
-// destination 8 km from central Helsinki a 10 km box is about 85 MB and the
-// corridor about 28, against a 32 MiB cap. A corridor too big even alone gets the
-// roads inside the budget, which leaves its far end empty but still snaps the
-// near vias.
+// Two cases fetch `requested`, the walk's corridor, on its own. One is a corridor
+// that leaves the wide box: widening the box to reach it would grow the area with the
+// square of the distance. The other is a wide box too big for one answer, which in
+// central Helsinki starts a little past 10 km. A corridor outside the budget that is
+// itself too big gets the roads inside the budget, which leaves its far end empty but
+// still snaps the near vias.
 export async function getJunctionsAnchored(
     client: string,
     anchor: Anchor,
     exclude: ExcludePreset,
     requested: Bbox
 ): Promise<AnchoredLookupResult> {
-    const project = (result: LookupResult): AnchoredLookupResult => ({
-        ...result,
-        points: filterToBbox(result.points, requested),
-        total: result.points.length
-    });
-
     const wide = wideBboxFromStart(anchor);
-    if (!containsBbox(wide, requested)) {
+    const wideKey = startKeyFor(anchor, exclude);
+    const lookups = {
+        budget: () => lookupOrFetch(client, wideKey, () => fetchJunctionsFromOverpass(wide, exclude)),
+        corridor: () => lookupBbox(client, requested, exclude),
+    };
+
+    let order: Array<keyof typeof lookups> = ['corridor'];
+    if (!isKnownTooBig(wideKey)) {
+        order = containsBbox(wide, requested) ? ['budget', 'corridor'] : ['corridor', 'budget'];
+    }
+
+    let tooBig: unknown;
+    for (const area of order) {
         try {
-            return project(await lookupBbox(client, requested, exclude));
+            const result = await lookups[area]();
+            return { ...result, points: filterToBbox(result.points, requested), total: result.points.length };
         } catch (e) {
             if (!isAreaTooBig(e)) throw e;
-            log('WARN', { event: 'corridor_too_big', maxKm: anchor.maxKm, exclude, err: (e as Error).message });
+            if (area === 'budget') markTooBig(wideKey);
+            log('WARN', { event: 'area_too_big', area, maxKm: anchor.maxKm, exclude, err: (e as Error).message });
+            tooBig = e;
         }
     }
-    return project(await lookupOrFetch(
-        client,
-        startKeyFor(anchor, exclude),
-        () => fetchJunctionsFromOverpass(wide, exclude)
-    ));
+    throw tooBig;
 }

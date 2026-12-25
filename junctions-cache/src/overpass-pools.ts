@@ -35,10 +35,12 @@ export function buildPoiQuery(bbox: Bbox, filters: string[]): string {
     return `[out:json][timeout:20];\n(\n${union}\n);\nout center tags;`;
 }
 
+// `ids` drops the tags and node lists, which nobody reads: a quarter of the bytes
+// against OVERPASS_MAX_BYTES.
 export function buildRoadQuery(bbox: Bbox, exclude: ExcludePreset): string {
     return `[out:json][timeout:15];\n`
         + `way["highway"]["highway"!~"${HIGHWAY_EXCLUDE[exclude]}"](${bboxLiteral(bbox)});\n`
-        + `out center;`;
+        + `out ids center;`;
 }
 
 // A `node` contributes its own coordinates, a `way` its centroid. Everything
@@ -65,7 +67,7 @@ export function parsePois(elements: OverpassElement[]): PoiPoint[] {
     return out;
 }
 
-// Roads snap to way centroids only; the query asks for `out center`, so a node
+// Roads snap to way centroids only; the query asks for way centres, so a node
 // in the response is not a road candidate.
 export function parseRoads(elements: OverpassElement[]): LatLng[] {
     const out: LatLng[] = [];
