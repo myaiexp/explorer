@@ -17,6 +17,8 @@ PNPM="${PNPM:-/home/shelly/.local/share/pnpm/pnpm}"
 SVC=wander-junctions
 
 NEED_REBUILD=0
+DEPLOYED=""
+# The last push whose steps all succeeded.
 PREV_HEAD=$(cat "$WORK_TREE/.last-deploy-sha" 2>/dev/null || echo "")
 
 while read -r _oldrev newrev refname; do
@@ -25,14 +27,12 @@ while read -r _oldrev newrev refname; do
         export GIT_WORK_TREE="$WORK_TREE"
         git checkout -f master
 
-        if [ -z "$PREV_HEAD" ]; then
-            NEED_REBUILD=1   # first deploy
-        else
-            if git diff --name-only "$PREV_HEAD" "$newrev" -- junctions-cache/ | grep -q .; then
-                NEED_REBUILD=1
-            fi
+        # No marker is the first deploy. git diff also fails, and so rebuilds, when
+        # the marker names a commit this repo does not have.
+        if [ -z "$PREV_HEAD" ] || ! git diff --quiet "$PREV_HEAD" "$newrev" -- junctions-cache/; then
+            NEED_REBUILD=1
         fi
-        echo "$newrev" > "$WORK_TREE/.last-deploy-sha"
+        DEPLOYED="$newrev"
     fi
 done
 
@@ -45,4 +45,10 @@ if [ "$NEED_REBUILD" = "1" ]; then
     echo ">>> $SVC restarted"
 else
     echo ">>> junctions-cache unchanged, skipping rebuild"
+fi
+
+# Last, so a build or restart that failed is tried again by the next push. git
+# ignores this hook's exit status, so nothing else would notice.
+if [ -n "$DEPLOYED" ]; then
+    echo "$DEPLOYED" > "$WORK_TREE/.last-deploy-sha"
 fi

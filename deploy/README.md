@@ -9,8 +9,9 @@ Canonical nginx snippets, systemd units, and the shelly OSRM-foot tree for Wande
 `deploy` pushes to every configured remote, and `shelly` (the bare repo the remote URL names) is one of them, so each land reaches shelly with no separate step. The VPS `deploy` restarts only `wander-api`; shelly's own `hooks/post-receive` does the rest. On a push to `master` it:
 
 1. checks `master` out into the shelly checkout (the `WorkingDirectory` in `wander-junctions.service`), on every push;
-2. diffs `junctions-cache/` between the commit recorded by the previous push (a `.last-deploy-sha` file in that checkout) and the new tip — the first push, with no marker, always counts as changed — then records the new tip;
-3. only when `junctions-cache/` changed: `pnpm install --frozen-lockfile`, `pnpm build`, and `sudo systemctl restart wander-junctions`.
+2. diffs `junctions-cache/` between the last push that succeeded (a `.last-deploy-sha` file in that checkout) and the new tip; with no marker, or one naming an unknown commit, it counts as changed;
+3. only when `junctions-cache/` changed: `pnpm install --frozen-lockfile`, `pnpm build`, and `sudo systemctl restart wander-junctions`;
+4. records the new tip. A failed step 3 stops before this, so the next push tries it again.
 
 The hook is `deploy/post-receive`. A push does not update it: after a change, copy it over, and `check-hook-drift.sh` fails the deploy until that is done. It never installs the unit — see **Config drift**.
 

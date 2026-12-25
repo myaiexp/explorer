@@ -92,6 +92,28 @@ describe('deploy/post-receive', () => {
         expect(push()).toEqual(REBUILD);
     });
 
+    // git ignores this hook's exit status, so the push that broke looks fine.
+    test('after a failed build, the next push builds again even if it changes nothing there', () => {
+        push();
+        commit('junctions-cache/a.ts', '2');
+        breakBuild(true);
+        expect(push()).toEqual(REBUILD.slice(0, 2));
+
+        breakBuild(false);
+        commit('app.js', 'x');
+        expect(push()).toEqual(REBUILD);
+
+        commit('app.js', 'y');
+        expect(push()).toEqual([]);
+    });
+
+    test('a marker naming a commit the repo does not have rebuilds', () => {
+        push();
+        writeFileSync(join(dir, 'work/.last-deploy-sha'), `${'1'.repeat(40)}\n`);
+        commit('app.js', 'x');
+        expect(push()).toEqual(REBUILD);
+    });
+
     test('a push to another branch does nothing', () => {
         push();
         commit('junctions-cache/a.ts', '2');
