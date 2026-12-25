@@ -136,6 +136,7 @@ An installer that routes by URL is named for what it keys on. Both OSRM ones are
 
 ## Other shared stubs
 
+- `helpers/visit-row.js` — the one valid visit row: `baseRow(over)` has the required fields, `validRow(over)` adds the labels and trip mode. Pass geometry or anything else as overrides instead of writing another row; `serverTrip` in the sync harness builds on it too.
 - `helpers/storage-faults.js` — `failSetItem(predicate, makeError)` makes the selected `localStorage` writes throw (a `quotaError()` by default) and passes the rest through.
 - `helpers/toast-stubs.js` — `installToastStubs()` replaces `showError`, `showWarning` and `showSuccess` for the current test and returns what each received as `{ errors, warnings, successes }`. It restores the globals itself after the test, so a suite never assigns or deletes them; only `toast.test.js` and the on-screen-text cases in `generate-degraded.test.js` load the real `toast.js`.
 - `helpers/route-options-stub.js` — `installRouteOptionsStub(over)` fakes `readRouteBuildOptions` with a default form's options plus `over`; `routeBuildOptions(tripMode, over)` is the bare object and `SPREAD` its spread. `route-options.test.js` compares the defaults with the real function.

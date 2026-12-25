@@ -15,6 +15,7 @@
 
 import { describe, test, expect, beforeAll } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { validRow } from './helpers/visit-row.js';
 
 beforeAll(() => {
   loadScripts('visit-shape');
@@ -22,19 +23,9 @@ beforeAll(() => {
 
 const NOW = '2026-07-25T10:00:00.000Z';
 
-// A row as exportVisits writes it (snapshotSession's shape).
-function validRow(over = {}) {
-  return {
-    id: 'v1',
-    date: '2026-07-01T08:30:00.000Z',
-    startLat: 62.24,
-    startLng: 25.75,
-    startLabel: 'Jyväskylä',
-    destLat: 62.28,
-    destLng: 25.8,
-    destName: 'Harju',
-    tripMode: 'round',
-    distance: 4.2,
+// A row as exportVisits writes it (snapshotSession's shape): every key present.
+function exportRow(over = {}) {
+  return validRow({
     routeCoords: [[62.24, 25.75], [62.28, 25.8]],
     routeDistance: 4200,
     routeDuration: 3000,
@@ -43,18 +34,18 @@ function validRow(over = {}) {
     returnRouteDuration: null,
     poiCategory: 'nature',
     ...over,
-  };
+  });
 }
 
 describe('normalizeVisit — rows it accepts', () => {
   test('a round-tripped export row survives unchanged', () => {
-    expect(normalizeVisit(validRow(), NOW)).toEqual(validRow());
+    expect(normalizeVisit(exportRow(), NOW)).toEqual(exportRow());
   });
 
   test('emits exactly snapshotSession\'s key set plus poiCategory, dropping junk', () => {
     // A fixed key set keeps a hand-edited file from bloating localStorage (quota
     // is finite — see storage.js) or the cloud row with unknown fields.
-    const out = normalizeVisit(validRow({ evil: 'x', __proto__hack: 1 }), NOW);
+    const out = normalizeVisit(exportRow({ evil: 'x', __proto__hack: 1 }), NOW);
     expect(Object.keys(out).sort()).toEqual([
       'date', 'destLat', 'destLng', 'destName', 'distance', 'id', 'poiCategory',
       'returnRouteCoords', 'returnRouteDistance', 'returnRouteDuration',
@@ -230,7 +221,7 @@ describe('destCoordsOrNull — dest-only gate for list renderers', () => {
 
 describe('visitRenderParts — the guard for rows already in storage', () => {
   test('returns the drawable pieces for a good row', () => {
-    const parts = visitRenderParts(validRow());
+    const parts = visitRenderParts(exportRow());
     expect(parts.start).toEqual([62.24, 25.75]);
     expect(parts.dest).toEqual([62.28, 25.8]);
     expect(parts.routeCoords).toEqual([[62.24, 25.75], [62.28, 25.8]]);
@@ -272,7 +263,7 @@ describe('visitRenderParts — the guard for rows already in storage', () => {
     // overlay then chokes on.
     for (const over of [{}, { routeCoords: 'junk' }, { date: 'nope' },
                         { startLabel: undefined }, { id: 3 }, { distance: '0' }]) {
-      const normalized = normalizeVisit(validRow(over), NOW);
+      const normalized = normalizeVisit(exportRow(over), NOW);
       expect(normalized).not.toBeNull();
       expect(visitRenderParts(normalized)).not.toBeNull();
     }

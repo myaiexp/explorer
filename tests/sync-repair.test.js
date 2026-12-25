@@ -8,6 +8,7 @@
  */
 import { describe, test, expect, beforeAll } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { baseRow } from './helpers/visit-row.js';
 import {
     validateFavoriteRow, validateSavedLocationRow, validateTripRow, validateVisitRow,
 } from '../server/src/lib/validate-rows.ts';
@@ -35,13 +36,6 @@ function prepare(section, rows) {
     return { upload, skipped, local, changed };
 }
 
-function trip(over) {
-    return {
-        id: 'v1', date: '2026-07-01T08:30:00.000Z', distance: 4.2,
-        startLat: 62.24, startLng: 25.75, destLat: 62.28, destLng: 25.8, ...over,
-    };
-}
-
 // What import.ts requires of a section: each row valid, ids unique.
 function expectServerAccepts(section, upload) {
     for (const row of upload) {
@@ -53,10 +47,10 @@ function expectServerAccepts(section, upload) {
 
 // One good row, the same row under every id problem, and rows of junk.
 const GOOD = {
-    visits: trip(),
+    visits: baseRow(),
     favorites: { id: 'v1', destLat: 62.3, destLng: 25.3, destName: 'Lake' },
     savedLocations: { id: 'v1', label: 'home', value: 'Home St 1' },
-    history: trip(),
+    history: baseRow(),
 };
 
 describe.each(Object.keys(GOOD))('prepareRows(%s)', (section) => {
@@ -102,7 +96,7 @@ describe.each(Object.keys(GOOD))('prepareRows(%s)', (section) => {
 describe('row contents', () => {
     test.each(['visits', 'history'])('%s: repairs a legacy walk for the upload only', (section) => {
         const tooLong = Array.from({ length: 5001 }, () => [62.2, 25.7]);
-        const legacy = trip({ date: 'last tuesday', startLat: '62.24', startLabel: 'x'.repeat(501), routeCoords: tooLong });
+        const legacy = baseRow({ date: 'last tuesday', startLat: '62.24', startLabel: 'x'.repeat(501), routeCoords: tooLong });
         const out = prepare(section, [legacy]);
         expect(out.upload).toHaveLength(1);
         expectServerAccepts(section, out.upload);
@@ -112,8 +106,8 @@ describe('row contents', () => {
     });
 
     test.each(['visits', 'history'])('%s: skips a walk with no usable destination but gives it an id', (section) => {
-        const bad = trip({ id: undefined, destLat: null });
-        const out = prepare(section, [bad, trip()]);
+        const bad = baseRow({ id: undefined, destLat: null });
+        const out = prepare(section, [bad, baseRow()]);
         expect(out.upload.map((r) => r.id)).toEqual(['v1']);
         expect(out.skipped).toBe(1);
         // mergeSection drops an id-less local row, so an unusable one needs an id to survive.
@@ -174,8 +168,8 @@ describe('row contents', () => {
     });
 
     test.each([
-        ['visits', trip({ destName: 'a\0b' }), { destName: 'ab' }],
-        ['history', trip({ startLabel: 'a\0b' }), { startLabel: 'ab' }],
+        ['visits', baseRow({ destName: 'a\0b' }), { destName: 'ab' }],
+        ['history', baseRow({ startLabel: 'a\0b' }), { startLabel: 'ab' }],
         ['favorites', { id: 'v1', destName: 'a\0b', 'k\0': ['\ud800'] }, { destName: 'ab', k: [''] }],
         ['favorites', { id: 'v1', payload: { destName: 'a\0b' } }, { payload: { destName: 'ab' } }],
         ['savedLocations', { id: 'v1', label: 'a\0b', value: 'St\0 1' }, { label: 'ab', value: 'St 1' }],
@@ -237,7 +231,7 @@ describe('settleRows after a change', () => {
     });
 
     test('only a visit may lose its geometry without that being a change', () => {
-        const drawn = trip({ routeCoords: [[62, 25], [63, 26]] });
+        const drawn = baseRow({ routeCoords: [[62, 25], [63, 26]] });
         const trim = ([row]) => [{ ...row, routeCoords: null }];
         expect(change([drawn], trim, 'visits')).toMatchObject({ puts: [], changed: false });
         expect(change([drawn], trim, 'history')).toMatchObject({ puts: ['v1'] });

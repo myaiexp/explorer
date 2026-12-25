@@ -9,8 +9,9 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { NO_TOASTS, validRow, installVisitsImportStubs } from './helpers/visits-import-stubs.js';
+import { NO_TOASTS, installVisitsImportStubs } from './helpers/visits-import-stubs.js';
 import { storedSection } from './helpers/sync-readers.js';
+import { validRow } from './helpers/visit-row.js';
 
 let mutations;
 let toasts;

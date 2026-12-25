@@ -12,26 +12,11 @@
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { validRow } from './helpers/visit-row.js';
 
 const DEFAULT_COLOR = '#E66100';
 
-function validRow(over = {}) {
-    return {
-        id: 'v1',
-        date: '2026-07-01T08:30:00.000Z',
-        startLat: 62.24,
-        startLng: 25.75,
-        startLabel: 'Jyväskylä',
-        destLat: 62.28,
-        destLng: 25.8,
-        destName: 'Harju',
-        tripMode: 'round',
-        distance: 4.2,
-        routeCoords: [[62.24, 25.75], [62.28, 25.8]],
-        returnRouteCoords: null,
-        ...over,
-    };
-}
+const ROUTE = [[62.24, 25.75], [62.28, 25.8]];
 
 function layer(type, extra = {}) {
     return {
@@ -139,7 +124,7 @@ describe('renderVisitedLayer', () => {
         // Two drawable rows sandwich a row visitRenderParts rejects (no start/dest).
         // The unguarded .distance.toFixed path used to throw here and abort init.
         globalThis.getVisits = () => [
-            validRow({ id: 'good-a', startLabel: 'A' }),
+            validRow({ id: 'good-a', startLabel: 'A', routeCoords: ROUTE }),
             { destName: 'broken', distance: 'far' },
             validRow({
                 id: 'good-b',
@@ -182,7 +167,7 @@ describe('renderVisitedLayer', () => {
     });
 
     test('a second render replaces the overlay instead of stacking', () => {
-        globalThis.getVisits = () => [validRow()];
+        globalThis.getVisits = () => [validRow({ routeCoords: ROUTE })];
         renderVisitedLayer();
         renderVisitedLayer();
         expect(visitedLayerGroup.ofType('circleMarker')).toHaveLength(2);

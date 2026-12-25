@@ -14,6 +14,7 @@ import { beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { jsonResponse } from './fetch-stub.js';
 import { bearerOf } from './sync-readers.js';
+import { baseRow } from './visit-row.js';
 
 export * from './sync-readers.js';
 
@@ -273,16 +274,11 @@ export async function setupAccepted(username) {
  * here; overrides carry whatever field the test is actually about.
  */
 export function serverTrip(over) {
-    return {
+    return baseRow({
         id: '1',
         date: '2024-06-01T00:00:00Z',
-        startLat: 62.0,
-        startLng: 25.0,
-        destLat: 62.01,
-        destLng: 25.01,
-        distance: 1.5,
         routeCoords: null,
         returnRouteCoords: null,
         ...over,
-    };
+    });
 }
