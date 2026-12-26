@@ -22,10 +22,10 @@ export default defineConfig({
         // runs skip it, since a filtered run would always miss the floor.
         coverage: {
             provider: 'v8',
-            include: ['src/**/*.ts'],
-            // ~1 point under the 2026-09-14 baseline (lines 98.2, functions 95.3,
-            // branches 96.8); raise them as coverage grows.
-            thresholds: { lines: 97, statements: 97, functions: 94, branches: 95 },
+            include: ['src/**/*.ts', 'scripts/**/*.ts'],
+            // ~1 point under the 2026-12-26 baseline (lines 99.8, functions 97.6,
+            // branches 97.3); raise them as coverage grows.
+            thresholds: { lines: 98, statements: 98, functions: 96, branches: 96 },
         },
     },
 });
