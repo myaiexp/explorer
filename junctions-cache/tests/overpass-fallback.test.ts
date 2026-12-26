@@ -18,6 +18,8 @@ import {
     installFetch,
     urlCalls,
     retryWaits,
+    settled,
+    failureOf,
     installFetchLifecycle,
 } from './helpers/overpass-fetch.js';
 
@@ -40,10 +42,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             fallback: [okJson(ONE_NODE)],
             statusBody: '',
         });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        const elements = await p;
-        expect(elements).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(isLocalDown()).toBe(true);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(1);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
@@ -55,9 +54,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             fallback: [okJson(ONE_NODE)],
             statusBody: '',
         });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(isLocalDown()).toBe(true);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(1);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
@@ -71,9 +68,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             fallback: [okJson(ONE_NODE)],
             statusBody: '',
         });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(isLocalDown()).toBe(true);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(1);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
@@ -83,9 +78,8 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         // Latching here would ship a query we already know is malformed to a
         // public server, and cost us five minutes of local for nothing.
         const fetchMock = installFetch({ local: [errStatus(400)], statusBody: '' });
-        const errP = runOverpassQuery('bad').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        expect((await errP as Error).message).toMatch(/overpass http 400/);
+        const err = await failureOf(runOverpassQuery('bad'));
+        expect(err.message).toMatch(/overpass http 400/);
         expect(isLocalDown()).toBe(false);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(0);
     });
@@ -97,9 +91,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             statusBody: 'Slot available after: 2024-01-01T00:00:00Z, in 40 seconds',
         });
         const t0 = Date.now();
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(3);
         // The slot concept is public-only: never probed, never slept on.
         expect(statusCalls(fetchMock)).toBe(0);
@@ -116,9 +108,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             statusBody: 'Slot available after: 2024-01-01T00:00:00Z, in 8 seconds',
         });
         const t0 = Date.now();
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(statusCalls(fetchMock)).toBe(1);
         expect(retryWaits(log)).toEqual([10]);        // 8 + 2
         expect(Date.now() - t0).toBeGreaterThanOrEqual(10_000);
@@ -136,9 +126,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             statusBody: 'Slot available after: 2024-01-01T00:00:00Z, in 40 seconds',
         });
         const t0 = Date.now();
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(statusCalls(fetchMock)).toBe(0);
         expect(retryWaits(log)).toEqual([0]);
         expect(Date.now() - t0).toBeLessThan(15_000);
@@ -151,9 +139,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             fallback: [errStatus(429), okJson(ONE_NODE)],
             statusBody: 'Slot available after: 2024-01-01T00:00:00Z, in 8 seconds',
         });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         // Attempt 1 (the handover) skips it; attempt 2 follows a public 429.
         expect(statusCalls(fetchMock)).toBe(1);
         expect(retryWaits(log)).toEqual([0, 10]);
@@ -165,11 +151,10 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             fallback: [errStatus(429)],
             statusBody: '',
         });
-        const errP = runOverpassQuery(QUERY).then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
+        const err = await failureOf(runOverpassQuery(QUERY));
         // A 429 is a push-back, so lastErr stays the local connection failure, and
         // that is preferred over the generic "retries exhausted" error.
-        expect((await errP as Error).message).toMatch(/ECONNREFUSED/);
+        expect(err.message).toMatch(/ECONNREFUSED/);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(1);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(2);
         expect(isLocalDown()).toBe(true);
@@ -178,9 +163,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
     test('once latched, a later call starts on public without probing local again', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [okJson(ONE_NODE)] });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        expect(await p).toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(0);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
     });
@@ -197,9 +180,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
             })],
             statusBody: '',
         });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        expect(await p).toEqual([{ lat: 60.4, lng: 24.4 }]);
+        expect(await settled(fetchJunctionsFromOverpass(BBOX, 'default'))).toEqual([{ lat: 60.4, lng: 24.4 }]);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
     });
 });
@@ -215,9 +196,7 @@ describe('getStatusWaitSec (via overpass_retry wait_sec, public path)', () => {
     async function firstRetryWait(opts: { statusBody?: string; statusThrows?: boolean }) {
         usePublic();
         installFetch({ fallback: [errStatus(429), okJson({ elements: [] })], ...opts });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        await p;
+        await settled(fetchJunctionsFromOverpass(BBOX, 'default'));
         return retryWaits(log)[0];
     }
 

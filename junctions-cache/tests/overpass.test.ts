@@ -29,6 +29,8 @@ import {
     usePublic,
     installFetch,
     urlCalls,
+    settled,
+    failureOf,
     installFetchLifecycle,
 } from './helpers/overpass-fetch.js';
 
@@ -43,9 +45,7 @@ installFetchLifecycle();
 describe('parseJunctions (via fetchJunctionsFromOverpass 200 path)', () => {
     async function junctionsFrom(elements: unknown[]) {
         installFetch({ local: [okJson({ elements })] });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        return p;
+        return settled(fetchJunctionsFromOverpass(BBOX, 'default'));
     }
 
     test('a node shared by ≥2 ways is identified as a junction', async () => {
@@ -113,9 +113,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
 
     test('200: returns parsed junctions and POSTs the built query to the LOCAL instance', async () => {
         const fetchMock = installFetch({ local: [okJson({ elements: SAMPLE(60.1, 24.1) })] });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        expect(await p).toEqual([{ lat: 60.1, lng: 24.1 }]);
+        expect(await settled(fetchJunctionsFromOverpass(BBOX, 'default'))).toEqual([{ lat: 60.1, lng: 24.1 }]);
 
         const [url, init] = fetchMock.mock.calls[0]!;
         // Local-first: a healthy self-hosted instance takes /junctions — the
@@ -134,9 +132,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
 
     test('the winter preset uses the winter highway-exclude list', async () => {
         const fetchMock = installFetch({ local: [okJson({ elements: [] })] });
-        const p = fetchJunctionsFromOverpass(BBOX, 'winter');
-        await vi.runAllTimersAsync();
-        await p;
+        await settled(fetchJunctionsFromOverpass(BBOX, 'winter'));
         const decoded = decodeURIComponent(fetchMock.mock.calls[0]![1].body as string);
         expect(decoded).toContain(HIGHWAY_EXCLUDE.winter);
     });
@@ -144,9 +140,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
     test('the identifying User-Agent is sent on public requests', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [okJson({ elements: [] })] });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        await p;
+        await settled(fetchJunctionsFromOverpass(BBOX, 'default'));
         const headers = fetchMock.mock.calls[0]![1].headers as Record<string, string>;
         expect(headers['User-Agent']).toBe('wander-junctions/0.1 (mase@tuta.com)');
     });
@@ -160,9 +154,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
             fallback: [errStatus(429), okJson({ elements: SAMPLE(60.2, 24.2) })],
             statusBody: '',
         });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        expect(await p).toEqual([{ lat: 60.2, lng: 24.2 }]);
+        expect(await settled(fetchJunctionsFromOverpass(BBOX, 'default'))).toEqual([{ lat: 60.2, lng: 24.2 }]);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(2);
     });
 
@@ -172,9 +164,7 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
             fallback: [errStatus(504), okJson({ elements: SAMPLE(60.3, 24.3) })],
             statusBody: '',
         });
-        const p = fetchJunctionsFromOverpass(BBOX, 'default');
-        await vi.runAllTimersAsync();
-        expect(await p).toEqual([{ lat: 60.3, lng: 24.3 }]);
+        expect(await settled(fetchJunctionsFromOverpass(BBOX, 'default'))).toEqual([{ lat: 60.3, lng: 24.3 }]);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(2);
     });
 
@@ -185,21 +175,16 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
     test('three consecutive 429s exhaust the 3-attempt cap → throws status-bearing "retries exhausted (http 429)"', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [errStatus(429)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect(err).toBeInstanceOf(Error);
-        expect((err as Error).message).toBe('overpass retries exhausted (http 429)');
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toBe('overpass retries exhausted (http 429)');
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(3);
     });
 
     test('504 is retryable too → three 504s throw status-bearing "retries exhausted (http 504)"', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [errStatus(504)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect((err as Error).message).toBe('overpass retries exhausted (http 504)');
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toBe('overpass retries exhausted (http 504)');
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(3);
     });
 
@@ -209,10 +194,8 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
     test('the exhausted 429 failure is distinguishable, not the generic "overpass exhausted"', async () => {
         usePublic();
         installFetch({ fallback: [errStatus(429)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        const msg = (err as Error).message;
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        const msg = err.message;
         expect(msg).toContain('429');           // final upstream status preserved
         expect(msg).toContain('exhausted');      // signals retries were exhausted
         expect(msg).not.toBe('overpass exhausted'); // no longer swallowed
@@ -224,19 +207,15 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
     test('a 400 fails immediately without retrying (one interpreter call)', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [errStatus(400)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect((err as Error).message).toBe('overpass http 400');
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toBe('overpass http 400');
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
     });
 
     test('a 403 fails immediately without retrying', async () => {
         const fetchMock = installFetch({ local: [errStatus(403)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect((err as Error).message).toBe('overpass http 403');
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toBe('overpass http 403');
         expect(urlCalls(fetchMock)).toBe(1);
     });
 
@@ -247,10 +226,8 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
     test('a 500 is retried up to the attempt cap', async () => {
         usePublic();
         const fetchMock = installFetch({ fallback: [errStatus(500)], statusBody: '' });
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect((err as Error).message).toBe('overpass http 500');
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toBe('overpass http 500');
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(3);
     });
 
@@ -263,11 +240,8 @@ describe('fetchJunctionsFromOverpass — request + retry/timeout', () => {
             });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const errP = fetchJunctionsFromOverpass(BBOX, 'default').then(() => null, (e) => e);
-        await vi.runAllTimersAsync();
-        const err = await errP;
-        expect(err).toBeInstanceOf(Error);
-        expect((err as Error).message).toMatch(/overpass body too large/);
+        const err = await failureOf(fetchJunctionsFromOverpass(BBOX, 'default'));
+        expect(err.message).toMatch(/overpass body too large/);
         expect(urlCalls(fetchMock)).toBe(1);
         // An oversized body is our bbox being too big, not local being unhealthy —
         // so it must not cost us five minutes of the local instance.

@@ -22,7 +22,7 @@ import {
     STATUS_URL,
 } from '../src/overpass-target.js';
 import { log } from '../src/log.js';
-import { okJson, QUERY, retryWaits } from './helpers/overpass-fetch.js';
+import { failureOf, okJson, QUERY, retryWaits, settled } from './helpers/overpass-fetch.js';
 
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
 
@@ -142,9 +142,9 @@ describe('attempt deadline on the retry path', () => {
         vi.stubGlobal('fetch', fetchMock);
 
         let failure: Error | null = null;
-        const settled = runOverpassQuery(QUERY).catch((e: Error) => { failure = e; });
+        const finished = runOverpassQuery(QUERY).catch((e: Error) => { failure = e; });
         await vi.advanceTimersByTimeAsync(3 * ATTEMPT_MS + 2 * 15_000);
-        await settled;
+        await finished;
 
         expect(failure).toMatchObject({ name: 'AbortError' });
         expect(fetchMock.mock.calls.filter((c) => c[0] === FALLBACK_URL)).toHaveLength(3);
@@ -184,7 +184,7 @@ describe('HTTP failures are typed', () => {
     test('a 4xx rejects with an OverpassHttpError carrying the status', async () => {
         vi.stubGlobal('fetch', async () => new Response(null, { status: 403 }));
 
-        const err = await runOverpassQuery(QUERY).catch((e: unknown) => e);
+        const err = await failureOf(runOverpassQuery(QUERY));
 
         expect(err).toBeInstanceOf(OverpassHttpError);
         expect(err).toMatchObject({ status: 403, message: 'overpass http 403' });
@@ -195,9 +195,7 @@ describe('HTTP failures are typed', () => {
         vi.stubGlobal('fetch', async (url: string) =>
             url === STATUS_URL ? new Response('') : new Response(null, { status: 503 }));
 
-        const failure = runOverpassQuery(QUERY).catch((e: unknown) => e);
-        await vi.runAllTimersAsync();
-        const err = await failure;
+        const err = await failureOf(runOverpassQuery(QUERY));
 
         expect(err).toBeInstanceOf(OverpassHttpError);
         expect(err).toMatchObject({ status: 503 });
@@ -212,12 +210,7 @@ describe('HTTP failures are typed', () => {
             return okJson(ONE_NODE);
         });
 
-        // Handler attached before the timers run: a rejection must fail this
-        // test, not surface as an unhandled error beside it.
-        const assertion = expect(runOverpassQuery(QUERY)).resolves.toEqual(ONE_NODE.elements);
-        await vi.runAllTimersAsync();
-
-        await assertion;
+        expect(await settled(runOverpassQuery(QUERY))).toEqual(ONE_NODE.elements);
         expect(isLocalDown()).toBe(true);
     });
 });

@@ -1,7 +1,7 @@
-// Fetch mock, request constants and latch lifecycle shared by the overpass*.test.ts
-// files that drive src/overpass.ts.
+// Fetch mock, request constants, query settling and latch lifecycle shared by the
+// overpass*.test.ts files that drive src/overpass.ts.
 
-import { vi, beforeEach, afterEach } from 'vitest';
+import { vi, expect, beforeEach, afterEach } from 'vitest';
 import {
     _resetLatch,
     markLocalDown,
@@ -73,6 +73,25 @@ export const retryWaits = (mockedLog: typeof log): unknown[] =>
         .map(([, fields]) => fields)
         .filter((fields) => fields.event === 'overpass_retry')
         .map((fields) => fields.wait_sec);
+
+// Run a query to its end under fake timers: returns its result, throws its rejection.
+// The no-op handler goes on BEFORE the timers run, or a query that fails during
+// its back-off reports an unhandled rejection alongside a passing test.
+export async function settled<T>(promise: Promise<T>): Promise<T> {
+    promise.catch(() => {});
+    await vi.runAllTimersAsync();
+    return promise;
+}
+
+// The Error a query rejects with, once settled. Fails the test if it resolves.
+export async function failureOf(promise: Promise<unknown>): Promise<Error> {
+    const [outcome] = await settled(Promise.allSettled([promise]));
+    if (outcome.status === 'fulfilled') {
+        throw new Error(`expected a rejection, but it resolved with ${JSON.stringify(outcome.value)}`);
+    }
+    expect(outcome.reason).toBeInstanceOf(Error);
+    return outcome.reason;
+}
 
 // Fake timers skip the retry back-off sleeps, and _resetLatch() keeps the
 // module-level latch from leaking between tests.

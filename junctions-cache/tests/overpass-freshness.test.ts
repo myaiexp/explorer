@@ -9,6 +9,7 @@ import {
     okJson,
     usePublic,
     installFetch,
+    settled,
     installFetchLifecycle,
 } from './helpers/overpass-fetch.js';
 
@@ -32,9 +33,7 @@ describe('osm3s freshness recording', () => {
 
     async function query(opts: Parameters<typeof installFetch>[0]) {
         installFetch(opts);
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        return p;
+        return settled(runOverpassQuery(QUERY));
     }
 
     test('records timestamp_osm_base from a local answer', async () => {

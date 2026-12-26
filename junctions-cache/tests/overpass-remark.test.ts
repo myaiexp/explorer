@@ -9,6 +9,8 @@ import {
     okJson,
     installFetch,
     urlCalls,
+    settled,
+    failureOf,
     installFetchLifecycle,
 } from './helpers/overpass-fetch.js';
 
@@ -40,23 +42,15 @@ describe('Overpass remark handling', () => {
     // quietly test something else entirely.
     test('a remark on every attempt throws, carrying the remark text', async () => {
         installFetch({ local: [timedOut(), timedOut(), timedOut()] });
-        const p = runOverpassQuery(QUERY);
-        // Attach the rejection handler BEFORE advancing timers, or the retry
-        // back-off fires with nothing waiting and the run reports an unhandled
-        // rejection alongside a passing test.
-        const assertion = expect(p).rejects.toThrow(/timed out/i);
-        await vi.runAllTimersAsync();
-        await assertion;
+        const err = await failureOf(runOverpassQuery(QUERY));
+        expect(err.message).toMatch(/timed out/i);
     });
 
     test('a remark is retried — a later clean answer wins', async () => {
         const m = installFetch({
             local: [timedOut(), okJson({ elements: [{ type: 'node', id: 1, lat: 60, lon: 24 }] })],
         });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-
-        await expect(p).resolves.toEqual([{ type: 'node', id: 1, lat: 60, lon: 24 }]);
+        expect(await settled(runOverpassQuery(QUERY))).toEqual([{ type: 'node', id: 1, lat: 60, lon: 24 }]);
         expect(urlCalls(m)).toBe(2);
     });
 
@@ -66,26 +60,19 @@ describe('Overpass remark handling', () => {
     // local for nothing (same reasoning as BodyTooLargeError).
     test('a remark does not latch local down', async () => {
         installFetch({ local: [timedOut(), timedOut(), timedOut()] });
-        const p = runOverpassQuery(QUERY);
-        const assertion = expect(p).rejects.toThrow();
-        await vi.runAllTimersAsync();
-        await assertion;
+        await failureOf(runOverpassQuery(QUERY));
         expect(isLocalDown()).toBe(false);
     });
 
     test('an answer with no remark is unaffected', async () => {
         installFetch({ local: [okJson({ elements: [{ type: 'node', id: 7, lat: 61, lon: 25 }] })] });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        await expect(p).resolves.toHaveLength(1);
+        expect(await settled(runOverpassQuery(QUERY))).toHaveLength(1);
     });
 
     // An empty-but-clean answer is a real "nothing here", not a failure — the
     // frontend's "nothing nearby, using a random point" path depends on it.
     test('an empty answer with no remark still resolves as an empty pool', async () => {
         installFetch({ local: [okJson({ elements: [] })] });
-        const p = runOverpassQuery(QUERY);
-        await vi.runAllTimersAsync();
-        await expect(p).resolves.toEqual([]);
+        expect(await settled(runOverpassQuery(QUERY))).toEqual([]);
     });
 });
