@@ -50,6 +50,10 @@ export function execDriftScript(script, env, timeoutMs = DRIFT_SUBPROCESS_TIMEOU
 // can play each outcome read_installed has to tell apart: a hung lookup, a sentinel
 // "no such file", a stray remote error. The log starts empty on every install, and
 // each call ends in a NUL because the remote command itself spans several lines.
+//
+// Like ssh, it reads its stdin to the end unless it is given -n. The scripts call
+// ssh inside a `while read` loop, so without -n the loop's file list is gone after
+// the first remote file.
 export function installSsh(dir, body) {
     const bin = join(dir, 'ssh-bin');
     // log is single-quoted into the stub. mkdtemp paths have neither quotes
@@ -57,6 +61,13 @@ export function installSsh(dir, body) {
     const log = join(dir, 'ssh-stub.log');
     mkdirSync(bin, { recursive: true });
     writeFileSync(log, '');
-    writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\0' "$*" >> '${log}'\n${body}\n`, { mode: 0o755 });
+    writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+printf '%s\\0' "$*" >> '${log}'
+drain=1
+for arg do [ "$arg" = -n ] && drain=; done
+[ -z "$drain" ] || cat > /dev/null
+exec < /dev/null
+${body}
+`, { mode: 0o755 });
     return { bin, log };
 }

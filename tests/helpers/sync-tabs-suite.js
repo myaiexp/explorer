@@ -1,6 +1,6 @@
 /**
  * Shared setup for the suites where another tab writes the consent record
- * (sync-tabs, sync-tabs-race and sync-adopt-changes).
+ * (sync-tabs, sync-tabs-race, sync-adopt-changes and cloud-backup-ui).
  */
 
 import { ACCOUNT } from './sync-harness.js';

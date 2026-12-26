@@ -3,11 +3,12 @@
  * tab. The overflow-menu controls are in cloud-backup-ui-menu.test.js.
  */
 import { describe, test, expect, vi } from 'vitest';
-import { ACCOUNT, mockFetch, createAccountRoutes, consentRecord } from './helpers/sync-harness.js';
+import { mockFetch, createAccountRoutes, consentRecord } from './helpers/sync-harness.js';
 import {
     installCloudBackupUiSuite, errors, successes, warnings, syncMenu, expectAcceptedMenu,
     expectAnonymousMenu,
 } from './helpers/cloud-backup-ui-suite.js';
+import { CONSENT_KEY, CREATED_RECORD_JSON, otherTabStores } from './helpers/sync-tabs-suite.js';
 
 installCloudBackupUiSuite();
 
@@ -168,28 +169,22 @@ describe('showConsentToast', () => {
 // ── toast answered in another tab ────────────────────────────────────────────
 
 describe('consent answered in another tab while the toast is open', () => {
-    const CREATED_RECORD = { state: 'accepted', ...ACCOUNT, created: true };
-    function otherTabStores(record) {
-        localStorage.setItem('walk_cloud_backup', JSON.stringify(record));
-        window.dispatchEvent(new StorageEvent('storage', { key: 'walk_cloud_backup' }));
-    }
-
-    test.each([['accepted', CREATED_RECORD], ['declined', { state: 'declined' }]])(
+    test.each([['accepted', CREATED_RECORD_JSON], ['declined', JSON.stringify({ state: 'declined' })]])(
         '%s closes it, and its timer leaves the record alone', async (state, record) => {
             const pending = globalThis.showConsentToast();
             otherTabStores(record);
             await expect(pending).resolves.toBe(state);
             expect(toastEl()).toBeNull();
             vi.advanceTimersByTime(30000);
-            expect(consentRecord()).toEqual(record);
+            expect(localStorage.getItem(CONSENT_KEY)).toBe(record);
         });
 
     test('the timer firing before the event arrives keeps the account', async () => {
         const pending = globalThis.showConsentToast();
-        localStorage.setItem('walk_cloud_backup', JSON.stringify(CREATED_RECORD));
+        otherTabStores(CREATED_RECORD_JSON, { announce: false });
         vi.advanceTimersByTime(30000);
         await expect(pending).resolves.toBe('accepted');
-        expect(consentRecord()).toEqual(CREATED_RECORD);
+        expect(localStorage.getItem(CONSENT_KEY)).toBe(CREATED_RECORD_JSON);
         expectAcceptedMenu('rugged-pine-42');
     });
 

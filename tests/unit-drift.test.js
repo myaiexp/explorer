@@ -78,10 +78,9 @@ describe('check-unit-drift.sh', () => {
         expect(code).toBe(0);
     });
 
-    // The count is the guard against a partial sweep reading as a clean one.
-    // The first real run checked 2 of 6 units and reported success on those two,
-    // because ssh inside the read-loop drained the loop's own stdin (fixed with
-    // ssh -n). A per-unit line looks identical whether the sweep finished or not.
+    // A per-unit line looks identical whether the sweep finished or not, so the
+    // count is what shows a partial one. These units are local; the sweep that ssh
+    // can cut short by reading the loop's stdin is in drift-remote-read.test.js.
     test('reports how many units it checked, and checks every one', () => {
         unit('a.service', OK_UNIT, { installed: OK_UNIT });
         unit('b.service', OK_UNIT, { installed: OK_UNIT });

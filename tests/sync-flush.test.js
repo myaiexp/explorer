@@ -122,7 +122,7 @@ describe('outbox enqueue and per-status handling', () => {
     // on disk. Back off (nextBackoff from 0 → 1000ms) rather than
     // scheduleFlush(0) — a tight retry would re-PUT the same entry forever
     // until the tab OOMs.
-    test('successful 204 then failed outbox shift backs off instead of tight-looping', async () => {
+    test('successful 204 then failed outbox removal backs off instead of tight-looping', async () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
@@ -143,7 +143,7 @@ describe('outbox enqueue and per-status handling', () => {
             expect(global.fetch).toHaveBeenCalledTimes(1);
             expect(outbox()).toHaveLength(1);
 
-            // scheduleFlush(0) after the failed shift would have already fired a
+            // scheduleFlush(0) after the failed removal would have already fired a
             // second PUT during flushMicrotasks. The pump must wait for the
             // first backoff step instead.
             await vi.advanceTimersByTimeAsync(999);

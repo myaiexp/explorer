@@ -47,7 +47,7 @@ describe('mergeSection last-write-wins', () => {
         const merged = await initCase2WithServerVisit(
             serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' }), // equal
         );
-        // PIN current behavior: mergeSection compares with `rt >= et`, so a server
+        // PIN current behavior: mergeSection compares `rowTs >= existingTs`, so a server
         // row with an EQUAL timestamp overwrites the local row (server wins ties).
         // Mutating `>=` → `>` makes this assertion RED.
         expect(merged[0].destName).toBe('server');
@@ -55,7 +55,7 @@ describe('mergeSection last-write-wins', () => {
 
     test('Branch C: server row missing updatedAt → treated as epoch 0, local wins', async () => {
         const merged = await initCase2WithServerVisit(
-            serverTrip({ destName: 'server' }), // no updatedAt → rt = 0 < local's et
+            serverTrip({ destName: 'server' }), // no updatedAt → epoch 0, older than local
         );
         expect(merged[0].destName).toBe('local');
     });

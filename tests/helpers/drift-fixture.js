@@ -24,6 +24,10 @@ const SEAMS = {
 // output: a real ssh on a fast resolver would report unreachable too.
 export const SSH_UNREACHABLE = 'exit 255';
 
+// ssh body for a reachable host: runs the remote command, ssh's last argument, in
+// sh as the host's login shell would. The paths in it lead to the 'installed' side.
+export const SSH_RUNS_COMMAND = 'for command do :; done; exec sh -c "$command"';
+
 /**
  * Registers the temp tree's beforeEach/afterEach in the calling scope and returns:
  * - write(side, rel, body): writes a file under 'src' or 'installed' (any other

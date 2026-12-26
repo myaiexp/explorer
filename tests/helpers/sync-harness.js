@@ -32,7 +32,7 @@ loadScripts('storage', 'net');
  *
  * sync.js binds a window 'online' listener and owns a flush worker with its own
  * backoff timer. Both outlive the instance unless explicitly detached, and every
- * instance reads and shifts the SAME walk_sync_outbox localStorage key — so
+ * instance reads and removes from the SAME walk_sync_outbox localStorage key — so
  * without this, a file that calls loadSync() ~90 times ends with ~90 live workers
  * flushing one shared queue to their own stale usernames.
  */

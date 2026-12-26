@@ -10,13 +10,16 @@
  * Every case stubs ssh on PATH, so none of them performs a lookup.
  */
 import { describe, test, expect } from 'vitest';
-import { installDriftFixture, SSH_UNREACHABLE } from './helpers/drift-fixture.js';
+import { chmodSync } from 'node:fs';
+import { installDriftFixture, SSH_RUNS_COMMAND, SSH_UNREACHABLE } from './helpers/drift-fixture.js';
 
-// Each script's file name and header shape, so one set of cases drives them all.
+// Each script's file name, header shape and install path under the 'installed'
+// side, so one set of cases drives them all.
 const SCRIPTS = [
     {
         name: 'check-unit-drift.sh',
         file: (n, host) => [`u${n}.service`, `# deploy-host: ${host}\n[Service]\nExecStart=/bin/true\n`],
+        installedAt: (n) => `u${n}.service`,
     },
     {
         name: 'check-nginx-drift.sh',
@@ -24,6 +27,7 @@ const SCRIPTS = [
             `c${n}.conf`,
             `# deploy-host: ${host}\n# deploy-as: /etc/nginx/c${n}.conf\nlocation / { return 204; }\n`,
         ],
+        installedAt: (n) => `etc/nginx/c${n}.conf`,
     },
     {
         name: 'check-hook-drift.sh',
@@ -31,6 +35,7 @@ const SCRIPTS = [
             `h${n}/post-receive`,
             `#!/bin/sh\n# deploy-host: ${host}\n# deploy-as: /r${n}.git/hooks/post-receive\n`,
         ],
+        installedAt: (n) => `r${n}.git/hooks/post-receive`,
         // The remote read says first whether git would run the file.
         served: (body) => `runs\n${body}`,
     },
@@ -43,6 +48,11 @@ describe.each(SCRIPTS)('$name remote reads', (s) => {
         const [name, body] = s.file(n, host);
         write('src', name, body);
         return name;
+    }
+
+    // Executable, because check-hook-drift.sh calls a hook without the bit DRIFT.
+    function installCopy(n) {
+        chmodSync(write('installed', s.installedAt(n), s.file(n, 'remote-host')[1]), 0o755);
     }
 
     // The deploy path: nothing outside the script bounds it, so the script
@@ -97,5 +107,29 @@ describe.each(SCRIPTS)('$name remote reads', (s) => {
         const { code, out } = run({ ssh: `cat '${served}'` });
         expect(out).toMatch(new RegExp(`${name.replace('.', '\\.')}\\s+ok`));
         expect(code).toBe(0);
+    });
+
+    // The guard on ssh's -n. Without it the first ssh reads the rest of the loop's
+    // file list, and the sweep ends after one file with "none (1 checked)", exit 0.
+    test('every file on a reachable host is read, not only the first', () => {
+        for (const n of [1, 2, 3]) {
+            add(n);
+            installCopy(n);
+        }
+        const { code, out, calls } = run({ ssh: SSH_RUNS_COMMAND });
+        expect(calls).toHaveLength(3);
+        expect(out.match(/\sok \(/g)).toHaveLength(3);
+        expect(out).toMatch(/none \(3 checked\)/);
+        expect(code).toBe(0);
+    });
+
+    test('the remote command itself reports an absent file as MISSING', () => {
+        add(1);
+        installCopy(1);
+        const absent = add(2);
+        const { code, out } = run({ ssh: SSH_RUNS_COMMAND });
+        expect(out.match(/\sok \(/g)).toHaveLength(1);
+        expect(out).toMatch(new RegExp(`${absent.replace('.', '\\.')}.*MISSING`));
+        expect(code).not.toBe(0);
     });
 });

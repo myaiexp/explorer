@@ -159,7 +159,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         expect(retryWaits(log)).toEqual([0, 10]);
     });
 
-    test('a fallback that also fails surfaces the public failure, latch still set', async () => {
+    test('when the fallback only pushes back with 429, the local connection failure is the error thrown, latch still set', async () => {
         const fetchMock = installFetch({
             local: 'reject',
             fallback: [errStatus(429)],
@@ -167,8 +167,8 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         });
         const errP = runOverpassQuery(QUERY).then(() => null, (e) => e);
         await vi.runAllTimersAsync();
-        // lastErr (the local connection failure) is preferred over the generic
-        // sentinel, exactly as before the split.
+        // A 429 is a push-back, so lastErr stays the local connection failure, and
+        // that is preferred over the generic "retries exhausted" error.
         expect((await errP as Error).message).toMatch(/ECONNREFUSED/);
         expect(urlCalls(fetchMock, LOCAL_URL)).toBe(1);
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(2);
