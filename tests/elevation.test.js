@@ -138,6 +138,26 @@ describe('fetchElevations', () => {
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });
 
+    // 101 vertices sample every second one, so vertex 1 lies between two samples.
+    // It is a quarter of the way along that stretch: the nearest sample is 100 and
+    // the midpoint by index is 150, and neither is the altitude there.
+    test('a vertex between two samples is interpolated by distance along the path', async () => {
+        const long = Array.from({ length: 101 }, (_, i) => [60 + i * 0.001, 24.9]);
+        long[1] = [60.0005, 24.9];
+        global.fetch = vi.fn((url) => {
+            const lats = new URL(url).searchParams.get('latitude').split(',');
+            expect(lats.slice(0, 2)).toEqual(['60.0000', '60.0020']);
+            return Promise.resolve(jsonResponse({
+                elevation: lats.map((_, i) => (i === 0 ? 100 : 200)),
+            }));
+        });
+
+        const result = await fetchElevations(long);
+        expect(result[0]).toBe(100);
+        expect(result[1]).toBeCloseTo(125, 3);
+        expect(result[2]).toBe(200);
+    });
+
     // Downsampled routes interpolate. A null sample takes its neighbour;
     // two nulls in a row become 0. Either path used to be NaN in the chart.
     test('null samples interpolate from the neighbour, never NaN', async () => {
