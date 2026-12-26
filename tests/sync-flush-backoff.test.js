@@ -6,8 +6,8 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, flushMicrotasks, setupAccepted,
-    OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
+    installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, flushMicrotasks,
+    expectNextSendAfter, setupAccepted, OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 import { abortError } from './helpers/fetch-stub.js';
 
@@ -44,13 +44,7 @@ describe('outbox flush DELETE / backoff / drain', () => {
 
         // BACKOFF_STEPS[0] is exactly 1000ms — retry must NOT fire before then.
         // Mutating the first backoff step (e.g. 1000 → 500) makes this RED.
-        await vi.advanceTimersByTimeAsync(999);
-        expect(global.fetch).toHaveBeenCalledTimes(1);
-
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        await expectNextSendAfter(1000);
         expect(outbox()).toHaveLength(0);
     });
 
@@ -70,13 +64,7 @@ describe('outbox flush DELETE / backoff / drain', () => {
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(outbox()).toHaveLength(1);
 
-        await vi.advanceTimersByTimeAsync(999);
-        expect(global.fetch).toHaveBeenCalledTimes(1);
-
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        await expectNextSendAfter(1000);
         expect(outbox()).toHaveLength(0);
     });
 
@@ -97,14 +85,7 @@ describe('outbox flush DELETE / backoff / drain', () => {
         await flushMicrotasks();
         expect(global.fetch).toHaveBeenCalledTimes(1);
 
-        for (const [i, wait] of waits.entries()) {
-            const label = `wait ${i + 1} (${wait} ms)`;
-            await vi.advanceTimersByTimeAsync(wait - 1);
-            expect(global.fetch, `${label}: sent early`).toHaveBeenCalledTimes(i + 1);
-            await vi.advanceTimersByTimeAsync(1);
-            await flushMicrotasks();
-            expect(global.fetch, `${label}: one retry when due`).toHaveBeenCalledTimes(i + 2);
-        }
+        for (const wait of waits) await expectNextSendAfter(wait);
         expect(outbox()).toHaveLength(1);
     });
 
@@ -209,19 +190,11 @@ describe('flush pump recovery and single-flight guard', () => {
         expect(global.fetch).toHaveBeenCalledTimes(3);
 
         // Back to the 1000 ms step, not on to 4000.
-        await vi.advanceTimersByTimeAsync(999);
-        expect(global.fetch).toHaveBeenCalledTimes(3);
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-        expect(global.fetch).toHaveBeenCalledTimes(4);
+        await expectNextSendAfter(1000);
 
         // The next wait is 2000 ms. The cancelled timer was due 1000 ms into it, and
         // with the entry still queued it would send a request.
-        await vi.advanceTimersByTimeAsync(1999);
-        expect(global.fetch).toHaveBeenCalledTimes(4);
-        await vi.advanceTimersByTimeAsync(1);
-        await flushMicrotasks();
-        expect(global.fetch).toHaveBeenCalledTimes(5);
+        await expectNextSendAfter(2000);
     });
 
     // A retired instance must be fully inert: its 'online' listener is detached

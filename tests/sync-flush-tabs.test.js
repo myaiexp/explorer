@@ -7,8 +7,8 @@
 
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import {
-    installSyncLifecycle, drainFlushPump, setupAccepted, okFetch, parkRequest, OUTBOX_KEY, outbox,
-    sentRoutes,
+    installSyncLifecycle, drainFlushPump, expectNextSendAfter, setupAccepted, okFetch, parkRequest,
+    OUTBOX_KEY, outbox, sentRoutes,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -123,9 +123,8 @@ describe('cross-tab flush lock', () => {
         okFetch();
 
         window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
-        await vi.advanceTimersByTimeAsync(999);
         expect(global.fetch).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(1);
+        await expectNextSendAfter(1000);
         expect(sentRoutes()).toEqual([`PUT ${VISITS}x`]);
         expect(outbox()).toEqual([]);
     });

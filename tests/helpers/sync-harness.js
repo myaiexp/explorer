@@ -10,7 +10,7 @@
  * `installSyncLifecycle()` plus whatever it actually asserts.
  */
 
-import { beforeEach, afterEach, vi } from 'vitest';
+import { beforeEach, afterEach, expect, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { mockFetch } from './sync-fetch.js';
 import { baseRow } from './visit-row.js';
@@ -113,6 +113,19 @@ export async function drainFlushPump() {
 // queued it can stop partway through them. Use drainFlushPump for that.
 export async function flushMicrotasks(n = 3) {
     for (let i = 0; i < n; i++) await Promise.resolve();
+}
+
+// Fake-timer tests: the pump is waiting, and sends its next request in exactly ms.
+// Pins the wait from both sides: nothing 1 ms before it, one request when it is due.
+// Counts from the requests already sent, so assert that number first where it matters.
+export async function expectNextSendAfter(ms) {
+    const sent = global.fetch.mock.calls.length;
+    const label = `request ${sent + 1}, due after ${ms} ms`;
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(global.fetch, `${label}: sent early`).toHaveBeenCalledTimes(sent);
+    await vi.advanceTimersByTimeAsync(1);
+    await flushMicrotasks();
+    expect(global.fetch, `${label}: sent once when due`).toHaveBeenCalledTimes(sent + 1);
 }
 
 // ── Common starting states ───────────────────────────────────────────────────

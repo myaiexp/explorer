@@ -13,8 +13,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, mockFetchOffline, okFetch, drainFlushPump, flushMicrotasks,
-    setupAccepted, initSync, acceptedRecord, OUTBOX_KEY, outbox, outboxOf, sentRequests,
-    sentRoutes,
+    expectNextSendAfter, setupAccepted, initSync, acceptedRecord, OUTBOX_KEY, outbox, outboxOf,
+    sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -150,13 +150,7 @@ describe('outbox enqueue and per-status handling', () => {
             // scheduleFlush(0) after the failed removal would have already fired a
             // second PUT during flushMicrotasks. The pump must wait for the
             // first backoff step instead.
-            await vi.advanceTimersByTimeAsync(999);
-            expect(global.fetch).toHaveBeenCalledTimes(1);
-
-            await vi.advanceTimersByTimeAsync(1);
-            await flushMicrotasks();
-
-            expect(global.fetch).toHaveBeenCalledTimes(2);
+            await expectNextSendAfter(1000);
             expect(outbox()).toHaveLength(1);
         } finally {
             globalThis.writeStoredArray = realWrite;

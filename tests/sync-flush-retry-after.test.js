@@ -7,7 +7,7 @@
  */
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, mockFetch, flushMicrotasks, setupAccepted, outbox,
+    installSyncLifecycle, mockFetch, flushMicrotasks, expectNextSendAfter, setupAccepted, outbox,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -22,14 +22,9 @@ async function expectRetryAfter(headers, delayMs) {
     window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
     await flushMicrotasks();
     expect(global.fetch).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(delayMs - 1);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(outbox()).toHaveLength(1);
 
-    await vi.advanceTimersByTimeAsync(1);
-    await flushMicrotasks();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await expectNextSendAfter(delayMs);
     expect(outbox()).toHaveLength(0);
 }
 
