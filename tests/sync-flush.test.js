@@ -80,6 +80,8 @@ describe('outbox enqueue and per-status handling', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-1': { status: 204 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
+        // An empty outbox alone would also follow from a dropped or never-queued entry.
+        expect(sentRoutes()).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-1']);
         expect(outbox()).toEqual([]);
     });
 
@@ -93,9 +95,11 @@ describe('outbox enqueue and per-status handling', () => {
 
     test('does not schedule flush when the outbox write returns false', async () => {
         // Hard-quota: writeStoredArray already toasted; enqueue must not arm the
-        // pump against a queue that never accepted the entry — otherwise flush
-        // races a durable write that never happened (and can drop the mutation).
+        // pump for an entry the queue never accepted. An older entry is queued so
+        // that a pump started anyway has something to send; on an empty queue it
+        // would make no request and look the same as no pump.
         await setupAccepted('rugged-pine-42');
+        localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'uuid-older', { id: 'uuid-older' }]));
         const realWrite = globalThis.writeStoredArray;
         globalThis.writeStoredArray = (key, arr) => {
             if (key === OUTBOX_KEY) return false;
@@ -110,7 +114,7 @@ describe('outbox enqueue and per-status handling', () => {
 
             expect(fetchSpy).not.toHaveBeenCalled();
             // Prior durable state is unchanged — the failed write left nothing new.
-            expect(outbox()).toEqual([]);
+            expect(outbox().map((e) => e.id)).toEqual(['uuid-older']);
         } finally {
             // Direct assignment (not a vi.spy) — restore so later tests don't
             // inherit a permanently-failing outbox writer.
@@ -165,8 +169,10 @@ describe('outbox enqueue and per-status handling', () => {
         mockFetch({ 'PUT /wander/api/rugged-pine-42/visits/uuid-bad': { status: 400 } });
         window.WanderSync.mutate('visits', 'put', 'uuid-bad', { id: 'uuid-bad' });
         await drainFlushPump();
+        expect(sentRoutes()).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-bad']);
         expect(outbox()).toHaveLength(0);
-        expect(warnSpy).toHaveBeenCalled();
+        // The status too: mockFetch answers an unlisted route 404, which also drops.
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('400'), expect.anything());
     });
 });
 

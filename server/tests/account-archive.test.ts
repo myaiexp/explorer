@@ -1,5 +1,6 @@
 // GET /:username/archive/:section — cursor-paged full-geometry archive dump
 import { describe, test, expect, beforeEach } from 'vitest';
+import { sql } from 'drizzle-orm';
 import {
   createTestAccount,
   dayStamp,
@@ -57,6 +58,24 @@ async function fetchPage(
 ): Promise<{ status: number; body: Page }> {
   const res = await sendAs(account, 'GET', `/archive/${section}${query}`);
   return { status: res.status, body: (await res.json()) as Page };
+}
+
+// Every id of a section in the order the pages return them, following nextCursor
+// until it is null. Throws on a walk that does not end within maxPages.
+async function walkIds(account: TestAccount, section: string, limit?: number, maxPages = 20): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < maxPages; i++) {
+    const query = new URLSearchParams();
+    if (limit !== undefined) query.set('limit', String(limit));
+    if (cursor) query.set('cursor', cursor);
+    const page = await fetchPage(account, section, `?${query}`);
+    expect(page.status).toBe(200);
+    ids.push(...page.body.rows.map((r) => r.id as string));
+    cursor = page.body.nextCursor;
+    if (!cursor) return ids;
+  }
+  throw new Error(`${section} walk did not end within ${maxPages} pages`);
 }
 
 describe('GET /api/:username/archive/:section', () => {
@@ -121,31 +140,19 @@ describe('GET /api/:username/archive/:section', () => {
     expect(dump.status).toBe(413);
 
     // The escape hatch: same rows, one bounded page at a time.
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    for (let guard = 0; guard < 20; guard++) {
-      const q: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-      const page = await fetchPage(account, 'visits', q);
-      expect(page.status).toBe(200);
-      for (const r of page.body.rows) seen.push(r.id as string);
-      cursor = page.body.nextCursor;
-      if (!cursor) break;
-    }
-    expect(cursor).toBeNull();
-    expect(seen.sort()).toEqual(['fat-0', 'fat-1', 'fat-2', 'fat-3', 'fat-4', 'fat-5']);
+    const seen = await walkIds(account, 'visits');
+    expect(seen).toEqual(['fat-5', 'fat-4', 'fat-3', 'fat-2', 'fat-1', 'fat-0']);
   }, FAT_TIMEOUT);
 
   test('cuts a page at ARCHIVE_PAGE_MAX_BYTES rather than the row limit', async () => {
     const account = await createTestAccount();
-    // Each row ~1/3 of the page budget, so 3 fit and the 4th does not — well
-    // under the default row limit, proving the byte bound is what cut it.
+    // Each row is a third of the page budget as compact JSON and more as stored:
+    // jsonb::text adds spaces. So two fit and a third goes over.
     const chunk = coordsOfBytes(Math.floor(ARCHIVE_PAGE_MAX_BYTES / 3));
     for (let i = 0; i < 5; i++) await insertTrip(schema.visits, account.username, `b-${i}`, { date: dayStamp(i), routeCoords: chunk });
 
     const page = await fetchPage(account, 'visits');
-    expect(page.body.rows.length).toBeGreaterThanOrEqual(1);
-    expect(page.body.rows.length).toBeLessThan(5);
-    expect(page.body.rows.length).toBeLessThan(ARCHIVE_PAGE_DEFAULT_ROWS);
+    expect(page.body.rows.map((r) => r.id)).toEqual(['b-4', 'b-3']);
     expect(page.body.nextCursor).toBeTruthy();
   }, FAT_TIMEOUT);
 
@@ -192,16 +199,26 @@ describe('GET /api/:username/archive/:section', () => {
     const same = dayStamp(3);
     for (const id of ['t-a', 't-b', 't-c', 't-d']) await insertTrip(schema.visits, account.username, id, { date: same });
 
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    for (let guard = 0; guard < 10; guard++) {
-      const q: string = cursor ? `?limit=2&cursor=${encodeURIComponent(cursor)}` : '?limit=2';
-      const page = await fetchPage(account, 'visits', q);
-      for (const r of page.body.rows) seen.push(r.id as string);
-      cursor = page.body.nextCursor;
-      if (!cursor) break;
+    expect(await walkIds(account, 'visits', 2)).toEqual(['t-d', 't-c', 't-b', 't-a']);
+  });
+
+  // updated_at is filled by now(), so every row of one import shares a stamp with
+  // microseconds. A cursor cut to milliseconds sorts below the rest of the batch
+  // and skips it.
+  test('favorites and savedLocations sharing a microsecond updatedAt are all returned once', async () => {
+    const account = await createTestAccount();
+    const updatedAt = sql`'2026-01-01T00:00:00.123456Z'::timestamptz`;
+    for (const n of ['a', 'b', 'c', 'd']) {
+      await db.insert(schema.favorites).values({
+        id: `f-${n}`, username: account.username, payload: { name: n }, updatedAt,
+      });
+      await db.insert(schema.savedLocations).values({
+        id: `s-${n}`, username: account.username, label: n, value: n, updatedAt,
+      });
     }
-    expect(seen).toEqual(['t-d', 't-c', 't-b', 't-a']);
+
+    expect(await walkIds(account, 'favorites', 2)).toEqual(['f-d', 'f-c', 'f-b', 'f-a']);
+    expect(await walkIds(account, 'savedLocations', 2)).toEqual(['s-d', 's-c', 's-b', 's-a']);
   });
 
   test('never leaks another account\'s rows', async () => {
