@@ -8,7 +8,7 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import {
-    installSyncLifecycle, loadSync, drainFlushPump, setupAccepted, accountBody,
+    installSyncLifecycle, loadSync, mockFetch, drainFlushPump, setupAccepted, accountBody,
     OUTBOX_KEY, outbox, storedSection,
 } from './helpers/sync-harness.js';
 import { jsonResponse } from './helpers/fetch-stub.js';
@@ -264,8 +264,10 @@ describe('a later op on the same row replaces a held put', () => {
 
     test('a held put for the same id in another section is left alone', async () => {
         await setupAccepted('rugged-pine-42');
-        global.fetch = vi.fn((url, opts) => Promise.resolve(
-            jsonResponse({}, { status: opts.method === 'PUT' ? 409 : 204 })));
+        mockFetch({
+            'PUT /wander/api/rugged-pine-42/visits/a': { status: 409 },
+            'DELETE /wander/api/rugged-pine-42/history/a': { status: 204 },
+        });
         put('a');
         mutate('history', 'delete', 'a');
         await drainFlushPump();

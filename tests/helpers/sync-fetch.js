@@ -17,9 +17,11 @@ const methodOf = (opts) => (opts.method || 'GET').toUpperCase();
 const lacksToken = (url, opts) => (
     url !== ACCOUNTS_URL && !/^Bearer \S+$/.test(bearerOf(opts) ?? ''));
 
-// The fetch result for a route table value; an absent one is a 404.
+// The fetch result for one reply; an absent one is a 404.
 function answerWith(reply = { status: 404 }) {
     if (reply === 'OFFLINE') return Promise.reject(new TypeError('Failed to fetch'));
+    if (reply === 'HANG') return new Promise(() => {});
+    if (reply instanceof Error) return Promise.reject(reply);
     const { status = 200, headers = {}, ...body } = reply;
     return Promise.resolve(jsonResponse(body, { status, headers }));
 }
@@ -27,17 +29,26 @@ function answerWith(reply = { status: 404 }) {
 /**
  * Build a mock fetch keyed by "METHOD url" or bare url for any method. The key
  * '*' answers every request no other key names; without it those get a 404.
- * Value: body object (status defaults 200) or { status, headers?, ...body }.
- * Special value 'OFFLINE' → network rejection.
+ * Value: one reply, or a list of them given out in order, the last one repeating.
+ * A reply is a body object (status defaults 200) or { status, headers?, ...body };
+ * 'OFFLINE' → network rejection; an Error, such as abortError() → rejection with it;
+ * 'HANG' → never settles.
  *
  * Every account-scoped request with no Bearer token is answered 401, whatever the
- * table says. The token's value is not checked here: a test that cares which one
- * is sent asserts it with sentRequests().
+ * table says, and takes no reply from a list. The token's value is not checked here:
+ * a test that cares which one is sent asserts it with sentRequests().
  */
 export function mockFetch(routes) {
+    const given = new Map(); // list → how many of its replies have been given out
+    const nextReply = (value) => {
+        if (!Array.isArray(value)) return value;
+        const index = given.get(value) ?? 0;
+        given.set(value, index + 1);
+        return value[Math.min(index, value.length - 1)];
+    };
     global.fetch = vi.fn((url, opts = {}) => {
         if (lacksToken(url, opts)) return answerWith({ error: 'Unauthorized', status: 401 });
-        return answerWith(routes[methodOf(opts) + ' ' + url] ?? routes[url] ?? routes['*']);
+        return answerWith(nextReply(routes[methodOf(opts) + ' ' + url] ?? routes[url] ?? routes['*']));
     });
 }
 
@@ -57,7 +68,7 @@ export function okFetch() {
  * table, which by default answers 204.
  *
  * Returns { started, release }: `started` resolves once the request has been sent,
- * and release(reply) answers it with a mockFetch table value, 204 by default. A
+ * and release(reply) answers it with one mockFetch reply, 204 by default. A
  * match with no Bearer token gets mockFetch's 401 and is not held, so `started`
  * stays pending.
  */

@@ -6,17 +6,18 @@
  * nothing 1 ms before the expected delay, exactly one more request at it.
  */
 import { describe, test, expect, vi } from 'vitest';
-import { installSyncLifecycle, flushMicrotasks, setupAccepted, outbox } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
+import {
+    installSyncLifecycle, mockFetch, flushMicrotasks, setupAccepted, outbox,
+} from './helpers/sync-harness.js';
 
 installSyncLifecycle();
 
 async function expectRetryAfter(headers, delayMs) {
     vi.useFakeTimers();
     await setupAccepted('rugged-pine-42');
-    global.fetch = vi.fn()
-        .mockResolvedValueOnce(jsonResponse({}, { status: 429, headers }))
-        .mockResolvedValue(jsonResponse({}, { status: 204 }));
+    mockFetch({
+        'PUT /wander/api/rugged-pine-42/visits/uuid-1': [{ status: 429, headers }, { status: 204 }],
+    });
 
     window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
     await flushMicrotasks();

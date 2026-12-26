@@ -9,9 +9,11 @@ import {
     installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, flushMicrotasks, setupAccepted,
     OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
+import { abortError } from './helpers/fetch-stub.js';
 
 installSyncLifecycle();
+
+const PUT_UUID_1 = 'PUT /wander/api/rugged-pine-42/visits/uuid-1';
 
 // ── Outbox flush: DELETE op, 5xx backoff, multi-entry drain ────────────
 
@@ -32,30 +34,23 @@ describe('outbox flush DELETE / backoff / drain', () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
-        let callCount = 0;
-        global.fetch = vi.fn(() => {
-            callCount++;
-            if (callCount === 1) {
-                return Promise.resolve(jsonResponse({}, { status: 500 }));
-            }
-            return Promise.resolve(jsonResponse({}, { status: 204 }));
-        });
+        mockFetch({ [PUT_UUID_1]: [{ status: 500 }, { status: 204 }] });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await flushMicrotasks();
 
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(outbox()).toHaveLength(1);
 
         // BACKOFF_STEPS[0] is exactly 1000ms — retry must NOT fire before then.
         // Mutating the first backoff step (e.g. 1000 → 500) makes this RED.
         await vi.advanceTimersByTimeAsync(999);
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
 
         await vi.advanceTimersByTimeAsync(1);
         await flushMicrotasks();
 
-        expect(callCount).toBe(2);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
         expect(outbox()).toHaveLength(0);
     });
 
@@ -67,30 +62,21 @@ describe('outbox flush DELETE / backoff / drain', () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
-        let callCount = 0;
-        global.fetch = vi.fn(() => {
-            callCount++;
-            if (callCount === 1) {
-                return Promise.reject(
-                    Object.assign(new Error('The operation was aborted'), { name: 'AbortError' })
-                );
-            }
-            return Promise.resolve(jsonResponse({}, { status: 204 }));
-        });
+        mockFetch({ [PUT_UUID_1]: [abortError(), { status: 204 }] });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await flushMicrotasks();
 
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(outbox()).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(999);
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
 
         await vi.advanceTimersByTimeAsync(1);
         await flushMicrotasks();
 
-        expect(callCount).toBe(2);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
         expect(outbox()).toHaveLength(0);
     });
 
@@ -104,24 +90,20 @@ describe('outbox flush DELETE / backoff / drain', () => {
         // Every attempt 500s. A missing delay makes the pump retry in microtasks
         // forever, which no test timeout can interrupt, so the server stops
         // answering once the ladder is climbed.
-        let callCount = 0;
-        global.fetch = vi.fn(() => {
-            callCount++;
-            if (callCount > waits.length + 1) { return new Promise(() => {}); }
-            return Promise.resolve(jsonResponse({}, { status: 500 }));
-        });
+        const failures = Array(waits.length + 1).fill({ status: 500 });
+        mockFetch({ [PUT_UUID_1]: [...failures, 'HANG'] });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await flushMicrotasks();
-        expect(callCount).toBe(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
 
         for (const [i, wait] of waits.entries()) {
             const label = `wait ${i + 1} (${wait} ms)`;
             await vi.advanceTimersByTimeAsync(wait - 1);
-            expect(callCount, `${label}: sent early`).toBe(i + 1);
+            expect(global.fetch, `${label}: sent early`).toHaveBeenCalledTimes(i + 1);
             await vi.advanceTimersByTimeAsync(1);
             await flushMicrotasks();
-            expect(callCount, `${label}: one retry when due`).toBe(i + 2);
+            expect(global.fetch, `${label}: one retry when due`).toHaveBeenCalledTimes(i + 2);
         }
         expect(outbox()).toHaveLength(1);
     });
@@ -192,13 +174,10 @@ describe('flush pump recovery and single-flight guard', () => {
 
     // Two failed attempts leave the pump waiting out the 2000 ms step. While that
     // timer is set scheduleFlush() returns early, so 'online' has to cancel it.
-    async function failTwice(thenRespond) {
+    async function failTwice(thenReply) {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
-        let calls = 0;
-        global.fetch = vi.fn(() => (++calls <= 2
-            ? Promise.reject(new TypeError('Failed to fetch'))
-            : thenRespond()));
+        mockFetch({ [PUT_UUID_1]: ['OFFLINE', 'OFFLINE', thenReply] });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await flushMicrotasks();
@@ -208,13 +187,13 @@ describe('flush pump recovery and single-flight guard', () => {
     }
 
     test('online event cuts a pending backoff short', async () => {
-        await failTwice(() => Promise.resolve(jsonResponse({}, { status: 204 })));
+        await failTwice({ status: 204 });
 
         window.dispatchEvent(new Event('online'));
         await flushMicrotasks();          // the clock has not moved
 
         expect(global.fetch).toHaveBeenCalledTimes(3);
-        expect(sentRoutes()[2]).toBe('PUT /wander/api/rugged-pine-42/visits/uuid-1');
+        expect(sentRoutes()[2]).toBe(PUT_UUID_1);
         expect(outbox()).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(2000);
@@ -223,7 +202,7 @@ describe('flush pump recovery and single-flight guard', () => {
     });
 
     test('a failure after reconnecting restarts the ladder and leaves no old timer', async () => {
-        await failTwice(() => Promise.reject(new TypeError('Failed to fetch')));
+        await failTwice('OFFLINE');
 
         window.dispatchEvent(new Event('online'));
         await flushMicrotasks();

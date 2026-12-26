@@ -10,9 +10,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, setupAccepted, accountBody,
-    outbox, createAccountRoutes, sentRoutes,
+    outbox, createAccountRoutes, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
@@ -61,30 +60,21 @@ describe('auth hard-stop', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         installToastStubs();
 
-        let putAttempts = 0;
-        global.fetch = vi.fn((url, opts = {}) => {
-            const method = (opts.method || 'GET').toUpperCase();
-            // First PUT: 401. Re-init GET + resumed PUT: ok.
-            if (method === 'PUT') {
-                putAttempts++;
-                if (putAttempts === 1) {
-                    return Promise.resolve(jsonResponse({}, { status: 401 }));
-                }
-                return Promise.resolve(jsonResponse({}, { status: 204 }));
-            }
-            return Promise.resolve(jsonResponse(accountBody()));
+        mockFetch({
+            'PUT /wander/api/rugged-pine-42/visits/uuid-resume': [{ status: 401 }, { status: 204 }],
+            'GET /wander/api/rugged-pine-42': accountBody(),
         });
 
         window.WanderSync.mutate('visits', 'put', 'uuid-resume', { id: 'uuid-resume' });
         await drainFlushPump();
         expect(outbox()).toHaveLength(1);
-        expect(putAttempts).toBe(1);
+        expect(sentRequests({ method: 'PUT' })).toHaveLength(1);
 
         // Rebind: init on accepted consent calls resume() and re-arms flush.
         await window.WanderSync.init();
         await drainFlushPump();
         expect(outbox()).toEqual([]);
-        expect(putAttempts).toBe(2);
+        expect(sentRequests({ method: 'PUT' })).toHaveLength(2);
     });
 
     test('the toast names the way out when the account is gone', async () => {

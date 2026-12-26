@@ -1,5 +1,5 @@
-// Fresh cache modules, a real-timer poll and the request constants shared by the cache*.test.ts files.
-// Each of those files declares its own vi.mock of overpass.js and log.js; the
+// Fresh cache modules, a real-timer poll and the request constants shared by the suites that call cache.ts directly.
+// Each of those suites declares its own vi.mock of overpass.js and log.js; the
 // dynamic imports below resolve to them.
 
 import { type Mock } from 'vitest';

@@ -9,6 +9,7 @@ import {
     installSyncLifecycle, initSync, mockFetch, okFetch, parkRequest, accountBody, acceptedRecord, OUTBOX_KEY, outboxOf,
     sentRequests, sentRoutes, storedSection, consentRecord, boundPage, switchPage,
 } from './sync-harness.js';
+import { abortError } from './fetch-stub.js';
 
 installSyncLifecycle();
 
@@ -25,6 +26,24 @@ describe('fetch stubs', () => {
         expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(204);
         mockFetch({});
         expect(await statusOf(global.fetch('/a', { headers: AUTH }))).toBe(404);
+    });
+
+    test('mockFetch gives out a list in order and repeats its last reply', async () => {
+        mockFetch({ 'PUT /a': [{ status: 500 }, 'OFFLINE', abortError(), { status: 204 }], '*': { status: 409 } });
+        const put = () => global.fetch('/a', { method: 'PUT', headers: AUTH });
+        expect(await statusOf(put())).toBe(500);
+        // Neither another route nor a request with no token uses up a reply.
+        expect(await statusOf(global.fetch('/b', { headers: AUTH }))).toBe(409);
+        expect(await statusOf(global.fetch('/a', { method: 'PUT' }))).toBe(401);
+        await expect(put()).rejects.toThrow('Failed to fetch');
+        await expect(put()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(await statusOf(put())).toBe(204);
+        expect(await statusOf(put())).toBe(204);
+    });
+
+    test("mockFetch leaves a 'HANG' request pending", async () => {
+        mockFetch({ '*': 'HANG' });
+        expect(await isPending(global.fetch('/a', { headers: AUTH }))).toBe(true);
     });
 
     test('okFetch answers 204 only to a request with a token', async () => {
