@@ -191,21 +191,35 @@ export function boundPage({ account = ACCOUNT, stored, reply = accountBody() } =
 }
 
 /**
- * The page of a link to a second account, opened on a device bound to ACCOUNT that
- * holds a visit and a history row (init Case 4/5). It prompts, so the test decides
- * what window.confirm answers. Arguments as for boundPage; `account` is the link's.
+ * The page of an account link opened on a device that holds nothing (init Case 3),
+ * or only what `stored` gives it. It prompts, so the test decides what
+ * window.confirm answers. Arguments as for boundPage; `account` is the link's and
+ * `prefix` the part of the path before its username.
+ */
+export function linkPage({ account = ACCOUNT, prefix = '/wander/', stored = {}, reply = accountBody() } = {}) {
+    return {
+        path: prefix + account.username,
+        hash: '#t=' + account.token,
+        stored,
+        routes: { ['/wander/api/' + account.username]: reply },
+    };
+}
+
+/**
+ * linkPage for a second account, on a device bound to ACCOUNT that holds a visit
+ * and a history row (init Case 4/5). `stored` adds to those.
  */
 export function switchPage({ account = OTHER_ACCOUNT, stored, reply } = {}) {
-    return {
-        ...boundPage({ account, reply }),
-        hash: '#t=' + account.token,
+    return linkPage({
+        account,
+        reply,
         stored: {
             walk_cloud_backup: acceptedRecord(ACCOUNT.username, ACCOUNT.token),
             walk_visits: JSON.stringify([{ id: 'local-v' }]),
             walk_history: JSON.stringify([{ id: 'local-h' }]),
             ...stored,
         },
-    };
+    });
 }
 
 export function setupAnonymous() {

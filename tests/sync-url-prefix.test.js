@@ -5,7 +5,7 @@
  */
 
 import { describe, test, expect, vi } from 'vitest';
-import { installSyncLifecycle, initSync, accountBody } from './helpers/sync-harness.js';
+import { installSyncLifecycle, initSync, linkPage } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
 
@@ -21,11 +21,7 @@ describe('legacy /explorer URLs', () => {
         // the rename. Stop reading the old prefix and the page still loads but
         // silently ignores the account link.
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/explorer/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage({ prefix: '/explorer/' }));
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
@@ -33,11 +29,7 @@ describe('legacy /explorer URLs', () => {
 
     test('a /wander account link is read as an account', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage());
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
@@ -46,11 +38,7 @@ describe('legacy /explorer URLs', () => {
     test('the address bar is canonicalised to /wander on arrival from /explorer', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        await initSync({
-            path: '/explorer/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage({ prefix: '/explorer/' }));
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/rugged-pine-42#t=tok-rp42');
     });
 
@@ -60,32 +48,20 @@ describe('legacy /explorer URLs', () => {
         // destroy a shared route the moment the page loaded.
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        await initSync({
-            path: '/explorer/rugged-pine-42',
-            hash: '#r=abc123&t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync({ ...linkPage({ prefix: '/explorer/' }), hash: '#r=abc123&t=tok-rp42' });
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/rugged-pine-42#r=abc123&t=tok-rp42');
     });
 
     test('a /wander arrival is not rewritten', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage());
         expect(replaceSpy).not.toHaveBeenCalled();
     });
 
     test('a shareable account link is always built on /wander', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/explorer/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage({ prefix: '/explorer/' }));
         // Arrived on the old prefix; the link handed onward is the new one.
         expect(window.WanderSync.getState().link)
             .toBe('https://mase.fi/wander/rugged-pine-42#t=tok-rp42');

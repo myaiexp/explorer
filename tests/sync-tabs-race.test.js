@@ -8,13 +8,15 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, okFetch, parkRequest, createAccountRoutes,
     drainFlushPump, acceptedRecord, accountBody, serverTrip, OUTBOX_KEY, sentRequests, sentRoutes,
-    storedSection, consentRecord,
+    boundPage, linkPage, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 import {
     CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
 } from './helpers/sync-tabs-suite.js';
 
 installSyncLifecycle();
+
+const LAKE = { username: 'quiet-lake-7', token: 'tok-ql7' };
 
 describe('two tabs racing', () => {
     test.each([204, 500])('the slower accept() yields to the stored account (import %i)', async (status) => {
@@ -78,11 +80,7 @@ describe('two tabs racing', () => {
             otherTabStores(CREATED_RECORD_JSON, { announce: false });
             return true;
         });
-        await initSync({
-            path: '/wander/quiet-lake-7', hash: '#t=tok-ql7',
-            stored: { walk_visits: visits },
-            routes: { '/wander/api/quiet-lake-7': accountBody() },
-        });
+        await initSync(linkPage({ account: LAKE, stored: { walk_visits: visits } }));
         expect(consentRecord()).toMatchObject(ACCOUNT_RECORD);
         expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(storedSection('walk_visits')[0].id).toBe('mine');
@@ -102,8 +100,8 @@ test('a change made while a link download fails still reaches the account alread
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { started, release } = parkRequest({ method: 'GET' });
     const loading = initSync({
-        path: '/wander/quiet-lake-7', hash: '#t=tok-ql7',
-        stored: { [CONSENT_KEY]: JSON.stringify(ACCOUNT_RECORD) },
+        ...linkPage({ account: LAKE, stored: { [CONSENT_KEY]: JSON.stringify(ACCOUNT_RECORD) } }),
+        routes: undefined,
     });
     await started;
     window.WanderSync.mutate('visits', 'delete', 'x');
@@ -121,7 +119,9 @@ describe('switched by another tab during init()', () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const { started, release } = parkRequest({ method: 'GET' });
         const loading = initSync({
-            stored: { [CONSENT_KEY]: acceptedRecord('quiet-lake-7', 'tok-ql7') }, ...page,
+            ...page,
+            stored: { [CONSENT_KEY]: acceptedRecord(LAKE.username, LAKE.token) },
+            routes: undefined,
         });
         await started;
         window.WanderSync.mutate('visits', 'delete', 'before');
@@ -136,12 +136,12 @@ describe('switched by another tab during init()', () => {
     }
 
     test('its own account: neither its rows nor its changes reach the new one', async () => {
-        await switchedDuringGet({ path: '/wander/quiet-lake-7' },
+        await switchedDuringGet(boundPage({ account: LAKE }),
             accountBody({ visits: [serverTrip({ id: 'old-account' })] }));
         expect(storedSection('walk_visits')).toEqual([]);
     });
 
     test('a link that then fails to load: its changes do not reach the new account', async () => {
-        await switchedDuringGet({ path: '/wander/calm-hill-3', hash: '#t=tok-ch3' }, { status: 500 });
+        await switchedDuringGet(linkPage({ account: { username: 'calm-hill-3', token: 'tok-ch3' } }), { status: 500 });
     });
 });

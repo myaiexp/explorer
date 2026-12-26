@@ -9,7 +9,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, okFetch, drainFlushPump, acceptedRecord,
-    accountBody, serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
+    linkPage, serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
 } from './helpers/sync-harness.js';
 import {
     CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
@@ -96,11 +96,9 @@ describe('storage event', () => {
     });
 
     test('a token known only from the link survives a record that has none', async () => {
-        await initSync({
-            path: '/wander/rugged-pine-42', hash: '#t=tok-rp42',
+        await initSync(linkPage({
             stored: { [CONSENT_KEY]: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) },
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        }));
         window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
         expect(state().token).toBe('tok-rp42');
     });

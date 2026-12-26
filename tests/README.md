@@ -111,10 +111,13 @@ To change something while a request is in flight, hold it with `parkRequest({ me
 
 One page load is `initSync({ path, hash, stored, routes })`: it seeds the URL, localStorage and fetch table, loads the scripts and runs `init()`. `seedSync` takes the same argument and stops before `init()`, for a test that installs a spy or a storage fault in between. Write the seeds with `acceptedRecord(username, token)` and `accountBody({ visits })` (sections not named are empty), so the consent-record and snapshot shapes stay in the harness; spell a body out only when a missing section is the point. `setupAccepted(username)` is the shorthand for an already-synced empty account.
 
-Two page builders return that argument for the loads most tests start from. Both take `{ account, stored, reply }`, where `account` is `{ username, token }`, `stored` adds raw localStorage strings and `reply` is what the account's GET answers (an empty `accountBody()` by default):
+Three page builders return that argument for the loads most tests start from. All take `{ account, stored, reply }`, where `account` is `{ username, token }`, `stored` adds raw localStorage strings and `reply` is what the account's GET answers (an empty `accountBody()` by default):
 
 - `boundPage()` is a device bound to `ACCOUNT` (rugged-pine-42) reloading it.
-- `switchPage()` is a link to `OTHER_ACCOUNT` (mossy-fern-7) opened on that device, which holds one visit (`local-v`) and one history row (`local-h`). It prompts, so stub `window.confirm`.
+- `linkPage()` is a link to `ACCOUNT` opened on a device that holds nothing but what `stored` gives it. `prefix: '/explorer/'` opens it on the old path.
+- `switchPage()` is a link to `OTHER_ACCOUNT` (mossy-fern-7) opened on the `boundPage()` device, which holds one visit (`local-v`) and one history row (`local-h`).
+
+A link prompts, so stub `window.confirm` with the last two. For a test with its own fetch, such as `parkRequest`, spread the page and set `routes: undefined`.
 
 Write the path, hash or record out by hand only when it is what the test is about.
 

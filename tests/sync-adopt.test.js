@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, drainFlushPump, serverTrip, initSync, acceptedRecord, accountBody,
-    OUTBOX_KEY, outboxOf, switchPage, sentRoutes, storedSection, consentRecord,
+    OTHER_ACCOUNT, OUTBOX_KEY, outboxOf, linkPage, switchPage, sentRoutes, storedSection, consentRecord,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -19,15 +19,9 @@ describe('WanderSync.init', () => {
         // Adopting a URL-sourced account binds this browser to it, so it requires
         // explicit consent even on an empty device (shared-link hijack guard).
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({
-                    visits: [serverTrip({ updatedAt: '2024-01-01T00:00:00Z' })],
-                }),
-            },
-        });
+        await initSync(linkPage({
+            reply: accountBody({ visits: [serverTrip({ updatedAt: '2024-01-01T00:00:00Z' })] }),
+        }));
         expect(confirmSpy).toHaveBeenCalled();
         expect(confirmSpy.mock.calls[0][0]).toContain('Load shared backup account rugged-pine-42');
         expect(storedSection('walk_visits')).toHaveLength(1);
@@ -44,11 +38,9 @@ describe('WanderSync.init', () => {
         // no future mutation can sync to the link owner's account.
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        const fetchSpy = vi.fn();
-        global.fetch = fetchSpy;
-        await initSync({ path: '/wander/evil-acct-1', hash: '#t=tok-evil' });
+        await initSync(linkPage({ account: { username: 'evil-acct-1', token: 'tok-evil' } }));
         expect(confirmSpy).toHaveBeenCalled();
-        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(sentRoutes()).toEqual([]);
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_visits')).toBeNull();
@@ -58,11 +50,7 @@ describe('WanderSync.init', () => {
     test('URL segment with non-empty localStorage prompts confirm; cancel strips URL', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            stored: { walk_visits: '[{"id":"old"}]' },
-        });
+        await initSync(linkPage({ stored: { walk_visits: '[{"id":"old"}]' } }));
         expect(confirmSpy).toHaveBeenCalled();
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
         expect(storedSection('walk_visits')).toEqual([{ id: 'old' }]);
@@ -71,14 +59,10 @@ describe('WanderSync.init', () => {
 
     test('URL segment with non-empty localStorage prompts confirm; accept loads server data', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
+        await initSync(linkPage({
             stored: { walk_visits: '[{"id":"old"}]' },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
-            },
-        });
+            reply: accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
+        }));
         expect(window.WanderSync.getState().state).toBe('accepted');
         expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-1']);
     });
@@ -88,11 +72,7 @@ describe('WanderSync.init', () => {
     // populate nothing, and not throw.
     test('Case 3: server 500 after the confirm resets token, stays anonymous, populates nothing', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);   // consent to adopt, then fetch 500s
-        await expect(initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': { status: 500 } },
-        })).resolves.toBeUndefined();
+        await expect(initSync(linkPage({ reply: { status: 500 } }))).resolves.toBeUndefined();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_visits')).toBeNull();
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
@@ -132,7 +112,7 @@ describe('WanderSync.init', () => {
         }],
     ])('adopt prompt discloses the upload and that the page address opens the account: %s', async (_name, stored) => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-        await initSync({ path: '/wander/mossy-fern-7', hash: '#t=tok-mf7', stored });
+        await initSync(linkPage({ account: OTHER_ACCOUNT, stored }));
         expect(confirmSpy).toHaveBeenCalledOnce();
         expect(confirmSpy.mock.calls[0][0]).toContain(
             'Your walks, favourites, and saved locations on this device will be backed up ' +
@@ -172,14 +152,13 @@ describe('WanderSync.init', () => {
     // would let maybeRequestConsent re-prompt someone who already said no).
     test('Case 4/5 cancel with a declined record stays declined', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(false);
-        await initSync({
-            path: '/wander/mossy-fern-7',
-            hash: '#t=tok-mf7',
+        await initSync(linkPage({
+            account: OTHER_ACCOUNT,
             stored: {
                 walk_cloud_backup: JSON.stringify({ state: 'declined' }),
                 walk_visits: JSON.stringify([{ id: 'local-v' }]),
             },
-        });
+        }));
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'declined', username: null, token: null,
         });

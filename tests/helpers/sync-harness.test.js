@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, mockFetch, okFetch, parkRequest, accountBody, acceptedRecord, OUTBOX_KEY, outboxOf,
-    sentRequests, sentRoutes, storedSection, consentRecord, boundPage, switchPage,
+    sentRequests, sentRoutes, storedSection, consentRecord, boundPage, linkPage, switchPage,
 } from './sync-harness.js';
 import { abortError } from './fetch-stub.js';
 
@@ -134,6 +134,25 @@ describe('page builders', () => {
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42' });
     });
 
+    test('linkPage opens the account on an empty device: prompts, then one GET with the link\'s token', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockImplementation(() => {
+            expect(localStorage).toHaveLength(0);
+            return true;
+        });
+        await initSync(linkPage());
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(sentRequests()).toMatchObject([
+            { method: 'GET', path: '/wander/api/rugged-pine-42', bearer: 'Bearer tok-rp42' },
+        ]);
+        expect(consentRecord()).toMatchObject({ username: 'rugged-pine-42', token: 'tok-rp42' });
+    });
+
+    test('linkPage puts the prefix on the page path only, not on the API route', () => {
+        const page = linkPage({ prefix: '/explorer/' });
+        expect(page).toMatchObject({ path: '/explorer/rugged-pine-42', hash: '#t=tok-rp42' });
+        expect(Object.keys(page.routes)).toEqual(['/wander/api/rugged-pine-42']);
+    });
+
     test('switchPage opens a second account on a bound device that has local rows', async () => {
         const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
         await initSync(switchPage());
@@ -145,6 +164,7 @@ describe('page builders', () => {
 
     test.each([
         ['boundPage', boundPage, 'quiet-lake-7'],
+        ['linkPage', linkPage, undefined],
         ['switchPage', switchPage, 'rugged-pine-42'],
     ])('%s takes another account, extra storage and the GET reply', (_name, build, recordedAccount) => {
         const queue = outboxOf(['visits', 'delete', 'x']);
@@ -155,6 +175,6 @@ describe('page builders', () => {
         expect(page.path).toBe('/wander/quiet-lake-7');
         expect(page.routes).toEqual({ '/wander/api/quiet-lake-7': reply });
         expect(page.stored[OUTBOX_KEY]).toBe(queue);
-        expect(JSON.parse(page.stored.walk_cloud_backup).username).toBe(recordedAccount);
+        expect(JSON.parse(page.stored.walk_cloud_backup ?? '{}').username).toBe(recordedAccount);
     });
 });

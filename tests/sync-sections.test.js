@@ -10,7 +10,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, setLocalStorage, serverTrip, initSync, accountBody, boundPage,
-    switchPage, storedSection,
+    linkPage, switchPage, storedSection,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -197,14 +197,10 @@ describe('mergeSection with an id that names an Object.prototype member', () => 
 describe('isLocalStorageEmpty', () => {
     test('treats a corrupt-JSON section as empty → Case 3 loads the account once confirmed', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);   // Case 3 is consent-gated
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
+        await initSync(linkPage({
             stored: { walk_visits: '{ not valid json' },
-            routes: {
-                '/wander/api/rugged-pine-42': accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
-            },
-        });
+            reply: accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
+        }));
         expect(window.WanderSync.getState().state).toBe('accepted');
         expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-1']);
     });

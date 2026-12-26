@@ -8,7 +8,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import {
-    installSyncLifecycle, serverTrip, initSync, accountBody, boundPage, storedSection,
+    installSyncLifecycle, serverTrip, initSync, accountBody, boundPage, linkPage, storedSection,
 } from './helpers/sync-harness.js';
 import { loadScripts } from './helpers/load.js';
 
@@ -67,11 +67,7 @@ describe('synced history is stored newest-first', () => {
     test('adopting an account on an empty device stores its history newest-first', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const history = [walk('server-01', '01'), walk('server-03', '03'), walk('server-02', '02')];
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-rp42',
-            routes: { '/wander/api/rugged-pine-42': accountBody({ history }) },
-        });
+        await initSync(linkPage({ reply: accountBody({ history }) }));
         expect(storedIds()).toEqual(['server-03', 'server-02', 'server-01']);
     });
 });

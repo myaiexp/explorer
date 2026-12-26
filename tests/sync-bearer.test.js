@@ -8,7 +8,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, setupAccepted, drainFlushPump, serverTrip,
-    initSync, accountBody, boundPage, switchPage, sentRequests,
+    initSync, ACCOUNT, boundPage, linkPage, switchPage, sentRequests,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -23,11 +23,7 @@ describe('the Bearer token each request carries', () => {
 
     test('opening a private link on a fresh device downloads with the token from the link', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
-        await initSync({
-            path: '/wander/rugged-pine-42',
-            hash: '#t=tok-link',
-            routes: { '/wander/api/rugged-pine-42': accountBody() },
-        });
+        await initSync(linkPage({ account: { ...ACCOUNT, token: 'tok-link' } }));
         expect(sentRequests()).toMatchObject([
             { method: 'GET', path: '/wander/api/rugged-pine-42', bearer: 'Bearer tok-link' },
         ]);
