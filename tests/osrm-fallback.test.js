@@ -233,8 +233,7 @@ describe('OSRM public fallback — nearest', () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse({ waypoints: [] }),
         });
-        const out = await globalThis.snapToRoad(VIA, 0.5);
-        expect(out).toBe(VIA); // snapToRoad's own null-handling: keep the original via
+        await expect(globalThis.tryNearest(NEAREST_SUFFIX)).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });

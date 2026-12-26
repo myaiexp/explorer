@@ -16,6 +16,7 @@ import {
     expectNextSendAfter, setupAccepted, initSync, acceptedRecord, OUTBOX_KEY, outbox, outboxOf,
     sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
+import { failSetItem } from './helpers/storage-faults.js';
 
 installSyncLifecycle();
 
@@ -93,33 +94,23 @@ describe('outbox enqueue and per-status handling', () => {
         expect(outbox()).toHaveLength(1);
     });
 
-    test('does not schedule flush when the outbox write returns false', async () => {
-        // Hard-quota: writeStoredArray already toasted; enqueue must not arm the
+    test('does not schedule flush when the outbox write fails', async () => {
+        // Hard quota: storage.js already toasted; enqueue must not arm the
         // pump for an entry the queue never accepted. An older entry is queued so
         // that a pump started anyway has something to send; on an empty queue it
         // would make no request and look the same as no pump.
         await setupAccepted('rugged-pine-42');
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'uuid-older', { id: 'uuid-older' }]));
-        const realWrite = globalThis.writeStoredArray;
-        globalThis.writeStoredArray = (key, arr) => {
-            if (key === OUTBOX_KEY) return false;
-            return realWrite(key, arr);
-        };
-        try {
-            const fetchSpy = vi.fn();
-            global.fetch = fetchSpy;
+        const setItem = failSetItem((key) => key === OUTBOX_KEY);
 
-            window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
-            await drainFlushPump();
+        window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
+        await drainFlushPump();
 
-            expect(fetchSpy).not.toHaveBeenCalled();
-            // Prior durable state is unchanged — the failed write left nothing new.
-            expect(outbox().map((e) => e.id)).toEqual(['uuid-older']);
-        } finally {
-            // Direct assignment (not a vi.spy) — restore so later tests don't
-            // inherit a permanently-failing outbox writer.
-            globalThis.writeStoredArray = realWrite;
-        }
+        // The append was attempted, so the silence below is the failed write's doing.
+        expect(setItem).toHaveBeenCalledWith(OUTBOX_KEY, expect.stringContaining('uuid-1'));
+        expect(global.fetch).not.toHaveBeenCalled();
+        // Prior durable state is unchanged — the failed write left nothing new.
+        expect(outbox().map((e) => e.id)).toEqual(['uuid-older']);
     });
 
     // HTTP 204, then the queue removal can't be written: the processed entry is still
@@ -130,31 +121,21 @@ describe('outbox enqueue and per-status handling', () => {
         vi.useFakeTimers();
         await setupAccepted('rugged-pine-42');
 
-        const realWrite = globalThis.writeStoredArray;
-        globalThis.writeStoredArray = (key, arr) => {
-            if (key === OUTBOX_KEY) {
-                const current = outbox();
-                if (arr.length < current.length) return false;
-            }
-            return realWrite(key, arr);
-        };
-        try {
-            okFetch();
+        // Only a write that shortens the queue fails: the append lands, the removal does not.
+        failSetItem((key, value) => key === OUTBOX_KEY && JSON.parse(value).length < outbox().length);
+        okFetch();
 
-            window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
-            await flushMicrotasks();
+        window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
+        await flushMicrotasks();
 
-            expect(global.fetch).toHaveBeenCalledTimes(1);
-            expect(outbox()).toHaveLength(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(outbox()).toHaveLength(1);
 
-            // scheduleFlush(0) after the failed removal would have already fired a
-            // second PUT during flushMicrotasks. The pump must wait for the
-            // first backoff step instead.
-            await expectNextSendAfter(1000);
-            expect(outbox()).toHaveLength(1);
-        } finally {
-            globalThis.writeStoredArray = realWrite;
-        }
+        // scheduleFlush(0) after the failed removal would have already fired a
+        // second PUT during flushMicrotasks. The pump must wait for the
+        // first backoff step instead.
+        await expectNextSendAfter(1000);
+        expect(outbox()).toHaveLength(1);
     });
 
     test('drops entry on entry-level 4xx (400, not 429) and warns', async () => {
@@ -195,7 +176,7 @@ describe('request path encoding', () => {
             .toBe('/wander/api/rugged-pine-42/visits/..%2F..%2Faccounts');
     });
 
-    test('section and username segments are encoded too', async () => {
+    test('the section segment is encoded too', async () => {
         await setupAccepted('rugged-pine-42');
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits/../favorites', 'delete', 'uuid-1']));
         okFetch();
@@ -203,6 +184,20 @@ describe('request path encoding', () => {
         await drainFlushPump();
         expect(sentRequests()[0].path)
             .toBe('/wander/api/rugged-pine-42/visits%2F..%2Ffavorites/uuid-1');
+    });
+
+    test('the username segment is encoded too', async () => {
+        // Only a username from the URL is checked against USERNAME_RE; the stored
+        // consent record's is used as it is.
+        await initSync({
+            stored: {
+                walk_cloud_backup: acceptedRecord('../accounts', 'tok'),
+                [OUTBOX_KEY]: outboxOf(['visits', 'delete', 'uuid-1']),
+            },
+            routes: { 'DELETE /wander/api/..%2Faccounts/visits/uuid-1': { status: 204 } },
+        });
+        await drainFlushPump();
+        expect(sentRoutes()).toEqual(['DELETE /wander/api/..%2Faccounts/visits/uuid-1']);
     });
 
     test('ordinary uuids and usernames are untouched by the encoding', async () => {
