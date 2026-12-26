@@ -15,7 +15,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, drainFlushPump, setupAnonymous, serverTrip, seedSync, initSync,
     acceptedRecord, accountBody, OUTBOX_KEY, createAccountRoutes, boundPage, storedSection,
-    consentRecord,
+    consentRecord, onStateChange,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -29,8 +29,12 @@ describe('WanderSync.init', () => {
     });
 
     test('accepted when flag matches URL segment and merges server data', async () => {
-        await initSync(boundPage());
+        await initSync(boundPage({
+            stored: { walk_visits: JSON.stringify([serverTrip({ id: 'local-1' })]) },
+            reply: accountBody({ visits: [serverTrip({ id: 'server-1' })] }),
+        }));
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42' });
+        expect(storedSection('walk_visits').map((v) => v.id).sort()).toEqual(['local-1', 'server-1']);
     });
 
     test('corrupt walk_cloud_backup JSON stays anonymous without throwing or fetching', async () => {
@@ -90,23 +94,19 @@ describe('WanderSync.init', () => {
 describe('init Case 2 merge fires state-change so the UI re-renders', () => {
 
     test('own-device merge dispatches wander-sync-state-change on success', async () => {
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
+        const eventSpy = onStateChange();
         await initSync(boundPage({
             reply: accountBody({
                 visits: [serverTrip({ id: 'server-1', updatedAt: '2024-06-01T00:00:00Z' })],
             }),
         }));
         expect(eventSpy).toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
     });
 
     test('a failed merge GET does NOT fire state-change (fires only on success)', async () => {
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
+        const eventSpy = onStateChange();
         await initSync(boundPage({ reply: { status: 500 } }));
         expect(eventSpy).not.toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
     });
 });
 
@@ -132,6 +132,8 @@ describe('WanderSync.mutate gating', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
         await drainFlushPump();
         expect(fetchSpy).not.toHaveBeenCalled();
+        // The pump sends nothing while declined, so only the queue shows whether the change was kept.
+        expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
     });
 });
 
@@ -140,13 +142,11 @@ describe('WanderSync.mutate gating', () => {
 describe('WanderSync.decline', () => {
     test('sets declined flag and fires state-change event', () => {
         seedSync();
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
+        const eventSpy = onStateChange();
         window.WanderSync.decline();
         expect(window.WanderSync.getState().state).toBe('declined');
         expect(consentRecord()).toEqual({ state: 'declined' });
         expect(eventSpy).toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
     });
 });
 

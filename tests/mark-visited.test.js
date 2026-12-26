@@ -34,13 +34,17 @@ describe('syncMarkVisitedBtn', () => {
     expect(btn().classList.contains('marked')).toBe(true);
   });
 
-  test('a session without a visitId reads as unvisited — both directions', () => {
+  test('the label follows the visitId from visited to unvisited and back', () => {
     setCurrentSession({ visitId: 'v1' });
     syncMarkVisitedBtn();
     setCurrentSession({ destLat: 62, destLng: 25 });
     syncMarkVisitedBtn();
     expect(btn().textContent).toBe('Mark as visited');
     expect(btn().classList.contains('marked')).toBe(false);
+    setCurrentSession({ visitId: 'v2' });
+    syncMarkVisitedBtn();
+    expect(btn().textContent).toBe('Visited! (undo)');
+    expect(btn().classList.contains('marked')).toBe(true);
   });
 
   test('no session at all reads as unvisited and cannot be clicked', () => {

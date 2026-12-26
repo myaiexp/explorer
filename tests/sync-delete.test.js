@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, parkRequest, setupAnonymous, setupAccepted, serverTrip, initSync,
-    setLocation, acceptedRecord, OUTBOX_KEY, outboxOf,
+    setLocation, acceptedRecord, OUTBOX_KEY, outboxOf, onStateChange,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -20,15 +20,13 @@ describe('WanderSync.deleteAccount', () => {
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', 'x']));
         mockFetch({ 'DELETE /wander/api/rugged-pine-42': { status: 204 } });
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
+        const eventSpy = onStateChange();
         await expect(window.WanderSync.deleteAccount()).resolves.toBe('deleted');
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
         expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
         expect(eventSpy).toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
     });
 
     test('rejects on server 500 and does not clear local state', async () => {

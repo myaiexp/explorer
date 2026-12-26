@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, setLocalStorage, serverTrip, seedSync, accountBody, initSync,
-    boundPage, switchPage, storedSection, consentRecord,
+    boundPage, switchPage, storedSection, consentRecord, onStateChange,
 } from './helpers/sync-harness.js';
 import { failSetItem } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
@@ -85,11 +85,9 @@ describe('quota-full sync-down', () => {
         }));
         quotaCeiling(200);
 
-        const rendered = vi.fn();
-        window.addEventListener('wander-sync-state-change', rendered);
+        const rendered = onStateChange();
         // A raw setItem would reject this await with QuotaExceededError.
         await expect(window.WanderSync.init()).resolves.toBeUndefined();
-        window.removeEventListener('wander-sync-state-change', rendered);
 
         // storage.js surfaced the full-storage toast rather than failing silently.
         expect(errors).not.toHaveLength(0);

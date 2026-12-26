@@ -8,6 +8,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, serverTrip, seedSync, createAccountRoutes, sentRequests, storedSection,
+    onStateChange,
 } from './helpers/sync-harness.js';
 installSyncLifecycle();
 
@@ -25,8 +26,7 @@ describe('WanderSync.accept', () => {
 
     test('rewrites URL and fires state-change event on success', async () => {
         const replaceSpy = vi.spyOn(history, 'replaceState');
-        const eventSpy = vi.fn();
-        window.addEventListener('wander-sync-state-change', eventSpy);
+        const eventSpy = onStateChange();
         seedSync({
             routes: createAccountRoutes(),
         });
@@ -36,7 +36,6 @@ describe('WanderSync.accept', () => {
         expect(window.WanderSync.getState()).toMatchObject({ state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42' });
         expect(window.WanderSync.getState().link).toBe('https://mase.fi/wander/rugged-pine-42#t=tok-rp42');
         expect(eventSpy).toHaveBeenCalled();
-        window.removeEventListener('wander-sync-state-change', eventSpy);
     });
 
     test('does not write flag if import POST fails', async () => {

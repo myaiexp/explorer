@@ -9,7 +9,7 @@
  * `installSyncLifecycle()` plus whatever it actually asserts.
  */
 
-import { beforeEach, afterEach, expect, vi } from 'vitest';
+import { beforeEach, afterEach, expect, onTestFinished, vi } from 'vitest';
 import { loadScripts } from './load.js';
 import { mockFetch } from './sync-fetch.js';
 import { baseRow } from './visit-row.js';
@@ -125,6 +125,19 @@ export async function expectNextSendAfter(ms) {
     await vi.advanceTimersByTimeAsync(1);
     await flushMicrotasks();
     expect(global.fetch, `${label}: sent once when due`).toHaveBeenCalledTimes(sent + 1);
+}
+
+// ── State-change event ───────────────────────────────────────────────────────
+
+/**
+ * Listen for wander-sync-state-change until the current test ends, passed or
+ * failed, and return the listener: a fresh spy unless one is given. Every suite
+ * shares one window, so a listener left behind would run in later tests.
+ */
+export function onStateChange(listener = vi.fn()) {
+    window.addEventListener('wander-sync-state-change', listener);
+    onTestFinished(() => window.removeEventListener('wander-sync-state-change', listener));
+    return listener;
 }
 
 // ── Common starting states ───────────────────────────────────────────────────

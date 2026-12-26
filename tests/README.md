@@ -131,6 +131,8 @@ The harness also owns the queue and account-creation shapes:
 - `outbox()` is the parsed queue (`[]` when nothing is stored). `outboxOf(['visits', 'put', 'x', row], …)` is the stored string for a seed, each entry given as `WanderSync.mutate`'s arguments; use it as `stored: { [OUTBOX_KEY]: outboxOf(…) }`. Write a raw entry under `OUTBOX_KEY` only when the test is about a legacy or malformed stored value, such as an entry with no queue id.
 - `createAccountRoutes({ username, token, createReply, importReply })` is the pair of routes `accept()` needs, both succeeding by default. Pass it as `routes`, or spread it next to other routes.
 
+To check that sync fires `wander-sync-state-change`, call `onStateChange()` before the action and assert on the spy it returns; pass a function instead to run it on each event. It removes the listener when the test ends, also on failure, so don't add one to `window` by hand.
+
 Settle the pump with `drainFlushPump()` under real timers: zero-delay reschedules are microtasks, so it sends everything that is due. Under fake timers use `flushMicrotasks()`, which covers one attempt, and `expectNextSendAfter(ms)` for backoff and `Retry-After` waits, the only pump delays that use a timer: it checks that nothing is sent 1 ms before the wait is up and exactly one request when it is.
 
 ## Fetch stubs

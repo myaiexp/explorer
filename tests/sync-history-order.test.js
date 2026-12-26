@@ -9,6 +9,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, serverTrip, initSync, accountBody, boundPage, linkPage, storedSection,
+    onStateChange,
 } from './helpers/sync-harness.js';
 import { loadScripts } from './helpers/load.js';
 
@@ -37,8 +38,7 @@ describe('synced history is stored newest-first', () => {
             '<div id="historySection"><ul id="historyList"></ul><button id="historyMoreBtn"></button></div>';
         loadScripts('list-item', 'history');
         globalThis.restoreResult = vi.fn();
-        const render = () => window.renderHistorySection();
-        window.addEventListener('wander-sync-state-change', render);
+        onStateChange(() => window.renderHistorySection());
         try {
             await mergeInto(
                 [walk('local-03', '03'), walk('local-02', '02'), walk('local-01', '01')],
@@ -51,7 +51,6 @@ describe('synced history is stored newest-first', () => {
                 expect.objectContaining({ id: 'server-05' }),
             );
         } finally {
-            window.removeEventListener('wander-sync-state-change', render);
             delete globalThis.restoreResult;
         }
     });

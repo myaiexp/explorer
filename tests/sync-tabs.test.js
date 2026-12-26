@@ -10,6 +10,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, okFetch, drainFlushPump, acceptedRecord,
     linkPage, serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
+    onStateChange,
 } from './helpers/sync-harness.js';
 import {
     CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
@@ -61,10 +62,8 @@ describe('storage event', () => {
         await initSync();
         okFetch();
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'delete', 'x']));
-        const onChange = vi.fn();
-        window.addEventListener('wander-sync-state-change', onChange);
+        const onChange = onStateChange();
         otherTabStores(CREATED_RECORD_JSON);
-        window.removeEventListener('wander-sync-state-change', onChange);
         expect(state()).toMatchObject(ACCOUNT_RECORD);
         expect(onChange).toHaveBeenCalledTimes(1);
         await drainFlushPump();
@@ -87,11 +86,9 @@ describe('storage event', () => {
 
     test('an unrelated key, or an unchanged record, changes nothing', async () => {
         await setupAccepted('rugged-pine-42');
-        const onChange = vi.fn();
-        window.addEventListener('wander-sync-state-change', onChange);
+        const onChange = onStateChange();
         window.dispatchEvent(new StorageEvent('storage', { key: 'walk_visits' }));
         window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
-        window.removeEventListener('wander-sync-state-change', onChange);
         expect(onChange).not.toHaveBeenCalled();
     });
 
