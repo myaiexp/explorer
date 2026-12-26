@@ -7,7 +7,7 @@
 // per-IP rate limit.
 
 import { describe, test, expect, vi, type Mock } from 'vitest';
-import { installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
+import { expectBudget, installIsolatedLifecycle, loadServer as loadIsolatedServer, post } from './helpers/isolated-app.js';
 
 vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
 vi.mock('../src/log.js', () => ({ log: vi.fn(), getRecentLogs: vi.fn() }));
@@ -147,12 +147,7 @@ describe('POST /junctions — rate limit shares the GET bucket', () => {
     test('the 61st POST 429s', async () => {
         const { fetch, junctionsMock } = await loadServer();
         junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
-        const statuses: number[] = [];
-        for (let i = 0; i < 61; i++) {
-            statuses.push((await post(fetch, '/junctions', { bbox: OK_BBOX })).status);
-        }
-        expect(statuses.slice(0, 60).every(s => s === 200)).toBe(true);
-        expect(statuses[60]).toBe(429);
+        await expectBudget(60, () => post(fetch, '/junctions', { bbox: OK_BBOX }));
     });
 });
 

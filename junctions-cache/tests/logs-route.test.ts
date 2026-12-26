@@ -4,7 +4,7 @@
 // can assert what getRecentLogs receives.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { installIsolatedLifecycle, type AppFetch } from './helpers/isolated-app.js';
+import { installIsolatedLifecycle, spendBudget, type AppFetch } from './helpers/isolated-app.js';
 import { get, loadServer } from './helpers/meta-routes.js';
 
 vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
@@ -118,11 +118,7 @@ describe('GET /logs — per-IP rate limit', () => {
     test('refused requests spend the budget: the 31st in a minute → 429, right token or not', async () => {
         process.env.LOGS_TOKEN = 'sekret';
         const { fetch, getRecentLogs } = await loadServer();
-        const statuses: number[] = [];
-        for (let i = 0; i < 30; i++) {
-            statuses.push((await getWith(fetch, '/logs', { Authorization: `Bearer guess-${i}` })).status);
-        }
-        expect(statuses).toEqual(Array(30).fill(401));
+        await spendBudget(30, i => getWith(fetch, '/logs', { Authorization: `Bearer guess-${i}` }), 401);
 
         const { status } = await getWith(fetch, '/logs', { Authorization: 'Bearer sekret' });
         expect(status).toBe(429);

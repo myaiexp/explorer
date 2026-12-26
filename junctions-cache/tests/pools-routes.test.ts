@@ -6,7 +6,7 @@
 // endpoints). POST /roads is in roads-route.test.ts.
 
 import { describe, test, expect, vi } from 'vitest';
-import { cacheOutcomes, installIsolatedLifecycle, post } from './helpers/isolated-app.js';
+import { cacheOutcomes, expectBudget, installIsolatedLifecycle, post } from './helpers/isolated-app.js';
 import { loadServer } from './helpers/lookup-routes.js';
 import { POI_FILTERS } from '../src/poi-catalog.js';
 import { POOL_CAP, haversineKm } from '../src/lib/pool.js';
@@ -205,15 +205,9 @@ describe('per-IP rate limiting', () => {
     test('both pool endpoints 429 past their budget', async () => {
         const { fetch, queryMock } = await loadServer();
         queryMock.mockResolvedValue([node(2)]);
-        const poiStatuses: number[] = [];
-        for (let i = 0; i < 61; i++) poiStatuses.push((await post(fetch, '/pois', POI_BODY)).status);
-        expect(poiStatuses.slice(0, 60).every(s => s === 200)).toBe(true);
-        expect(poiStatuses[60]).toBe(429);
+        await expectBudget(60, () => post(fetch, '/pois', POI_BODY));
 
         // Its own bucket, so an exhausted /pois budget does not spend /roads'.
-        const roadStatuses: number[] = [];
-        for (let i = 0; i < 61; i++) roadStatuses.push((await post(fetch, '/roads', ANCHOR)).status);
-        expect(roadStatuses.slice(0, 60).every(s => s === 200)).toBe(true);
-        expect(roadStatuses[60]).toBe(429);
+        await expectBudget(60, () => post(fetch, '/roads', ANCHOR));
     });
 });

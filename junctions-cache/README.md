@@ -48,7 +48,11 @@ pnpm typecheck       # tsc over src + tests via tsconfig.test.json
 
 `pnpm build` only compiles `src/**` (the base `tsconfig.json` include), so it never type-checks the test files — `pnpm typecheck` uses `tsconfig.test.json` to close that gap and catch unsafe casts/mocks in tests.
 
-`tests/helpers/isolated-app.ts` is the bootstrap for every suite that loads the app or the cache store fresh — the HTTP suites (`rg -l isolated-app tests` lists them) and the suites that call `cache.ts` directly (`cache*.test.ts`, `too-big-area.test.ts`): temp cache dir, `vi.resetModules` + `CACHE_PATH`, env cleanup (`LOGS_TOKEN` and the cache tuning vars), and — for the HTTP suites — fake timers. `vi.mock` stays in the suite file, because the overpass mock shape differs; `loadServer(pick)` returns `fetch` plus whatever `pick` re-imports after the reset. `tests/helpers/lookup-routes.ts` wraps it for the suites that fake both Overpass fetchers and the log. `post(fetch, path, body, { raw, headers, client })` is the one POST helper; `client` is the TCP peer address, for tests with more than one client. The suites that call `cache.ts` directly load it with `loadFresh` from `tests/helpers/cache-fixtures.ts`; the `cache*.test.ts` files leave fake timers off so the persistence tests can drive the real debounce.
+`tests/helpers/isolated-app.ts` is the bootstrap for every suite that loads the app or the cache store fresh — the HTTP suites (`rg -l isolated-app tests` lists them) and the suites that call `cache.ts` directly (`cache*.test.ts`, `too-big-area.test.ts`): temp cache dir, `vi.resetModules` + `CACHE_PATH`, env cleanup (`LOGS_TOKEN` and the cache tuning vars), and — for the HTTP suites — fake timers. `vi.mock` stays in the suite file, because the overpass mock shape differs; `loadServer(pick)` returns `fetch` plus whatever `pick` re-imports after the reset. `tests/helpers/lookup-routes.ts` wraps it for the suites that fake both Overpass fetchers and the log.
+
+`post(fetch, path, body, { raw, headers, client })` is the one POST helper; `client` is the TCP peer address, for tests with more than one client. `expectBudget(limit, send)` checks that a route answers exactly `limit` 200s and then a 429; `spendBudget(count, send, status)` is the first half alone, for a test that ends some other way.
+
+The suites that call `cache.ts` directly load it with `loadFresh` from `tests/helpers/cache-fixtures.ts`; the `cache*.test.ts` files leave fake timers off so the persistence tests can drive the real debounce.
 
 ## Abuse controls
 

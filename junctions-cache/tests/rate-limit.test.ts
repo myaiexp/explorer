@@ -6,6 +6,7 @@
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import { ipRateLimit } from '../src/rate-limit.js';
+import { spendBudget } from './helpers/isolated-app.js';
 
 // nginx on loopback — required for XFF to be trusted.
 const PROXY_ENV = { incoming: { socket: { remoteAddress: '127.0.0.1' } } };
@@ -27,9 +28,7 @@ afterEach(() => {
 describe('ipRateLimit', () => {
     test('allows up to `limit` requests then 429s with a Retry-After header', async () => {
         const app = appWith(3);
-        for (let i = 0; i < 3; i++) {
-            expect((await reqFrom(app, '1.2.3.4')).status).toBe(200);
-        }
+        await spendBudget(3, () => reqFrom(app, '1.2.3.4'), 200);
         const blocked = await reqFrom(app, '1.2.3.4');
         expect(blocked.status).toBe(429);
         expect(blocked.headers.get('Retry-After')).toBeTruthy();
@@ -172,9 +171,7 @@ describe('one IPv6 /48 stepping through its /64s', () => {
     test('gets 64 own budgets, then one shared by every further /64', async () => {
         vi.useFakeTimers();
         const app = cappedApp(2);
-        for (let i = 0; i < 64; i++) {
-            expect((await reqFrom(app, inNetwork(i))).status).toBe(200);
-        }
+        await spendBudget(64, i => reqFrom(app, inNetwork(i)), 200);
         expect((await reqFrom(app, inNetwork(64))).status).toBe(200);
         expect((await reqFrom(app, inNetwork(65))).status).toBe(200);
         const refused = await reqFrom(app, inNetwork(66));
@@ -189,7 +186,7 @@ describe('one IPv6 /48 stepping through its /64s', () => {
         vi.useFakeTimers();
         vi.setSystemTime(0);
         const app = cappedApp(1);
-        for (let i = 0; i < 65; i++) await reqFrom(app, inNetwork(i));
+        await spendBudget(65, i => reqFrom(app, inNetwork(i)), 200);
         expect((await reqFrom(app, inNetwork(65))).status).toBe(429);
         vi.setSystemTime(120_000);
         expect((await reqFrom(app, inNetwork(66))).status).toBe(200);

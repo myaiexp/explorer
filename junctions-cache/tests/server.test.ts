@@ -15,7 +15,7 @@
 // each lookup's cache outcome and so runs don't spew structured lines).
 
 import { describe, test, expect, vi } from 'vitest';
-import { cacheOutcomes, installIsolatedLifecycle } from './helpers/isolated-app.js';
+import { cacheOutcomes, expectBudget, installIsolatedLifecycle } from './helpers/isolated-app.js';
 import { get, loadServer } from './helpers/meta-routes.js';
 
 vi.mock('../src/overpass.js', () => ({ fetchJunctionsFromOverpass: vi.fn() }));
@@ -251,20 +251,12 @@ describe('per-IP rate limiting', () => {
     test('/junctions 429s once the per-IP budget is exhausted (cache hits still count)', async () => {
         const { fetch, junctionsMock } = await loadServer();
         junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]); // first call misses, rest hit cache
-        const statuses: number[] = [];
-        for (let i = 0; i < 61; i++) {
-            statuses.push((await get(fetch, `/junctions?bbox=${OK_BBOX}`)).status);
-        }
-        expect(statuses.slice(0, 60).every(s => s === 200)).toBe(true); // budget = 60
-        expect(statuses[60]).toBe(429);                                  // 61st blocked
-        expect(junctionsMock).toHaveBeenCalledTimes(1);                      // only the first miss fetched
+        await expectBudget(60, () => get(fetch, `/junctions?bbox=${OK_BBOX}`));
+        expect(junctionsMock).toHaveBeenCalledTimes(1); // only the first miss fetched
     });
 
-    // Date is frozen by the fake timers, so a slow run cannot earn a token back.
     test('/health 429s on the 121st request in a minute', async () => {
         const { fetch } = await loadServer();
-        const statuses: number[] = [];
-        for (let i = 0; i < 121; i++) statuses.push((await get(fetch, '/health')).status);
-        expect(statuses).toEqual([...Array(120).fill(200), 429]);
+        await expectBudget(120, () => get(fetch, '/health'));
     });
 });

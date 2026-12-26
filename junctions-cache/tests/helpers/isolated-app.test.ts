@@ -8,9 +8,11 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
     cleanupIsolatedState,
+    expectBudget,
     installIsolatedLifecycle,
     loadServer,
     post,
+    spendBudget,
     tmpCacheFile,
 } from './isolated-app.js';
 
@@ -89,5 +91,20 @@ describe('post', () => {
         await post(fetch, '/pois', {}, { client: '203.0.113.7' });
         await post(fetch, '/pois', {});
         expect(envs).toEqual([{ incoming: { socket: { remoteAddress: '203.0.113.7' } } }, undefined]);
+    });
+});
+
+describe('spendBudget and expectBudget', () => {
+    // Answers the given statuses in order, and 429 once they run out.
+    const replying = (...statuses: number[]) => async () => ({ status: statuses.shift() ?? 429 });
+
+    test('spendBudget fails on the filling request that answered something else', async () => {
+        await expect(spendBudget(3, replying(200, 400, 200), 200)).rejects.toThrow(/request 2 of 3/);
+    });
+
+    test('expectBudget accepts a budget of exactly `limit`, not one shorter or longer', async () => {
+        await expectBudget(2, replying(200, 200));
+        await expect(expectBudget(2, replying(200))).rejects.toThrow(/request 2 of 2/);
+        await expect(expectBudget(2, replying(200, 200, 200))).rejects.toThrow(/request 3, past the budget/);
     });
 });

@@ -1,4 +1,4 @@
-// Isolated junctions-cache test bootstrap — temp cache dir, module reset, app fetch.
+// Isolated junctions-cache test bootstrap — temp cache dir, module reset, app fetch, POST and rate-budget helpers.
 // Shared by the HTTP suites and the cache store suites. vi.mock stays in the suite file — the overpass
 // mock shape differs — and loadServer's pick callback re-imports whichever
 // mocked modules that file wants back after the reset.
@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, expect, vi, type Mock } from 'vitest';
 
 const tmpDirs: string[] = [];
 
@@ -112,4 +112,29 @@ export async function post(
         body: raw ?? JSON.stringify(body),
     }), client === undefined ? undefined : { incoming: { socket: { remoteAddress: client } } });
     return { status: res.status, body: await res.json() };
+}
+
+type Reply = { status: number };
+
+// Sends `count` requests one after another and checks the status of each: a budget spent
+// by requests that failed for another reason would leave a later 429 proving nothing.
+// send gets the request's index.
+export async function spendBudget(
+    count: number,
+    send: (i: number) => Reply | Promise<Reply>,
+    expectedStatus: number,
+): Promise<void> {
+    for (let i = 0; i < count; i++) {
+        expect((await send(i)).status, `request ${i + 1} of ${count}`).toBe(expectedStatus);
+    }
+}
+
+// A route's per-minute budget is exactly `limit`: that many 200s, then a 429. Needs a
+// frozen Date (installIsolatedLifecycle's fakeTimers), or a slow run earns a token back.
+export async function expectBudget(
+    limit: number,
+    send: (i: number) => Reply | Promise<Reply>,
+): Promise<void> {
+    await spendBudget(limit, send, 200);
+    expect((await send(limit)).status, `request ${limit + 1}, past the budget`).toBe(429);
 }

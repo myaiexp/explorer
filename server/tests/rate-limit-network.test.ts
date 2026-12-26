@@ -8,7 +8,7 @@ import {
   readRateLimit,
   resetRateLimiter,
 } from '../src/middleware/rate-limit.js';
-import { TRUSTED_PROXY_ENV } from './rate-limit-harness.js';
+import { countStatus, TRUSTED_PROXY_ENV } from './rate-limit-harness.js';
 
 const app = new Hono();
 app.put('/write', ipWriteRateLimit(), (c) => c.body(null, 204));
@@ -18,14 +18,12 @@ app.get('/read', readRateLimit(), (c) => c.body(null, 200));
 beforeEach(() => resetRateLimiter());
 afterEach(() => vi.useRealTimers());
 
-async function refusedOf(count: number, method: string, path: string, ip: (i: number) => string) {
-  let refused = 0;
-  for (let i = 0; i < count; i++) {
-    const res = await app.request(path, { method, headers: { 'x-real-ip': ip(i) } }, TRUSTED_PROXY_ENV);
-    if (res.status === 429) refused++;
-  }
-  return refused;
-}
+const refusedOf = (count: number, method: string, path: string, ip: (i: number) => string) =>
+  countStatus(
+    count,
+    (i) => app.request(path, { method, headers: { 'x-real-ip': ip(i) } }, TRUSTED_PROXY_ENV),
+    429,
+  );
 
 const sameNetwork = (i: number) => `2001:db8:1:${i.toString(16)}::1`;
 const otherNetworks = (i: number) => `2001:db8:${i.toString(16)}::1`;

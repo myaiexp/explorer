@@ -1,5 +1,6 @@
 // The rate-limit suites' shared request pieces. Imports no database, unlike helpers.ts,
 // which opens the test pool when it is loaded.
+import { expect } from 'vitest';
 import { Hono } from 'hono';
 import { ipWriteRateLimit, usernameWriteRateLimit } from '../src/middleware/rate-limit.js';
 import { PROXY_SOCKET_FLAG } from '../src/lib/client-ip.js';
@@ -22,6 +23,32 @@ app.put(
   usernameWriteRateLimit(),
   (c) => c.body(null, 204),
 );
+
+// Sends `count` requests one after another and checks the status of each: a budget spent
+// by requests that failed for another reason would leave the caller's 429 proving nothing.
+// send gets the request's index. What comes after the budget is the caller's to assert.
+export async function spendBudget(
+  count: number,
+  send: (i: number) => Response | Promise<Response>,
+  expectedStatus: number,
+): Promise<void> {
+  for (let i = 0; i < count; i++) {
+    expect((await send(i)).status, `request ${i + 1} of ${count}`).toBe(expectedStatus);
+  }
+}
+
+// How many of `count` requests answer `status` — for a budget that is only partly refilled.
+export async function countStatus(
+  count: number,
+  send: (i: number) => Response | Promise<Response>,
+  status: number,
+): Promise<number> {
+  let matched = 0;
+  for (let i = 0; i < count; i++) {
+    if ((await send(i)).status === status) matched++;
+  }
+  return matched;
+}
 
 // One write by `username`, arriving through nginx from `ip`.
 // async, not a bare `Promise<Response>` return type: app.request is overloaded to

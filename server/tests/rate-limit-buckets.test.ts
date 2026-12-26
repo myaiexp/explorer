@@ -7,7 +7,7 @@ import {
   resetRateLimiter,
   sweepStaleBuckets,
 } from '../src/middleware/rate-limit.js';
-import { TRUSTED_PROXY_ENV, write } from './rate-limit-harness.js';
+import { countStatus, spendBudget, TRUSTED_PROXY_ENV, write } from './rate-limit-harness.js';
 
 const accountsApp = new Hono();
 accountsApp.post('/accounts', accountCreationRateLimit(), (c) => c.body(null, 201));
@@ -29,10 +29,7 @@ describe('ipWriteRateLimit — IP write bucket (300/min)', () => {
 
     // Distinct username per write → each username bucket consumes a single token,
     // so the 60/username cap never trips and the 300/IP cap is the sole limiter.
-    for (let i = 0; i < 300; i++) {
-      const res = await write(`ipuser-${i}`, ip);
-      expect(res.status).toBe(204);
-    }
+    await spendBudget(300, (i) => write(`ipuser-${i}`, ip), 204);
 
     // 301st request from the same IP (fresh username) — IP bucket is drained.
     const res = await write('ipuser-300', ip);
@@ -47,17 +44,9 @@ describe('ipWriteRateLimit — IP write bucket (300/min)', () => {
     const ip = '192.0.2.55';
 
     // Drain the IP bucket (distinct usernames so the username cap never trips first).
-    let drainedAfter = 0;
-    for (let i = 0; i < 400; i++) {
-      const res = await write(`ipref-${i}`, ip);
-      if (res.status === 429) {
-        drainedAfter = i;
-        break;
-      }
-    }
-    expect(drainedAfter).toBeGreaterThan(0);
+    await spendBudget(300, (i) => write(`ipref-${i}`, ip), 204);
 
-    // Still limited within the same window.
+    // Limited within the same window.
     expect((await write('ipref-blocked', ip)).status).toBe(429);
 
     // Advance past the window → bucket refills → next write passes.
@@ -73,9 +62,7 @@ describe('usernameWriteRateLimit — per-username bucket (60/min)', () => {
     const ip = '198.51.100.4';
 
     // Exhaust the 60/username bucket (62 total writes stay well under the 300/IP cap).
-    for (let i = 0; i < 60; i++) {
-      expect((await write(username, ip)).status).toBe(204);
-    }
+    await spendBudget(60, () => write(username, ip), 204);
 
     // 61st within the same window → username bucket empty → 429.
     expect((await write(username, ip)).status).toBe(429);
@@ -98,9 +85,7 @@ describe('accountCreationRateLimit — IP account bucket (10/hour)', () => {
       );
 
     // Drain the 10/hour budget.
-    for (let i = 0; i < 10; i++) {
-      expect((await create()).status).toBe(201);
-    }
+    await spendBudget(10, create, 201);
     // 11th within the same hour → bucket empty → 429.
     expect((await create()).status).toBe(429);
 
@@ -122,21 +107,13 @@ describe('token-bucket smoothing — no double-rate burst at the window boundary
     // Reach T=59s with the bucket untouched (refill caps at the limit, so it is
     // still full), then drain all 60 tokens.
     vi.advanceTimersByTime(59_000);
-    let drained = 0;
-    for (let i = 0; i < 60; i++) {
-      if ((await write(username, ip)).status === 204) drained++;
-    }
-    expect(drained).toBe(60);
+    await spendBudget(60, () => write(username, ip), 204);
     expect((await write(username, ip)).status).toBe(429);
 
     // Cross the fixed-window boundary (1s later). A fixed window would reset to
     // 60; the token bucket has accrued exactly 1 token.
     vi.advanceTimersByTime(1_000);
-    let burst = 0;
-    for (let i = 0; i < 60; i++) {
-      if ((await write(username, ip)).status === 204) burst++;
-    }
-    expect(burst).toBe(1);
+    expect(await countStatus(60, () => write(username, ip), 204)).toBe(1);
   });
 
   test('tokens accrue proportionally — half a window refills ~half the limit', async () => {
@@ -145,18 +122,12 @@ describe('token-bucket smoothing — no double-rate burst at the window boundary
     const ip = '203.0.113.201';
 
     // Drain the 60/username bucket.
-    for (let i = 0; i < 60; i++) {
-      expect((await write(username, ip)).status).toBe(204);
-    }
+    await spendBudget(60, () => write(username, ip), 204);
     expect((await write(username, ip)).status).toBe(429);
 
     // Half the window → ~30 tokens back, so exactly 30 writes pass then 429.
     vi.advanceTimersByTime(WINDOW_MS / 2);
-    let allowed = 0;
-    for (let i = 0; i < 60; i++) {
-      if ((await write(username, ip)).status === 204) allowed++;
-    }
-    expect(allowed).toBe(30);
+    expect(await countStatus(60, () => write(username, ip), 204)).toBe(30);
     expect((await write(username, ip)).status).toBe(429);
   });
 });
@@ -199,11 +170,7 @@ describe('sweepStaleBuckets — bounded memory', () => {
 
     // A fresh write for the evicted key starts a brand-new full bucket: it and
     // 59 more pass before the 60/username cap trips again.
-    let allowed = 0;
-    for (let i = 0; i < 61; i++) {
-      if ((await write('cap-a', ip)).status === 204) allowed++;
-    }
-    expect(allowed).toBe(60);
+    expect(await countStatus(61, () => write('cap-a', ip), 204)).toBe(60);
   });
 });
 

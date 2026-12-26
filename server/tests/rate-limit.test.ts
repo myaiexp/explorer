@@ -9,8 +9,12 @@ import {
   sendAs,
   TRUSTED_PROXY_ENV,
 } from './helpers.js';
+import { spendBudget } from './rate-limit-harness.js';
 
 const EMPTY_IMPORT = { visits: [], favorites: [], savedLocations: [], history: [] };
+
+// No forwarding header and no peer address, so every call spends the one 'unknown' bucket.
+const createAccount = () => app.request('/api/accounts', { method: 'POST' });
 
 beforeEach(async () => {
   // Freeze Date so the token-bucket refill can't grant a token mid-test. These
@@ -31,10 +35,7 @@ describe('rate limiting', () => {
     const account = await createTestAccount();
 
     // First 60 requests should succeed
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs(account, 'PUT', `/visits/v-rl-${i}`, makeVisit(`v-rl-${i}`));
-      expect(res.status).toBe(204);
-    }
+    await spendBudget(60, (i) => sendAs(account, 'PUT', `/visits/v-rl-${i}`, makeVisit(`v-rl-${i}`)), 204);
 
     // 61st should be rate limited
     const res = await sendAs(account, 'PUT', '/visits/v-rl-60', makeVisit('v-rl-60'));
@@ -44,9 +45,7 @@ describe('rate limiting', () => {
   test('429 includes Retry-After header', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      await sendAs(account, 'PUT', `/visits/v-ra-${i}`, makeVisit(`v-ra-${i}`));
-    }
+    await spendBudget(60, (i) => sendAs(account, 'PUT', `/visits/v-ra-${i}`, makeVisit(`v-ra-${i}`)), 204);
 
     const res = await sendAs(account, 'PUT', '/visits/v-ra-60', makeVisit('v-ra-60'));
     expect(res.status).toBe(429);
@@ -59,10 +58,7 @@ describe('rate limiting', () => {
     const account = await createTestAccount();
 
     // First 60 authenticated reads succeed
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs(account, 'GET', '');
-      expect(res.status).toBe(200);
-    }
+    await spendBudget(60, () => sendAs(account, 'GET', ''), 200);
 
     // 61st is rate limited (the limiter runs before auth, keyed on IP)
     const res = await sendAs(account, 'GET', '');
@@ -79,9 +75,7 @@ describe('rate limiting', () => {
     const chained = { env: TRUSTED_PROXY_ENV, headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' } };
 
     // Drain the 60 reads/min budget via the chain header.
-    for (let i = 0; i < 60; i++) {
-      expect((await sendAs(account, 'GET', '', undefined, chained)).status).toBe(200);
-    }
+    await spendBudget(60, () => sendAs(account, 'GET', '', undefined, chained), 200);
     expect((await sendAs(account, 'GET', '', undefined, chained)).status).toBe(429);
 
     // The last hop alone hits the *same* bucket → still blocked, proving the
@@ -100,12 +94,9 @@ describe('rate limiting', () => {
     // Peer is a public IP — attacker-controlled XFF must not mint fresh buckets.
     const untrustedEnv = { incoming: { socket: { remoteAddress: '203.0.113.9' } } };
 
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs(account, 'GET', '', undefined, {
-        env: untrustedEnv, headers: { 'x-forwarded-for': `10.0.0.${i}` },
-      });
-      expect(res.status).toBe(200);
-    }
+    await spendBudget(60, (i) => sendAs(account, 'GET', '', undefined, {
+      env: untrustedEnv, headers: { 'x-forwarded-for': `10.0.0.${i}` },
+    }), 200);
     // 61st still keyed on 203.0.113.9, not the rotating XFF values.
     const blocked = await sendAs(account, 'GET', '', undefined, {
       env: untrustedEnv, headers: { 'x-forwarded-for': '10.0.0.99' },
@@ -114,21 +105,15 @@ describe('rate limiting', () => {
   });
 
   test('10 account creations/hour per IP — 11th returns 429', async () => {
-    // All requests come from 'unknown' IP (no x-forwarded-for header)
-    for (let i = 0; i < 10; i++) {
-      const res = await app.request('/api/accounts', { method: 'POST' });
-      expect(res.status).toBe(201);
-    }
+    await spendBudget(10, createAccount, 201);
 
-    const res = await app.request('/api/accounts', { method: 'POST' });
+    const res = await createAccount();
     expect(res.status).toBe(429);
   });
 
   test('10 account creations 429 includes Retry-After', async () => {
-    for (let i = 0; i < 10; i++) {
-      await app.request('/api/accounts', { method: 'POST' });
-    }
-    const res = await app.request('/api/accounts', { method: 'POST' });
+    await spendBudget(10, createAccount, 201);
+    const res = await createAccount();
     expect(res.status).toBe(429);
     const retryAfter = res.headers.get('Retry-After');
     expect(retryAfter).toBeTruthy();
@@ -137,14 +122,12 @@ describe('rate limiting', () => {
 
   test('resetServerState restores a spent account-creation budget', async () => {
     // Exhaust account creation limit
-    for (let i = 0; i < 10; i++) {
-      await app.request('/api/accounts', { method: 'POST' });
-    }
-    expect((await app.request('/api/accounts', { method: 'POST' })).status).toBe(429);
+    await spendBudget(10, createAccount, 201);
+    expect((await createAccount()).status).toBe(429);
 
     // Reset and try again
     await resetServerState();
-    const res = await app.request('/api/accounts', { method: 'POST' });
+    const res = await createAccount();
     expect(res.status).toBe(201);
   });
 
@@ -154,11 +137,9 @@ describe('rate limiting', () => {
   // unauthenticated probing; the username bucket is owner-only.
   test('unauthenticated writes do not consume the per-username bucket', async () => {
     const account = await createTestAccount();
+    const tokenless = { username: account.username };
 
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs({ username: account.username }, 'PUT', `/visits/unauth-${i}`, makeVisit(`unauth-${i}`));
-      expect(res.status).toBe(401);
-    }
+    await spendBudget(60, (i) => sendAs(tokenless, 'PUT', `/visits/unauth-${i}`, makeVisit(`unauth-${i}`)), 401);
 
     const res = await sendAs(account, 'PUT', '/visits/owner-after-probe', makeVisit('owner-after-probe'));
     expect(res.status).toBe(204);
@@ -168,10 +149,7 @@ describe('rate limiting', () => {
     const account = await createTestAccount();
     const wrong = { username: account.username, token: 'not-the-token' };
 
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs(wrong, 'PUT', `/visits/wrong-${i}`, makeVisit(`wrong-${i}`));
-      expect(res.status).toBe(401);
-    }
+    await spendBudget(60, (i) => sendAs(wrong, 'PUT', `/visits/wrong-${i}`, makeVisit(`wrong-${i}`)), 401);
 
     const res = await sendAs(account, 'PUT', '/visits/owner-after-wrong', makeVisit('owner-after-wrong'));
     expect(res.status).toBe(204);
@@ -180,10 +158,7 @@ describe('rate limiting', () => {
   test('unauthenticated import does not consume the per-username bucket', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs({ username: account.username }, 'POST', '/import', EMPTY_IMPORT);
-      expect(res.status).toBe(401);
-    }
+    await spendBudget(60, () => sendAs({ username: account.username }, 'POST', '/import', EMPTY_IMPORT), 401);
 
     const res = await sendAs(account, 'PUT', '/visits/owner-after-import-probe', makeVisit('owner-after-import-probe'));
     expect(res.status).toBe(204);
@@ -196,10 +171,7 @@ describe('rate limiting', () => {
   test('60 DELETEs/min per IP on DELETE /:username — 61st returns 429', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      const res = await sendAs({ username: account.username }, 'DELETE', '');
-      expect(res.status).toBe(401);
-    }
+    await spendBudget(60, () => sendAs({ username: account.username }, 'DELETE', ''), 401);
 
     const res = await sendAs({ username: account.username }, 'DELETE', '');
     expect(res.status).toBe(429);
@@ -209,9 +181,7 @@ describe('rate limiting', () => {
   test('DELETE /:username shares the GET /:username IP read bucket', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      expect((await sendAs(account, 'GET', '')).status).toBe(200);
-    }
+    await spendBudget(60, () => sendAs(account, 'GET', ''), 200);
 
     const res = await sendAs(account, 'DELETE', '');
     expect(res.status).toBe(429);
@@ -221,9 +191,7 @@ describe('rate limiting', () => {
   test('300 unauthenticated writes/min per IP, shared by PUT, DELETE and import — 301st returns 429', async () => {
     const stranger = { username: MISSING_ACCOUNT.username };
 
-    for (let i = 0; i < 300; i++) {
-      expect((await sendAs(stranger, 'PUT', '/visits/probe', makeVisit('probe'))).status).toBe(401);
-    }
+    await spendBudget(300, () => sendAs(stranger, 'PUT', '/visits/probe', makeVisit('probe')), 401);
 
     expect((await sendAs(stranger, 'PUT', '/visits/probe', makeVisit('probe'))).status).toBe(429);
     expect((await sendAs(stranger, 'DELETE', '/visits/probe')).status).toBe(429);
@@ -233,9 +201,7 @@ describe('rate limiting', () => {
   test('import shares the 60 writes/min per-username bucket', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      expect((await sendAs(account, 'PUT', '/visits/v-imp', makeVisit('v-imp'))).status).toBe(204);
-    }
+    await spendBudget(60, () => sendAs(account, 'PUT', '/visits/v-imp', makeVisit('v-imp')), 204);
 
     expect((await sendAs(account, 'POST', '/import', EMPTY_IMPORT)).status).toBe(429);
   });
@@ -243,9 +209,7 @@ describe('rate limiting', () => {
   test('GET /:username/archive/:section shares the GET /:username IP read bucket', async () => {
     const account = await createTestAccount();
 
-    for (let i = 0; i < 60; i++) {
-      expect((await sendAs(account, 'GET', '')).status).toBe(200);
-    }
+    await spendBudget(60, () => sendAs(account, 'GET', ''), 200);
 
     expect((await sendAs(account, 'GET', '/archive/visits')).status).toBe(429);
   });
