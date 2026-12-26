@@ -1,14 +1,11 @@
 // GET /:username favorite-payload keep window + geometry=full size cap
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { createTestAccount, dayStamp, db, resetRateLimiter, sendAs, truncateAll } from './helpers.js';
+import { createTestAccount, dayStamp, db, installServerLifecycle, sendAs } from './helpers.js';
 import { schema } from '../src/db.js';
 import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 const COORDS = [[60.0, 25.0], [60.1, 25.1]] as [number, number][];
 const FAT_BLOB = 'x'.repeat(400_000);

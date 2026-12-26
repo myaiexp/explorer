@@ -2,11 +2,10 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   app,
-  truncateAll,
   createTestAccount,
   makeVisit,
   MISSING_ACCOUNT,
-  resetRateLimiter,
+  resetServerState,
   sendAs,
   TRUSTED_PROXY_ENV,
 } from './helpers.js';
@@ -20,8 +19,7 @@ beforeEach(async () => {
   // let the request-that-should-429 slip through. Only Date is faked — real
   // timers stay live so pg/hono async I/O is unaffected.
   vi.useFakeTimers({ toFake: ['Date'] });
-  await truncateAll();
-  resetRateLimiter();
+  await resetServerState();
 });
 
 afterEach(() => {
@@ -137,7 +135,7 @@ describe('rate limiting', () => {
     expect(Number(retryAfter)).toBeGreaterThan(0);
   });
 
-  test('rate limit resets between tests via resetRateLimiter', async () => {
+  test('resetServerState restores a spent account-creation budget', async () => {
     // Exhaust account creation limit
     for (let i = 0; i < 10; i++) {
       await app.request('/api/accounts', { method: 'POST' });
@@ -145,8 +143,7 @@ describe('rate limiting', () => {
     expect((await app.request('/api/accounts', { method: 'POST' })).status).toBe(429);
 
     // Reset and try again
-    resetRateLimiter();
-    await truncateAll(); // clear accounts too
+    await resetServerState();
     const res = await app.request('/api/accounts', { method: 'POST' });
     expect(res.status).toBe(201);
   });

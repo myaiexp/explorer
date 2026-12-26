@@ -1,19 +1,15 @@
 // Integration tests for POST /api/:username/import — rows and bodies rejected with 400 before any write.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import {
   createTestAccount,
   insertTestVisit,
-  resetRateLimiter,
+  installServerLifecycle,
   sendAs,
   storedIds,
-  truncateAll,
   VISIT_BODY,
 } from './helpers.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('POST /api/:username/import', () => {
   // Per-section row validation rejects with 400 BEFORE the replace-all transaction runs,

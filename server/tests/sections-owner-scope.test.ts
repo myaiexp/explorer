@@ -1,21 +1,17 @@
 // Integration tests for owner scoping of the section PUT/DELETE routes.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { eq, and } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
   insertTrip,
-  resetRateLimiter,
+  installServerLifecycle,
   sendAs,
-  truncateAll,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { visitPayload } from './sections-fixtures.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 // The section id is unique only WITHIN an account (composite
 // PK (username, id)), not globally. accountAuth proves the caller owns :username,

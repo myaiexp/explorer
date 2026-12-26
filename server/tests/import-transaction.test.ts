@@ -1,14 +1,11 @@
 // Integration tests for the replace transaction behind POST /api/:username/import —
 // rollback when Postgres refuses a write, simultaneous imports, and a full account at the row cap.
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { createTestAccount, db, makeVisit, resetRateLimiter, seedAllSections, sendAs, storedIds, truncateAll } from './helpers.js';
+import { createTestAccount, db, installServerLifecycle, makeVisit, seedAllSections, sendAs, storedIds } from './helpers.js';
 import { MAX_ROWS_PER_SECTION } from '../src/lib/limits.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('POST /api/:username/import — replace transaction', () => {
   // The constraint stands in for any database error. A value Postgres refuses but

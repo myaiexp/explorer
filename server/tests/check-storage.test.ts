@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createTestAccount, db, resetRateLimiter, truncateAll } from './helpers.js';
+import { createTestAccount, db, resetServerState } from './helpers.js';
 import { checkStorage, databaseBytes } from '../src/lib/service-storage.js';
 import { MAX_SERVICE_BYTES, SERVICE_WARN_BYTES } from '../src/lib/limits.js';
 
@@ -44,9 +44,8 @@ async function untilRemovable(xid: string): Promise<void> {
 // merges them nor counts them against any account.
 describe('a database over the warning size because of sparse indexes', () => {
   beforeEach(async () => {
-    await truncateAll();
+    await resetServerState();
     await db.execute(sql`TRUNCATE saved_locations`);
-    resetRateLimiter();
     const { username } = await createTestAccount();
     await db.execute(sql`
       INSERT INTO saved_locations (id, username, label, value)

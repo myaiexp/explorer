@@ -1,14 +1,13 @@
 // The per-source storage cap: accounts created from one network share one disk budget
-import { beforeEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { getTableName, sql } from 'drizzle-orm';
 import {
   db,
+  installServerLifecycle,
   makeVisit,
-  resetRateLimiter,
   sendAs,
   storedIds,
   TRUSTED_PROXY_ENV,
-  truncateAll,
   VISIT_BODY,
   type AccountPath,
   type TestAccount,
@@ -22,10 +21,7 @@ import { accountDiskBytes, sourceDiskBytes } from '../src/lib/source-storage.js'
 const CAP = 20_000;
 const app = createApp(db, { maxSourceBytes: CAP });
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 async function accountFrom(ip?: string): Promise<TestAccount> {
   const res = ip

@@ -25,7 +25,7 @@ Overrides live in those `pnpm-workspace.yaml` files rather than a `pnpm` key in 
 
 ## Test DB safety
 
-The server suite calls `truncateAll()` in `beforeEach`, so it must never touch the prod `wander` DB. `server/tests/test-db.ts` resolves the connection: it derives the DB name from `.env`'s `DATABASE_URL` (or an explicit `TEST_DATABASE_URL`), forces the name to `*_test`, and **hard-throws** unless it ends in `_test` — so a prod-pointing `.env` (Helm copies it into worktrees) can never be truncated. `server/vitest.config.ts` sets `fileParallelism: false` because every DB-backed file shares the one `wander_test` DB and would otherwise race on truncate. That only serializes files inside one vitest process, so **`globalSetup: './tests/global-setup.ts'` serializes the processes**: it holds a Postgres advisory lock on the resolved test database for the length of the run, and releases it after the last file.
+The server suite empties every table before each test (`resetServerState()`), so it must never touch the prod `wander` DB. `server/tests/test-db.ts` resolves the connection: it derives the DB name from `.env`'s `DATABASE_URL` (or an explicit `TEST_DATABASE_URL`), forces the name to `*_test`, and **hard-throws** unless it ends in `_test` — so a prod-pointing `.env` (Helm copies it into worktrees) can never be truncated. `server/vitest.config.ts` sets `fileParallelism: false` because every DB-backed file shares the one `wander_test` DB and would otherwise race on truncate. That only serializes files inside one vitest process, so **`globalSetup: './tests/global-setup.ts'` serializes the processes**: it holds a Postgres advisory lock on the resolved test database for the length of the run, and releases it after the last file.
 
 That is the half that was missing. Every worktree carries a verbatim copy of `server/.env`, so every session resolves to the same `wander_test`; two sessions truncating each other mid-test produced 27 failed / 340 passed on 2026-09-01 and 367/367 on the immediate retry with no code change. Measured again while building the lock: the same four files run concurrently report 10 and 13 failures without it, 68/68 both with it. A second run now waits (`⏳ wander_test is busy …`) and says how long it waited once it starts.
 
@@ -39,7 +39,7 @@ cd server && pnpm db:reset:test   # drop, replay every migration, stamp the jour
 
 The suite never migrates — it assumes the schema is already there. `tests/migrations.test.ts` is what stops that assumption going stale: it compares `drizzle.__drizzle_migrations` in the live test DB against `drizzle/meta/_journal.json` (same tags, same order, same sha256 per `.sql`), so a migration you generated but never applied to `wander_test` fails the suite instead of silently letting it assert against last month's columns.
 
-`db:reset:test` is the fix in both directions — after `pnpm db:generate`, and on a fresh box after `createdb wander_test` (owner `wander`). It goes through `resolveTestDatabaseUrl()`, so the same `_test`-suffix hard-throw that protects `truncateAll` protects the DROP. Plain `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — **production** — and is the deploy chain's job, not a test step.
+`db:reset:test` is the fix in both directions — after `pnpm db:generate`, and on a fresh box after `createdb wander_test` (owner `wander`). It goes through `resolveTestDatabaseUrl()`, so the same `_test`-suffix hard-throw that protects the per-test truncate protects the DROP. Plain `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — **production** — and is the deploy chain's job, not a test step.
 
 ## localStorage is jsdom's, not Node's
 
@@ -169,8 +169,9 @@ A few files under `server/tests/` are DB-free: `username.test.ts` stubs db; `ent
 
 ### Shared server fixtures
 
-`server/tests/helpers.ts` owns the requests, seeded rows and read-backs the integration suites share:
+`server/tests/helpers.ts` owns the per-test reset, requests, seeded rows and read-backs the integration suites share:
 
+- `installServerLifecycle()`, called once at the top of a suite, runs `resetServerState()` before each test: it empties every table and refills the rate limiter. A suite whose setup has to run around the reset calls `resetServerState()` in its own `beforeEach`. Reset any new per-test state in `resetServerState()`.
 - `sendAs(account, method, path, body?, { app, env, headers, rawBody })` sends every request to an account's own routes: it adds the Bearer token and serializes the body. Leave `token` off the account for an unauthenticated request, and use `MISSING_ACCOUNT` for one that does not exist. A suite with its own app or a fixed account binds `sendAs` in one line instead of calling `app.request`.
 - `insertTrip(table, username, id, overrides)` stores a visits or history row built on `VISIT_BODY`; `makeVisit(id)` is the same row as a request body, and `dayStamp(i)` a date that sorts by `i`. A new required trip column goes in `VISIT_BODY`. The exceptions are the `generate_series` bulk inserts in `sections-row-cap.test.ts` and `stored-bytes-budget.test.ts`, which name their columns in SQL.
 - `storedIds(username)` returns the sorted row ids an account has in all four sections, and `rowsOf(table, username)` its whole rows in one table (`accounts` included) for a test that reads columns. Ask what an account has stored through these instead of an inline select.

@@ -1,18 +1,16 @@
 // Integration tests for POST /api/:username/import — atomic replace and size limits.
 
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import {
   createTestAccount,
   insertTestVisit,
+  installServerLifecycle,
   makeVisit,
   MISSING_ACCOUNT,
-  resetRateLimiter,
   rowsOf,
   seedAllSections,
   sendAs,
   storedIds,
-  truncateAll,
-  VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import {
@@ -20,10 +18,7 @@ import {
   MAX_ROWS_PER_SECTION,
 } from '../src/lib/limits.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('POST /api/:username/import', () => {
   test('replaces all sections atomically', async () => {

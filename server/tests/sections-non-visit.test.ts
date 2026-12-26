@@ -1,22 +1,18 @@
 // Integration tests for the favorites, saved-locations and history PUT/DELETE routes.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
   insertTrip,
+  installServerLifecycle,
   MISSING_ACCOUNT,
-  resetRateLimiter,
   sendAs,
-  truncateAll,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { visitPayload } from './sections-fixtures.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('favorites', () => {
   test('PUT upserts favorite', async () => {

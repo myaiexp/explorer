@@ -1,21 +1,17 @@
 // The per-network cap on bytes written: a rewrite stores nothing new but still grows the database
-import { beforeEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
   createTestAccount,
-  resetRateLimiter,
+  installServerLifecycle,
   sendAs,
   TRUSTED_PROXY_ENV,
-  truncateAll,
   type TestAccount,
 } from './helpers.js';
 import { WRITE_VOLUME_BYTES_PER_HOUR } from '../src/lib/limits.js';
 
 const MIB = 1024 * 1024;
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 // Trailing spaces are part of the body, so the volume is spent without storing it.
 const padded = (body: unknown, bytes: number) => JSON.stringify(body).padEnd(bytes, ' ');

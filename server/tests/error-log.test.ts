@@ -7,7 +7,7 @@ import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { onRequestError } from '../src/lib/request-error.js';
-import { createTestAccount, db, makeVisit, resetRateLimiter, sendAs, truncateAll } from './helpers.js';
+import { createTestAccount, db, makeVisit, resetServerState, sendAs } from './helpers.js';
 
 const LABEL = 'Salaisentie 7, Jyväskylä';
 const PRIVATE = { startLat: 62.24147, startLng: 25.72088, startLabel: LABEL };
@@ -36,8 +36,7 @@ describe('a query Postgres refuses', () => {
   });
   afterAll(() => db.execute(drop));
   beforeEach(async () => {
-    resetRateLimiter();
-    await truncateAll();
+    await resetServerState();
   });
 
   test.each([

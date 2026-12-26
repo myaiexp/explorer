@@ -1,7 +1,6 @@
 /**
- * Shared bootstrap for the cloud-backup test files — sync.test.js (consent/URL
- * state machine), sync-flush.test.js (durable outbox + backoff pump), and
- * sync-sections.test.js (merge/normalize/wipe of the four synced sections).
+ * Shared bootstrap for the cloud-backup test files. The file table in
+ * tests/README.md says which suite covers which sync module.
  *
  * The sync source modules are non-module IIFEs that register globals, so every
  * suite that drives WanderSync needs the same realm setup: run the scripts in

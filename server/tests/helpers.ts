@@ -1,5 +1,6 @@
 // Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders and readers.
 import { eq } from 'drizzle-orm';
+import { beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { createDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
@@ -11,16 +12,28 @@ import { resolveTestDatabaseUrl } from './test-db.js';
 // in _test, so truncateAll() below can never wipe production (see test-db.ts).
 export const db = createDb(resolveTestDatabaseUrl());
 export const app: Hono = createApp(db);
-export { resetRateLimiter };
 export { TRUSTED_PROXY_ENV } from './rate-limit-harness.js';
 
-export async function truncateAll(): Promise<void> {
+async function truncateAll(): Promise<void> {
   // Delete in child-first order to avoid FK constraint violations
   await db.delete(schema.visits);
   await db.delete(schema.favorites);
   await db.delete(schema.savedLocations);
   await db.delete(schema.history);
   await db.delete(schema.accounts);
+}
+
+// Everything one test can leave behind for the next: stored rows, and the rate-limit
+// tokens its requests spent. State a later feature keeps between requests is reset here.
+export async function resetServerState(): Promise<void> {
+  await truncateAll();
+  resetRateLimiter();
+}
+
+// Call once at the top of a suite. A suite whose own setup has to run before or after
+// the reset calls resetServerState() inside its beforeEach instead.
+export function installServerLifecycle(): void {
+  beforeEach(resetServerState);
 }
 
 export interface TestAccount {

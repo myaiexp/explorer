@@ -1,14 +1,13 @@
 // GET /:username/archive/:section — cursor-paged full-geometry archive dump
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
   createTestAccount,
   dayStamp,
   db,
   insertTrip,
-  resetRateLimiter,
+  installServerLifecycle,
   sendAs,
-  truncateAll,
   type TestAccount,
 } from './helpers.js';
 import { schema } from '../src/db.js';
@@ -19,10 +18,7 @@ import {
   GET_SNAPSHOT_MAX_BYTES,
 } from '../src/lib/limits.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 interface Page {
   section: string;
@@ -47,7 +43,7 @@ function coordsOfBytes(bytes: number): [number, number][] {
 }
 
 // The multi-megabyte fixtures below push ~10 MB through pg; the 5 s default
-// times the test out mid-insert, and the NEXT test's truncateAll then lands
+// times the test out mid-insert, and the NEXT test's reset then lands
 // while those inserts are still in flight (FK violations on a wiped account).
 const FAT_TIMEOUT = 60_000;
 

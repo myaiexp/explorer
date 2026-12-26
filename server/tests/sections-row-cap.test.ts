@@ -1,23 +1,19 @@
 // Integration tests for the per-section row cap on PUT.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { eq, and, sql } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
-  resetRateLimiter,
+  installServerLifecycle,
   sendAs,
   storedIds,
-  truncateAll,
   VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { MAX_ROWS_PER_SECTION } from '../src/lib/limits.js';
 import { visitPayload } from './sections-fixtures.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('PUT per-section row cap', () => {
   async function fillVisits(username: string, n: number): Promise<void> {

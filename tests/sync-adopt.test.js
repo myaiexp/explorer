@@ -80,8 +80,8 @@ describe('WanderSync.init', () => {
 
     // init Case 4/5 with a DIFFERENT stored user builds the 'Switching to account
     // X from Y' confirm message. The accept variant is covered by the account-switch
-    // wipe test in sync-sections.test.js; this pins the message via the
-    // (otherwise-untested) cancel path.
+    // wipe test in sync-sections.test.js; this pins the message,
+    // and that cancelling changes nothing on the device but the URL.
     test('Case 4/5: switching accounts shows both usernames; cancel strips URL and loads nothing', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const replaceSpy = vi.spyOn(history, 'replaceState');

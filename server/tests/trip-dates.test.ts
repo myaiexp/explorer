@@ -1,14 +1,11 @@
 // Integration tests for trip dates — what isIsoDate accepts, timestamptz must store.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { createTestAccount, db, makeVisit, resetRateLimiter, sendAs, truncateAll } from './helpers.js';
+import { createTestAccount, db, installServerLifecycle, makeVisit, sendAs } from './helpers.js';
 import { schema } from '../src/db.js';
 import { resultRows } from '../src/lib/result-rows.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 const putVisit = async (date: string) =>
   sendAs(await createTestAccount(), 'PUT', '/visits/v1', { ...makeVisit('v1'), date });

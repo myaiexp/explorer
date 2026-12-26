@@ -1,11 +1,10 @@
 // Integration tests for account creation, ipFirstSeen storage and account deletion.
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import {
   app,
   db,
-  truncateAll,
+  installServerLifecycle,
   createTestAccount,
-  resetRateLimiter,
   rowsOf,
   MISSING_ACCOUNT,
   seedAllSections,
@@ -16,10 +15,7 @@ import {
 import { schema } from '../src/db.js';
 import { hashToken } from '../src/lib/token-hash.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('POST /api/accounts', () => {
   test('returns 201 with a valid username + secret token and creates a DB row', async () => {

@@ -6,9 +6,9 @@
  * sync-adopt.test.js, deleteAccount in sync-delete.test.js and the URL prefixes in
  * sync-url-prefix.test.js. The sibling modules sync.js composes have their own
  * suites — sync-accept.test.js (account creation + first upload), sync-tabs.test.js
- * (another tab changing the consent record), sync-flush.test.js (durable outbox +
- * backoff pump) and sync-sections.test.js (merge) — so a change to one has one
- * obvious place to look. Realm bootstrap lives in helpers/sync-harness.js.
+ * (another tab changing the consent record), sync-flush.test.js (durable outbox),
+ * sync-flush-backoff.test.js (retry and drain) and sync-sections.test.js (merge) —
+ * so a change to one has one obvious place to look. Realm bootstrap lives in helpers/sync-harness.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -34,8 +34,8 @@ describe('WanderSync.init', () => {
     });
 
     test('corrupt walk_cloud_backup JSON stays anonymous without throwing or fetching', async () => {
-        // Truncated or hand-edited consent blob: JSON.parse throws, readConsentRecord
-        // returns null, and init treats the device as anonymous.
+        // Truncated or hand-edited consent blob: JSON.parse throws, read() in
+        // sync-consent.js returns null, and init treats the device as anonymous.
         // settings.test.js / storage.test.js pin the same '{not json' shape for
         // their keys; without this, a parse throw here would skip first paint.
         const fetchSpy = vi.fn();
@@ -112,7 +112,7 @@ describe('init Case 2 merge fires state-change so the UI re-renders', () => {
 
 // ── WanderSync.mutate — the accepted-state gate ─────────────────────────────
 // mutate's only job in this module is the gate; everything past it belongs to the
-// flush worker and is covered in sync-flush.test.js.
+// flush worker and is covered in the sync-flush*.test.js suites.
 
 describe('WanderSync.mutate gating', () => {
     test('no-op when anonymous', async () => {

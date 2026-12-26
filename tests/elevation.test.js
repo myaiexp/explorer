@@ -57,7 +57,7 @@ describe('fetchElevations', () => {
     });
 
     // A 3-point route never exercises sampling (step stays 1).
-    // 400 coords → step 4 → ~101 Open-Meteo points; the public contract is still
+    // 400 coords → step 5 → 81 Open-Meteo points; the public contract is still
     // one altitude per input coord, interpolated back onto the full polyline.
     test('a long polyline samples the Open-Meteo request but returns one elevation per coord', async () => {
         const n = 400;

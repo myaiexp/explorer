@@ -5,11 +5,10 @@ import {
   db,
   insertTestVisit,
   makeVisit,
-  resetRateLimiter,
+  resetServerState,
   seedAllSections,
   sendAs,
   storedIds,
-  truncateAll,
   VISIT_BODY,
   type AccountPath,
   type TestAccount,
@@ -25,8 +24,7 @@ let account: TestAccount;
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  await truncateAll();
-  resetRateLimiter();
+  await resetServerState();
   account = await createTestAccount();
 });
 

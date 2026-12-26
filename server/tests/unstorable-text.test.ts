@@ -1,15 +1,12 @@
 // Integration tests for text Postgres cannot store — U+0000 anywhere, and lone surrogates in jsonb.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { createTestAccount, db, resetRateLimiter, sendAs, truncateAll, VISIT_BODY, type AccountPath } from './helpers.js';
+import { createTestAccount, db, installServerLifecycle, sendAs, VISIT_BODY, type AccountPath } from './helpers.js';
 import { schema } from '../src/db.js';
 import { encodeCursor } from '../src/lib/archive-page.js';
 import { resultRows } from '../src/lib/result-rows.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 const NUL = 'a\0b';
 const LONE_HIGH = 'a\ud800b';

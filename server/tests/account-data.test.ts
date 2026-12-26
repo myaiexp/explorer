@@ -1,5 +1,5 @@
 // Integration tests for GET /api/:username — the four-section snapshot, geometry trimming and auth.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import {
   createTestAccount,
   dayStamp,
@@ -7,18 +7,14 @@ import {
   insertTestFavorite,
   insertTestVisit,
   insertTrip,
+  installServerLifecycle,
   MISSING_ACCOUNT,
-  resetRateLimiter,
   sendAs,
-  truncateAll,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('GET /api/:username', () => {
   test('returns all four sections with camelCase keys', async () => {

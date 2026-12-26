@@ -1,12 +1,11 @@
 // PUT / import per-account stored-bytes budget
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { Hono } from 'hono';
 import { sql, eq, and } from 'drizzle-orm';
 import {
   db,
-  truncateAll,
+  installServerLifecycle,
   createTestAccount,
-  resetRateLimiter,
   insertTestVisit,
   makeVisit,
   sendAs,
@@ -28,10 +27,7 @@ function bytesOf(result: unknown): number {
   return Number(resultRows<{ bytes: unknown }>(result)[0]?.bytes);
 }
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 async function fillStoredBytes(username: string, id = 'fat-fill'): Promise<void> {
   // Bypass PUT row/payload caps so the account sits on the stored-bytes budget.

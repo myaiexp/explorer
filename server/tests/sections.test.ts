@@ -1,25 +1,21 @@
 // Integration tests for the section PUT/DELETE routes on visits — round-trips and PUT body-shape validation.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
   insertTrip,
+  installServerLifecycle,
   MISSING_ACCOUNT,
-  resetRateLimiter,
   sendAs,
   storedIds,
-  truncateAll,
   VISIT_BODY,
   type TestAccount,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { visitPayload } from './sections-fixtures.js';
 
-beforeEach(async () => {
-  await truncateAll();
-  resetRateLimiter();
-});
+installServerLifecycle();
 
 describe('PUT /:username/visits/:id', () => {
   test('upserts (insert then update)', async () => {
