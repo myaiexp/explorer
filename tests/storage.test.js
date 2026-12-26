@@ -130,6 +130,19 @@ describe('writeStoredArray quota handling', () => {
         });
     });
 
+    // Browsers name a full store differently: Firefox by its own name, older
+    // engines only by the legacy DOMException code.
+    test.each([
+        { name: 'NS_ERROR_DOM_QUOTA_REACHED' },
+        { code: 22 },
+        { code: 1014 },
+    ])('recognises %o as a full store', (form) => {
+        const { errors } = installToastStubs();
+        failSetItem(() => true, () => Object.assign(new Error('full'), form));
+        expect(globalThis.writeStoredArray('k', [1])).toBe(false);
+        expect(errors).toEqual([expect.stringContaining('Storage is full')]);
+    });
+
     test('rethrows non-quota setItem errors', () => {
         failSetItem(() => true, () => new Error('disk on fire'));
         expect(() => globalThis.writeStoredArray('k', [1])).toThrow('disk on fire');

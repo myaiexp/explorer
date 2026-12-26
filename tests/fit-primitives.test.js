@@ -69,6 +69,28 @@ describe('ByteWriter', () => {
         w.string('ABCDEF', 4); // keeps 'ABC' (slice 0..3), pads 1 → null term
         expect(Array.from(w.toUint8Array())).toEqual([0x41, 0x42, 0x43, 0x00]);
     });
+
+    test.each([
+        // Each name's last kept byte would be the first half of its final letter.
+        ['Hämeenlinnanväy', 16, 'Hämeenlinnanv'],
+        ['Pitkäkatuäö', 6, 'Pitk'],
+        ['ä', 2, ''],
+    ])('string never cuts a multi-byte character in half: %s in %i bytes', (name, size, kept) => {
+        const w = internals.ByteWriter();
+        w.string(name, size);
+        const bytes = w.toUint8Array();
+        expect(bytes).toHaveLength(size);
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        expect(text).toBe(kept.padEnd(text.length, '\0'));
+        expect(text.replace(/\0+$/, '')).toBe(kept);
+        expect(bytes[size - 1]).toBe(0);
+    });
+
+    test('string keeps a multi-byte character that exactly fills the field', () => {
+        const w = internals.ByteWriter();
+        w.string('Kää', 6);
+        expect(new TextDecoder('utf-8', { fatal: true }).decode(w.toUint8Array())).toBe('Kää\0');
+    });
 });
 
 // ── crc16 (FIT CRC-16 == CRC-16/ARC) ─────────────────────────────────────────

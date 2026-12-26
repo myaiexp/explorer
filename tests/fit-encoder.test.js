@@ -6,7 +6,7 @@
  * Cumulative-distance assertions call the same globalThis.haversineM the encoder uses.
  */
 
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     installFitEncoderSuite, enc, internals, CP, crc16arc_ref, readU16LE, readI32LE, readU32LE,
 } from './helpers/fit-encoder-suite.js';
@@ -137,6 +137,63 @@ describe('encodeCourse', () => {
         const cps = messages.filter((m) => m.globalMesg === G.COURSE_POINT);
         expect(cps.length).toBe(1);
         expect(cps[0].fields[5][0]).toBe(CP.LEFT); // course_point.type (ENUM)
+    });
+});
+
+// ── turn cues, record times and the lap summary on a three-point walk ────────
+
+describe('encodeCourse positions, distances and times', () => {
+    const coords = [[60.1699, 24.9384], [60.1750, 24.9500], [60.1800, 24.9300]];
+    const START_UNIX = Date.UTC(2026, 0, 1) / 1000;
+    const START_FIT = START_UNIX - 631065600;
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'], now: START_UNIX * 1000 });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    function encodeAndParse(coursePoints = []) {
+        const { messages } = parseFit(enc.encodeCourse({ name: 'Test', coords, coursePoints }));
+        const of = (g) => messages.filter((m) => m.globalMesg === g).map((m) => m.fields);
+        return { records: of(G.RECORD), laps: of(G.LAP), cues: of(G.COURSE_POINT) };
+    }
+
+    test('record times start now and advance at walking pace', () => {
+        const { records } = encodeAndParse();
+        const times = records.map((r) => readU32LE(r[253]));
+        expect(times[0]).toBe(START_FIT);
+        for (let i = 1; i < times.length; i++) {
+            expect(times[i]).toBeGreaterThan(times[i - 1]);
+            const metres = readU32LE(records[i][5]) / 100;
+            expect(times[i] - START_FIT).toBe(Math.round(metres / 1.39)); // 5 km/h
+        }
+    });
+
+    test('a turn cue carries the position, distance and time of the vertex it indexes', () => {
+        const { records, cues } = encodeAndParse([{ index: 1, type: CP.LEFT, name: 'Turn' }]);
+        expect(cues).toHaveLength(1);
+        const [cue] = cues;
+        expect(readI32LE(cue[2])).toBe(internals.toSemicircles(coords[1][0]));
+        expect(readI32LE(cue[3])).toBe(internals.toSemicircles(coords[1][1]));
+        expect(readU32LE(cue[4])).toBe(readU32LE(records[1][5]));
+        expect(readU32LE(cue[1])).toBe(readU32LE(records[1][253]));
+        expect(cue[6].slice(0, 5)).toEqual([...new TextEncoder().encode('Turn'), 0]);
+    });
+
+    test('the lap summary spans the first record to the last', () => {
+        const { records, laps } = encodeAndParse();
+        const [lap] = laps;
+        const last = records.at(-1);
+        expect(readI32LE(lap[3])).toBe(internals.toSemicircles(coords[0][0]));
+        expect(readI32LE(lap[4])).toBe(internals.toSemicircles(coords[0][1]));
+        expect(readI32LE(lap[5])).toBe(internals.toSemicircles(coords[2][0]));
+        expect(readI32LE(lap[6])).toBe(internals.toSemicircles(coords[2][1]));
+        expect(readU32LE(lap[2])).toBe(START_FIT);
+        expect(readU32LE(lap[253])).toBe(readU32LE(last[253]));
+        const elapsedMs = (readU32LE(last[253]) - START_FIT) * 1000;
+        expect(readU32LE(lap[7])).toBe(elapsedMs);
+        expect(readU32LE(lap[8])).toBe(elapsedMs);
+        expect(readU32LE(lap[9])).toBe(readU32LE(last[5]));
     });
 });
 

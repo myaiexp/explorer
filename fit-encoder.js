@@ -35,9 +35,11 @@
                 bytes.push(u & 0xFF, (u >> 8) & 0xFF, (u >> 16) & 0xFF, (u >>> 24) & 0xFF);
             },
             string(s, fieldSize) {
-                const buf = enc.encode(s).slice(0, fieldSize - 1); // leave room for null
-                for (const b of buf) bytes.push(b);
-                for (let i = buf.length; i < fieldSize; i++) bytes.push(0);
+                // The last byte stays null. encodeInto stops before a character
+                // that does not fit whole; cutting encoded bytes would split an ä.
+                const field = new Uint8Array(fieldSize);
+                enc.encodeInto(s, field.subarray(0, fieldSize - 1));
+                for (const b of field) bytes.push(b);
             },
             length() { return bytes.length; },
             toUint8Array() { return new Uint8Array(bytes); }

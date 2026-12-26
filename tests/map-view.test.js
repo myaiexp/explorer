@@ -196,6 +196,15 @@ describe('drawRoutePair', () => {
     });
 });
 
+describe('addStartMarker', () => {
+    // The label can come from a shared backup, so it is another account's text.
+    test('escapes HTML in the start-label popup', () => {
+        const { popup } = addStartMarker(62.1, 25.7, '<img src=x onerror=alert(1)>');
+        expect(popup).toContain('&lt;img src=x onerror=alert(1)&gt;');
+        expect(popup).not.toContain('<img');
+    });
+});
+
 describe('clearMap / clearRouteLines', () => {
     function drawSession() {
         drawRouteGlow([[62.1, 25.7], [62.2, 25.8]], DEFAULT_COLOR);
@@ -234,17 +243,17 @@ describe('clearMap / clearRouteLines', () => {
 });
 
 describe('base tile layers', () => {
-    test('the OSM layer pins a referrer-sending policy on its tiles', () => {
+    test('the OSM layer sends its tiles the origin as Referer, and never the path', () => {
         const osm = leaflet.map.ofType('tileLayer')
             .find((l) => l.url.includes('tile.openstreetmap.org'));
         expect(osm).toBeDefined();
         // OSM serves a "403r Access blocked" tile to Referer-less requests.
         // The element attribute beats the document Referrer-Policy, so this
         // keeps the map drawn even if the live vhost drifts back to
-        // no-referrer (the deploy snippet is not what nginx reads).
-        expect(osm.options.referrerPolicy).toBeTruthy();
-        expect(osm.options.referrerPolicy).not.toBe('no-referrer');
-        expect(osm.options.referrerPolicy).not.toBe('same-origin');
+        // no-referrer (the deploy snippet is not what nginx reads). It would
+        // also beat a stricter document policy, so a value that sends the full
+        // URL would give OSM the backup username in /wander/<username>.
+        expect(osm.options.referrerPolicy).toBe('strict-origin');
     });
 });
 
