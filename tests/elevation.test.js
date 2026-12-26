@@ -15,7 +15,8 @@
 
 import { describe, test, expect, afterEach, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
-import { jsonResponse, stalledFetch } from './helpers/fetch-stub.js';
+import { installCannedFetch, jsonResponse, stalledFetch } from './helpers/fetch-stub.js';
+import { installElevationFetch, sentPoints } from './helpers/elevation-fetch.js';
 
 // SCRIPT_DEPS.elevation → net (fetchWithTimeout) + geo-utils (haversineM).
 loadScripts('elevation');
@@ -42,16 +43,16 @@ describe('fetchElevations', () => {
     });
 
     test('passes an AbortSignal — the discriminator against a bare fetch', async () => {
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({ elevation: [10, 20, 30] })));
+        const fetchMock = installCannedFetch(jsonResponse({ elevation: [10, 20, 30] }));
 
         await expect(fetchElevations(coords)).resolves.toEqual([10, 20, 30]);
-        const [url, init] = global.fetch.mock.calls[0];
+        const [url, init] = fetchMock.mock.calls[0];
         expect(url).toContain('api.open-meteo.com/v1/elevation');
         expect(init.signal).toBeInstanceOf(AbortSignal);
     });
 
     test('a non-OK response yields null', async () => {
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({}, { status: 503 })));
+        installCannedFetch(jsonResponse({}, { status: 503 }));
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });
 
@@ -61,18 +62,12 @@ describe('fetchElevations', () => {
     test('a long polyline samples the Open-Meteo request but returns one elevation per coord', async () => {
         const n = 400;
         const long = Array.from({ length: n }, (_, i) => [60 + i * 0.001, 24.9]);
-        global.fetch = vi.fn((url) => {
-            const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-            return Promise.resolve(jsonResponse({
-                elevation: Array.from({ length: nLats }, (_, i) => 100 + i),
-            }));
-        });
+        const fetchMock = installElevationFetch();
 
         const result = await fetchElevations(long);
         expect(result).toHaveLength(n);
 
-        const [url] = global.fetch.mock.calls[0];
-        const nLats = new URL(url).searchParams.get('latitude').split(',').length;
+        const nLats = sentPoints(fetchMock).lats.length;
         expect(nLats).toBeLessThan(n);
         expect(nLats).toBeLessThanOrEqual(100);
 
@@ -89,19 +84,12 @@ describe('fetchElevations', () => {
         'a %i-vertex route sends at most 100 coordinates to Open-Meteo',
         async (n) => {
             const long = Array.from({ length: n }, (_, i) => [60 + i * 0.001, 24.9]);
-            global.fetch = vi.fn((url) => {
-                const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-                return Promise.resolve(jsonResponse({
-                    elevation: Array.from({ length: nLats }, () => 100),
-                }));
-            });
+            const fetchMock = installElevationFetch();
 
             await fetchElevations(long);
-            const [url] = global.fetch.mock.calls[0];
-            const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-            const nLngs = new URL(url).searchParams.get('longitude').split(',').length;
-            expect(nLats).toBeLessThanOrEqual(100);
-            expect(nLngs).toBe(nLats);
+            const { lats, lngs } = sentPoints(fetchMock);
+            expect(lats.length).toBeLessThanOrEqual(100);
+            expect(lngs).toHaveLength(lats.length);
         },
     );
 
@@ -110,16 +98,10 @@ describe('fetchElevations', () => {
     test('a route at the cap is sent 1:1, not downsampled', async () => {
         const n = 100;
         const long = Array.from({ length: n }, (_, i) => [60 + i * 0.001, 24.9]);
-        global.fetch = vi.fn((url) => {
-            const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-            return Promise.resolve(jsonResponse({
-                elevation: Array.from({ length: nLats }, (_, i) => 100 + i),
-            }));
-        });
+        const fetchMock = installElevationFetch();
 
         const result = await fetchElevations(long);
-        const [url] = global.fetch.mock.calls[0];
-        expect(new URL(url).searchParams.get('latitude').split(',')).toHaveLength(n);
+        expect(sentPoints(fetchMock).lats).toHaveLength(n);
         expect(result).toEqual(Array.from({ length: n }, (_, i) => 100 + i));
     });
 
@@ -127,14 +109,14 @@ describe('fetchElevations', () => {
     // `{ error: true, reason }` with status 200, and a short array would
     // otherwise be drawn against the wrong vertices.
     test('a 200 error body resolves to null', async () => {
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({
+        installCannedFetch(jsonResponse({
             error: true, reason: 'hourly latitude/longitude must not exceed 100 coordinates',
-        })));
+        }));
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });
 
     test('a series shorter than the request resolves to null', async () => {
-        global.fetch = vi.fn(() => Promise.resolve(jsonResponse({ elevation: [10, 20] })));
+        installCannedFetch(jsonResponse({ elevation: [10, 20] }));
         await expect(fetchElevations(coords)).resolves.toBeNull();
     });
 
@@ -144,15 +126,10 @@ describe('fetchElevations', () => {
     test('a vertex between two samples is interpolated by distance along the path', async () => {
         const long = Array.from({ length: 101 }, (_, i) => [60 + i * 0.001, 24.9]);
         long[1] = [60.0005, 24.9];
-        global.fetch = vi.fn((url) => {
-            const lats = new URL(url).searchParams.get('latitude').split(',');
-            expect(lats.slice(0, 2)).toEqual(['60.0000', '60.0020']);
-            return Promise.resolve(jsonResponse({
-                elevation: lats.map((_, i) => (i === 0 ? 100 : 200)),
-            }));
-        });
+        const fetchMock = installElevationFetch((i) => (i === 0 ? 100 : 200));
 
         const result = await fetchElevations(long);
+        expect(sentPoints(fetchMock).lats.slice(0, 2)).toEqual(['60.0000', '60.0020']);
         expect(result[0]).toBe(100);
         expect(result[1]).toBeCloseTo(125, 3);
         expect(result[2]).toBe(200);
@@ -163,17 +140,10 @@ describe('fetchElevations', () => {
     test('null samples interpolate from the neighbour, never NaN', async () => {
         const n = 101;
         const long = Array.from({ length: n }, (_, i) => [60 + i * 0.001, 24.9]);
-        global.fetch = vi.fn((url) => {
-            const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-            const elevation = Array.from({ length: nLats }, () => 80);
-            // Samples land on vertices 0,2,4,… so [0]=null/[1]=40 brackets
-            // vertex 1, and [2]=null/[3]=null brackets vertex 5.
-            elevation[0] = null;
-            elevation[1] = 40;
-            elevation[2] = null;
-            elevation[3] = null;
-            return Promise.resolve(jsonResponse({ elevation }));
-        });
+        // Samples land on vertices 0,2,4,… so [0]=null/[1]=40 brackets
+        // vertex 1, and [2]=null/[3]=null brackets vertex 5.
+        const firstSamples = [null, 40, null, null];
+        installElevationFetch((i) => (i < firstSamples.length ? firstSamples[i] : 80));
 
         const result = await fetchElevations(long);
         expect(result).toHaveLength(n);

@@ -70,13 +70,13 @@
     // ── Fetch helpers ────────────────────────────────────────────────────────────
 
     // Every request path is built from SEGMENTS, never a string the caller
-    // concatenated: a segment can carry user-supplied text — an imported visit's
-    // id (importVisits takes ids verbatim from an uploaded backup file), or a
-    // username read straight out of the URL — and a raw '/' or '..' inside one is
-    // normalized by the browser before the request leaves, silently redirecting
-    // an authenticated (Bearer-token) write to a different endpoint. Encoding
-    // here rather than at each call site is what makes that impossible to forget
-    // when a new endpoint is added.
+    // concatenated: a segment can carry user-supplied text — deleting a saved
+    // location that has no id sends its address as the id (saved-locations.js),
+    // and a queued entry's id is not checked again before it is sent. The browser
+    // resolves a raw '/../' before the request leaves, silently redirecting an
+    // authenticated (Bearer-token) write to a different endpoint. Encoding here
+    // rather than at each call site is what makes that impossible to forget when a
+    // new endpoint is added.
     function apiPath(segments) {
         var encoded = [];
         for (var i = 0; i < segments.length; i++) {

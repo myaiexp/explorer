@@ -151,9 +151,9 @@
             }
 
             // Segments, not a concatenated path: apiFetch encodes each one. An
-            // entry.id can carry user-supplied text (importVisits takes ids
-            // verbatim from an uploaded backup file), and a raw '/' or '..' in
-            // it would redirect this authenticated write to another endpoint.
+            // entry.id can carry user-supplied text (a saved location without an
+            // id is deleted by its address), and a raw '/../' in it would
+            // redirect this authenticated write to another endpoint.
             var segments = [username, sectionRoute(entry.section), entry.id];
             var method = isDelete ? 'DELETE' : 'PUT';
 

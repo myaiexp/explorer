@@ -1,4 +1,4 @@
-// Unit tests for assertRouteCoords — route-geometry shape, length and Finland-range checks.
+// Unit tests for assertRouteCoords — route-geometry shape, length and WGS-84 range checks.
 import { describe, it, expect } from 'vitest';
 import {
   assertRouteCoords,

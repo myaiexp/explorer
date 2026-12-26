@@ -177,16 +177,17 @@ describe('outbox enqueue and per-status handling', () => {
 });
 
 // ── request-path encoding ─────────────────────────────────────────────
-// An outbox entry's id is not always one we minted: importVisits takes ids
-// verbatim from an uploaded backup file, so an id can carry a '/' or a dot
-// segment. Concatenated into the path (the old code), the browser normalizes it
-// away BEFORE the request goes out and the authenticated PUT lands on a
-// different endpoint entirely. apiFetch now takes segments and encodes each.
+// An outbox entry's id is not always one we minted. Import replaces an unsafe id
+// (visit-shape.js idOrNull), but a queued entry's id is not checked again before
+// it is sent, and deleting a saved location that has no id queues its address,
+// free text, as the id. In a concatenated path the browser would resolve '/../'
+// BEFORE the request goes out, and the authenticated write would land on a
+// different endpoint. apiFetch takes segments and encodes each.
 
 describe('request path encoding', () => {
     test('a traversal-shaped outbox id cannot redirect the authenticated write', async () => {
         await setupAccepted('rugged-pine-42');
-        // Pre-fix path: /wander/api/rugged-pine-42/visits/../../accounts
+        // Unencoded: /wander/api/rugged-pine-42/visits/../../accounts
         // → normalized by fetch to /wander/api/accounts, with the Bearer token.
         localStorage.setItem(OUTBOX_KEY, outboxOf(['visits', 'put', '../../accounts', { id: 'x' }]));
         okFetch();

@@ -16,9 +16,12 @@ import {
 installSyncLifecycle();
 
 // ── mergeSection last-write-wins + account-switch wipe ─────────────────
-// The app calls mergeSection only from init Case 2 (URL matches stored accepted
-// username → GET → merge per section by updatedAt). The account-switch path is
-// Case 4/5 (URL present but stored username differs → confirm → wipe + populate).
+// init calls mergeSection from Case 2 (URL matches the stored accepted username →
+// GET → merge per section by updatedAt) and from Case 3 (a link adopted onto an
+// empty device, merged with the rows saved while it downloads —
+// sync-adopt-changes.test.js). These tests drive it through Case 2. Case 4/5
+// (another account's link, or local data without an account) never merges:
+// confirm → wipe + populate.
 
 describe('mergeSection last-write-wins', () => {
     // Drive a single visits row through init Case 2 with a colliding id, varying

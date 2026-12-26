@@ -171,7 +171,7 @@ describe('GET /api/:username geometry-light snapshot', () => {
     expect(body.visits).toHaveLength(total);
 
     const byId = Object.fromEntries(body.visits.map((v) => [v.id, v]));
-    // Newest GET_GEOMETRY_KEEP by date (v-geo-50, v-geo-51 for keep=50, total=52)
+    // Newest GET_GEOMETRY_KEEP by date (v-geo-2 to v-geo-51 for keep=50, total=52)
     expect(byId[`v-geo-${total - 1}`].routeCoords).toEqual(COORDS);
     expect(byId[`v-geo-${total - 1}`].returnRouteCoords).toEqual(RETURN_COORDS);
     expect(byId[`v-geo-${total - GET_GEOMETRY_KEEP}`].routeCoords).toEqual(COORDS);

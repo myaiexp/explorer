@@ -9,10 +9,10 @@
  * free identifiers (getCurrentSession, fetchElevations, FitEncoder,
  * FitCoursePoints, showError) resolve to the stubs installed on globalThis.
  */
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, afterEach, beforeEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
-import { jsonResponse } from './helpers/fetch-stub.js';
 import { installDownloadStub } from './helpers/download-stub.js';
+import { installElevationFetch } from './helpers/elevation-fetch.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 loadScripts('export');
@@ -31,6 +31,10 @@ beforeEach(() => {
     globalThis.FitEncoder = { encodeCourse: vi.fn(() => new Uint8Array([1, 2, 3])) };
 
     download = installDownloadStub();
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
 });
 
 describe('mergeRouteCoords', () => {
@@ -232,19 +236,14 @@ describe('confirmFITExport', () => {
         const n = 400;
         const coordsOut = Array.from({ length: n }, (_, i) => [62.1 + i * 0.001, 25.7]);
         globalThis.getCurrentSession = () => sessionWith(coordsOut);
-        globalThis.fetch = vi.fn((url) => {
-            const nLats = new URL(url).searchParams.get('latitude').split(',').length;
-            return Promise.resolve(jsonResponse({
-                elevation: Array.from({ length: nLats }, (_, i) => 50 + i),
-            }));
-        });
+        installElevationFetch();
 
         await confirmFITExport();
 
         const arg = FitEncoder.encodeCourse.mock.calls[0][0];
         expect(arg.coords).toHaveLength(n);
         expect(arg.elevations).toHaveLength(n);
-        expect(arg.elevations[0]).toBe(50);
+        expect(arg.elevations[0]).toBe(100);
         expect(download.name).toBe('park-x.fit');
     });
 });
