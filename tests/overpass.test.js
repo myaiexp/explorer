@@ -172,6 +172,13 @@ describe('failure vs empty', () => {
             .resolves.toEqual([]);
     });
 
+    test('a 200 without a candidates array is read as nothing nearby', async () => {
+        installCannedFetch(jsonResponse({ count: 0 }));
+        await expect(fetchPOIsInRadius(START.lat, START.lng, 1, 5, ['park'])).resolves.toEqual([]);
+        installCannedFetch(jsonResponse({ candidates: null }));
+        await expect(fetchRoadsInRadius(START.lat, START.lng, 1, 5)).resolves.toEqual([]);
+    });
+
     test('a network timeout rejects rather than resolving empty', async () => {
         // fetchWithTimeout aborts a stalled request; an AbortError must reach
         // the caller, not be swallowed into an empty pool (which would read as

@@ -195,3 +195,27 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         expect(log).not.toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_pruned_on_load' }));
     });
 });
+
+// Production sets neither variable. loadCache does not look inside `junctions`, so
+// zeros stand in for points and keep a snapshot at the point budget small.
+describe('the default caps', () => {
+    const zeros = (n: number) => Array(n).fill(0);
+
+    test.each([
+        ['500 entries', Array.from({ length: 501 }, () => 1), 500],
+        ['1,000,000 points', [1, 999_999, 1], 2],
+    ])('are %s', async (_name, sizes, kept) => {
+        const now = Date.now();
+        const file = tmpCacheFile();
+        writeFileSync(file, JSON.stringify(Object.fromEntries(sizes.map((size, i) => (
+            [`entry ${i}`, { junctions: zeros(size), cachedAt: now - i }])))));
+        const { cache, log } = await loadFresh(file);
+
+        await cache.loadCache();
+
+        expect(cache.cacheSize()).toBe(kept);
+        // Drain the prune-on-load save, so its write cannot outlive the temp dir.
+        await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === kept);
+        expect(log).toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_pruned_on_load', pruned: 1 }));
+    });
+});

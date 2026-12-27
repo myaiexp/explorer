@@ -32,6 +32,9 @@ describe('429 retry delay', () => {
     test('waits the number of seconds in Retry-After', () =>
         expectRetryAfter({ 'Retry-After': '10' }, 10000));
 
+    test('waits one second when Retry-After is 1, the least a server can ask for', () =>
+        expectRetryAfter({ 'Retry-After': '1' }, 1000));
+
     test('waits 5 s when the header is missing', () =>
         expectRetryAfter({}, 5000));
 

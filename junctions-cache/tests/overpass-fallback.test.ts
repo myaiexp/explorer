@@ -48,9 +48,9 @@ describe('runOverpassQuery — local-first with public fallback', () => {
         expect(urlCalls(fetchMock, FALLBACK_URL)).toBe(1);
     });
 
-    test('a local 5xx also trips the latch', async () => {
+    test.each([500, 502])('a local %i also trips the latch', async (status) => {
         const fetchMock = installFetch({
-            local: [errStatus(502)],
+            local: [errStatus(status)],
             fallback: [okJson(ONE_NODE)],
             statusBody: '',
         });

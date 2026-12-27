@@ -8,7 +8,7 @@
  */
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';
-import { failSetItem } from './helpers/storage-faults.js';
+import { failSetItem, quotaError } from './helpers/storage-faults.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
 beforeAll(() => {
@@ -146,5 +146,14 @@ describe('writeStoredArray quota handling', () => {
     test('rethrows non-quota setItem errors', () => {
         failSetItem(() => true, () => new Error('disk on fire'));
         expect(() => globalThis.writeStoredArray('k', [1])).toThrow('disk on fire');
+    });
+
+    test('rethrows a non-quota error from the retry after trimming, without calling the store full', () => {
+        const toasts = installToastStubs();
+        let failures = 0;
+        failSetItem(() => true, () => (++failures === 1 ? quotaError() : new Error('disk on fire')));
+        expect(() => globalThis.writeStoredArray('walk_visits', visitsWithGeometry(60))).toThrow('disk on fire');
+        expect(failures).toBe(2);
+        expect(toasts).toEqual({ errors: [], warnings: [], successes: [] });
     });
 });

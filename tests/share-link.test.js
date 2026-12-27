@@ -208,6 +208,11 @@ describe('encodeRouteHash', () => {
     expect([startLat, startLng, destLat, destLng]).toEqual([62.1, 25.7, 62.2, 25.8]);
     expect(opts.destName).toBe('Harju');
   });
+
+  test('a destination without a name is shared without one, not as "null"', () => {
+    globalThis.getCurrentSession = () => ({ ...SESSION, destName: null });
+    expect(new URLSearchParams(encodeRouteHash().slice(1)).has('n')).toBe(false);
+  });
 });
 
 describe('copyRouteLink', () => {

@@ -158,10 +158,12 @@ describe('row contents', () => {
             { id: 'b', label: long, value: 'Work St 2' },
             { id: 'c', label: 'no address' },
             { id: 'd', label: 'long', value: long },
+            { id: 'e', label: 'longest', value: long.slice(1) },
         ]);
         expect(out.upload).toEqual([
             { id: 'a', label: 'Home St 1', value: 'Home St 1' },
             { id: 'b', label: long.slice(1), value: 'Work St 2' },
+            { id: 'e', label: 'longest', value: long.slice(1) },
         ]);
         expect(out.skipped).toBe(2);
         expectServerAccepts('savedLocations', out.upload);

@@ -48,6 +48,7 @@ describe('toggleSaveLocation: add/remove round trip', () => {
       id: 'sl-new', label: 'Home', value: 'Jyväskylä',
     });
     expect(starFill()).toBe('#fbbf24');
+    expect(document.getElementById('saveLocationBtn').style.color).not.toBe('');
     expect(putCalls).toEqual([{ section: 'savedLocations', id: 'sl-new' }]);
     expect(deleteCalls).toHaveLength(0);
     expect(consentCalls).toBe(1);
@@ -85,11 +86,19 @@ describe('toggleSaveLocation: add/remove round trip', () => {
 
     expect(storedSection(SAVED_LOCATIONS_KEY)).toHaveLength(0);
     expect(starFill()).toBe('none');
+    expect(document.getElementById('saveLocationBtn').style.color).toBe('');
     expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'sl-new' }]);
     expect(putCalls).toHaveLength(0);
     expect(successes).toEqual(['Location saved.', 'Location removed from saved.']);
     expect(document.getElementById('savedLocations').children).toHaveLength(0);
   });
+});
+
+test('deleting the location in the input from the list unfills the star', () => {
+  document.getElementById('location').value = 'Jyväskylä';
+  window.toggleSaveLocation();
+  window.deleteSavedLocation(storedSection(SAVED_LOCATIONS_KEY)[0], { stopPropagation() {} });
+  expect(starFill()).toBe('none');
 });
 
 describe('toggleSaveLocation: delete id fallback', () => {

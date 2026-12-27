@@ -126,6 +126,11 @@ describe('cloud-synced trip rows go through normalizeVisit', () => {
         expect(visits[0].id).toBe('v1');
     });
 
+    test('a visit keeps the kind of place it was to', async () => {
+        await initSync(boundPage({ reply: accountBody({ visits: [cloudTrip({ poiCategory: 'nature' })] }) }));
+        expect(storedSection('walk_visits')[0].poiCategory).toBe('nature');
+    });
+
     test('history gets the same gate, without a grafted poiCategory', async () => {
         await initSync(boundPage({
             reply: accountBody({

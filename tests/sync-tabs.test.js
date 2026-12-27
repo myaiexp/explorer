@@ -10,7 +10,7 @@ import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, initSync, setupAccepted, okFetch, drainFlushPump, acceptedRecord,
     linkPage, serverTrip, OUTBOX_KEY, outboxOf, sentRequests, sentRoutes, consentRecord,
-    onStateChange,
+    onStateChange, createAccountRoutes,
 } from './helpers/sync-harness.js';
 import {
     CONSENT_KEY, ACCOUNT_RECORD, CREATED_RECORD_JSON, state, otherTabStores,
@@ -82,6 +82,20 @@ describe('storage event', () => {
         expect(state()).toMatchObject({ state: 'anonymous', username: null, token: null });
         // The address bar still named the deleted account.
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
+    });
+
+    // While accept() runs the tab does not follow. That has to end with it, or this
+    // tab would keep queueing its changes under an account the device has left.
+    test('is followed again after this tab created the account itself', async () => {
+        await initSync({ routes: { ...createAccountRoutes({ username: 'quiet-lake-7', token: 'tok-ql7' }), '*': { status: 204 } } });
+        await window.WanderSync.accept();
+        expect(state().username).toBe('quiet-lake-7');
+
+        otherTabStores(JSON.stringify(ACCOUNT_RECORD));
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
+        window.WanderSync.mutate('visits', 'delete', 'x');
+        await drainFlushPump();
+        expect(sentRoutes({ method: 'DELETE' })).toEqual(['DELETE /wander/api/rugged-pine-42/visits/x']);
     });
 
     test('an unrelated key, or an unchanged record, changes nothing', async () => {

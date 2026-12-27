@@ -107,6 +107,16 @@ describe('bbox required + exclude + parsing', () => {
         expect(r.error).toMatch(/out of range or inverted/);
     });
 
+    test.each([
+        ['south of -90', '-91,24,-90,25'],
+        ['west of -180', '60,-181,61,-180'],
+        ['east of 180', '60,180,61,181'],
+        ['no height', '60,24,60,25'],
+        ['no width', '60,24,61,24'],
+    ])('bbox %s → out of range or inverted', (_name, bbox) => {
+        expect(parseScope({ bbox })).toEqual({ ok: false, error: 'bbox out of range or inverted' });
+    });
+
     test('bbox area above the cap → bbox too large', () => {
         // 3°×3° = 9 deg² > MAX_AREA_DEG2 (4)
         const r = parseScope({ bbox: '0,0,3,3' });
@@ -172,6 +182,10 @@ describe('start-anchored validation', () => {
         expect(r.ok).toBe(false);
         if (r.ok) return;
         expect(r.error).toMatch(/startLat\/startLng out of range/);
+    });
+
+    test.each([{ startLat: -91 }, { startLng: -181 }])('%o, past the lower limit → out of range', (over) => {
+        expect(anchored(over)).toEqual({ ok: false, error: 'startLat/startLng out of range' });
     });
 
     test('maxKm = 0 → 400 (lower bound is exclusive)', () => {

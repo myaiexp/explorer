@@ -157,6 +157,7 @@ describe('shared id vectors (string inputs)', () => {
 });
 
 describe('shared date vectors', () => {
+    const dateOfLength = (n) => '2026-04-27T10:00:00.'.padEnd(n - 1, '1') + 'Z';
     const vectors = [
         ['full ISO with ms', '2026-04-27T10:00:00.123Z', true],
         ['full ISO', '2026-04-27T10:00:00Z', true],
@@ -180,7 +181,9 @@ describe('shared date vectors', () => {
         ['SQL-ish', 'DROP TABLE visits', false],
         ['empty', '', false],
         ['no YYYY-MM-DD prefix', '27 April 2026', false],
-        ['over the date cap', `2026-04-27T10:00:00.000Z${'x'.repeat(20)}`, false],
+        // Valid dates otherwise, so only the length decides.
+        ['exactly at the date cap', dateOfLength(MAX_DATE_LEN), true],
+        ['one over the date cap', dateOfLength(MAX_DATE_LEN + 1), false],
     ];
 
     test.each(vectors)('%s', (_label, date, keep) => {
@@ -249,6 +252,8 @@ describe('cloud contract: a client-rejected coord row cannot land', () => {
     // the client would never render.
     const rejected = [
         ['destLat 91', { destLat: 91 }],
+        ['startLat just past 90', { startLat: 90.0001 }],
+        ['destLng just past 180', { destLng: 180.0001 }],
         ['startLat -91', { startLat: -91 }],
         ['startLng 200', { startLng: 200 }],
         ['destLng -181', { destLng: -181 }],
@@ -262,5 +267,23 @@ describe('cloud contract: a client-rejected coord row cannot land', () => {
         const input = baseRow(over);
         expect(globalThis.normalizeVisit(input, NOW)).toBeNull();
         expect(validateTripRow(input.id, 'alice', input)).toHaveProperty('error');
+    });
+});
+
+describe('cloud contract: a row at the edge of the ranges is kept by both sides', () => {
+    // The client queues these rows. One the server refused would be dropped from the
+    // queue on the 400, and an import holding one would fail as a whole.
+    const accepted = [
+        ['the north pole', { startLat: 90, destLat: 90 }],
+        ['the south pole', { startLat: -90, destLat: -90 }],
+        ['longitude 180', { startLng: 180, destLng: 180 }],
+        ['longitude -180', { startLng: -180, destLng: -180 }],
+        ['distance 0', { distance: 0 }],
+    ];
+
+    test.each(accepted)('%s', (_label, over) => {
+        const input = baseRow(over);
+        expect(globalThis.normalizeVisit(input, NOW)).toMatchObject(input);
+        expect(validateTripRow(input.id, 'alice', input)).toMatchObject({ row: input });
     });
 });

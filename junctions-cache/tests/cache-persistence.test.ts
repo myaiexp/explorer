@@ -142,6 +142,14 @@ describe('saveCache (driven via a getJunctions miss)', () => {
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
     });
 
+    test('the snapshot directory is made when it does not exist yet', async () => {
+        const file = join(tmpDir(), 'data', 'cache.json');
+        const { cache, junctionsMock } = await loadFresh(file);
+        junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+        await cache.getJunctions(CLIENT, BBOX, 'default');
+        await waitFor(() => existsSync(file));
+    });
+
     test('the snapshot is owner-read/write only even when umask would allow 0644', async () => {
         const file = tmpCacheFile();
         // The suite default is already 0022. Pin it: a process umask of 0077

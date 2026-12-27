@@ -45,6 +45,13 @@ describe('loopOverlapFraction', () => {
         expect(globalThis.loopOverlapFraction(out, ret)).toBeLessThan(0.05);
     });
 
+    test.each([[20, 1], [30, 0]])('legs %i m apart: the edge between one street and the next', (metres, overlap) => {
+        const north = metres / 111195;   // metres in a degree of latitude
+        const out = [[60.17, 24.94], [60.18, 24.94], [60.19, 24.94]];
+        const ret = out.map(([lat, lng]) => [lat + north, lng]);
+        expect(globalThis.loopOverlapFraction(out, ret)).toBe(overlap);
+    });
+
     test('partial overlap (half-shared) → ~0.5', () => {
         // First half identical, second half offset 200 m
         const out = [

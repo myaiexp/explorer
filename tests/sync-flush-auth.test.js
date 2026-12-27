@@ -119,4 +119,28 @@ describe('auth hard-stop', () => {
         await drainFlushPump();
         expect(errors).toEqual([]);
     });
+
+    test('a late 401 for the old account does not hold up the new account', async () => {
+        await setupAccepted('rugged-pine-42');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        installToastStubs();
+        const { started, release } = parkRequest({ method: 'PUT', routes: {
+            'DELETE /wander/api/rugged-pine-42': { status: 204 },
+            ...createAccountRoutes({ username: 'quiet-lake-7', token: 'tok-ql7' }),
+            'PUT /wander/api/quiet-lake-7/visits/b': { status: 204 },
+        } });
+        window.WanderSync.mutate('visits', 'put', 'a', { id: 'a' });
+        await started;
+        await window.WanderSync.deleteAccount();
+        await window.WanderSync.accept();
+        // Queued while the old request is still out, so nothing but its reply can send it.
+        window.WanderSync.mutate('visits', 'put', 'b', { id: 'b' });
+        await drainFlushPump();
+        expect(outbox().map((e) => e.id)).toEqual(['b']);
+
+        release({ status: 401 });
+        await drainFlushPump();
+        expect(sentRoutes()).toContain('PUT /wander/api/quiet-lake-7/visits/b');
+        expect(outbox()).toEqual([]);
+    });
 });

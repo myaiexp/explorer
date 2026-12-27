@@ -192,6 +192,13 @@ describe('renderElevationChart', () => {
         expect(statsText()).toEqual(['10–30 m', '↑ 20 m', '↓ 0 m']);
     });
 
+    test('a second route replaces the chart instead of adding one below it', () => {
+        renderElevationChart([10, 20], '#56B4E9');
+        renderElevationChart([5, 5], '#56B4E9');
+        expect(container().querySelectorAll('svg')).toHaveLength(1);
+        expect(statsText()).toEqual(['5–5 m', '↑ 0 m', '↓ 0 m']);
+    });
+
     test('a falling series shows 0 gain and rounded loss', () => {
         renderElevationChart([30, 20, 10], '#56B4E9');
         expect(statsText()).toEqual(['10–30 m', '↑ 0 m', '↓ 20 m']);

@@ -75,10 +75,12 @@ describe('onRequestError', () => {
 
   test.each(['rewritten', ''])('logs no stack when the message was changed to "%s" after construction', async (message) => {
     const err = new Error(LABEL);
+    // V8 writes the message into the stack when the stack is first read.
+    expect(err.stack).toContain('Salaisentie');
     err.message = message;
     await failWith(err);
-    expect(logText()).toContain('GET Error');
-    expect(logText()).not.toContain('Salaisentie');
+    // The whole line: a cut at the wrong place leaves most of the address.
+    expect(logText()).toBe('Request failed: GET Error');
   });
 
   test('ignores a code that is not an error code', async () => {

@@ -217,3 +217,11 @@ describe('the charge covers what Postgres writes', () => {
     }
   });
 });
+
+// The write it guards is refused or rolled back only by a throw: NaN is never over a cap.
+test.each([
+  ['no row', []],
+  ['a total that is not a number', [{ bytes: 'unknown' }]],
+])('a sum that comes back as %s is an error, not an empty account', async (_name, rows) => {
+  await expect(accountDiskBytes({ execute: async () => ({ rows }) }, 'alice')).rejects.toThrow(/storage used/);
+});

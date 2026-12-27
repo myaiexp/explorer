@@ -156,6 +156,15 @@ describe('507: the whole backup service is full', () => {
 });
 
 describe('retrying held puts stays cheap', () => {
+    test('a delete that landed before the put was held buys it no retry', async () => {
+        await setupAccepted('rugged-pine-42');
+        const server = installServer({ rows: ['old', 'kept'], cap: 1 });
+        del('old');
+        put('a');
+        await drainFlushPump();
+        expect(server.log).toEqual(['DELETE old 204', 'PUT a 409']);
+    });
+
     test('a retry pass stops at the first refusal in a section but still tries the others', async () => {
         await setupAccepted('rugged-pine-42');
         const server = installServer({ rows: ['old'], cap: 0 });
@@ -193,6 +202,19 @@ describe('a held put does not keep a second copy of the row', () => {
         await drainFlushPump();
         expect(server.rows.get('a')).toEqual({ id: 'a', routeCoords: line });
         expect(queuedIds()).toEqual([]);
+    });
+
+    test('the retry sends the held walk, not another stored one', async () => {
+        await setupAccepted('rugged-pine-42');
+        const server = installServer({ rows: ['old'], cap: 2 });
+        put('first', { destName: 'Harju' });
+        put('a', { destName: 'Laajavuori' });
+        await drainFlushPump();
+        expect(queuedIds()).toEqual(['a']);
+
+        del('old');
+        await drainFlushPump();
+        expect(server.rows.get('a')).toEqual({ id: 'a', destName: 'Laajavuori' });
     });
 
     test('an entry queued without a queue id is held the same way, once', async () => {

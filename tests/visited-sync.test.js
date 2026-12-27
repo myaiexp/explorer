@@ -123,6 +123,15 @@ describe('toggleVisited — undo', () => {
     expect(typeof deleteCalls[0].id).toBe('string');
   });
 
+  test('marking and undoing each refresh the button, the counter and the map layer', () => {
+    const counter = () => document.getElementById('visitedCount').textContent;
+    setCurrentSession(baseSession());
+    toggleVisited();
+    expect([counter(), syncBtnCalls, renderLayerCalls]).toEqual(['1 visited', 1, 1]);
+    toggleVisited();
+    expect([counter(), syncBtnCalls, renderLayerCalls]).toEqual(['0 visited', 2, 2]);
+  });
+
   test('undo removes only its own row, leaving other stored visits untouched', () => {
     const other = { id: 'other-visit', destName: 'Museum', tripMode: 'round' };
     localStorage.setItem(VISITS_KEY, JSON.stringify([other]));

@@ -131,6 +131,11 @@ describe('pointsAlongPath', () => {
         expect(b.lng).toBeCloseTo(25, 9);
     });
 
+    test('a straight path of two vertices is enough', () => {
+        const [mid] = pointsAlongPath([[62, 25], [62, 25.1]], [0.5]);
+        expect(mid.lng).toBeCloseTo(25.05, 6);
+    });
+
     test('a path with no length yields no points', () => {
         expect(pointsAlongPath([], [0.5])).toEqual([]);
         expect(pointsAlongPath([[62, 25]], [0.5])).toEqual([]);

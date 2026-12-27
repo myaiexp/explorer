@@ -93,7 +93,7 @@ describe('changes made while the upload is in flight', () => {
 
     // The app stores [] when the last row goes; a missing key is the browser's
     // storage having been cleared, which must not empty the backup.
-    test.each([[null], ['{broken']])('a section that is %s in storage by then deletes nothing', async (raw) => {
+    test.each([[null], ['{broken'], ['{}'], ['null']])('a section that is %s in storage by then deletes nothing', async (raw) => {
         const upload = await acceptUntilImport({ walk_visits: [old] });
         if (raw === null) localStorage.removeItem('walk_visits'); else localStorage.setItem('walk_visits', raw);
         await finish(upload);
