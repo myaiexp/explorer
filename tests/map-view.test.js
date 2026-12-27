@@ -278,8 +278,11 @@ describe('applyRouteColor', () => {
         drawRouteGlow([[62.1, 25.7], [62.2, 25.8]], DEFAULT_COLOR);
         addDestMarker(62.2, 25.8, DEFAULT_COLOR);
         setRouteColor('#56B4E9');
+        globalThis.getVisits = vi.fn(() => []);
 
         applyRouteColor();
+
+        expect(getVisits).toHaveBeenCalledTimes(1);   // the visited walks are redrawn too
 
         for (const line of leaflet.map.ofType('polyline')) {
             expect(line.options.color).toBe('#56B4E9');

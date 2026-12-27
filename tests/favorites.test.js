@@ -3,7 +3,7 @@
  * destination matching.
  */
 
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { installFavoritesStubs } from './helpers/favorites-stubs.js';
 import { storedSection } from './helpers/sync-readers.js';
 
@@ -60,6 +60,39 @@ describe('toggleFavorite: add/remove round trip', () => {
     // so a refactor that "cleans up" one call site without the other is caught.
     expect(deleteCalls).toEqual([{ section: 'favorites', id: '42' }]);
     expect(putCalls).toHaveLength(0);
+  });
+});
+
+describe('the list on screen follows the star', () => {
+  const listed = () => [...document.querySelectorAll('#favoritesList .history-item')].length;
+  const sectionShown = () => document.getElementById('favoritesSection').classList.contains('visible');
+
+  test('adding lists the place and offers cloud backup; removing it empties the list and offers nothing', () => {
+    globalThis.maybeRequestConsent = vi.fn();
+    currentSession = session();
+    window.toggleFavorite();
+    expect(listed()).toBe(1);
+    expect(sectionShown()).toBe(true);
+    expect(globalThis.maybeRequestConsent).toHaveBeenCalledTimes(1);
+
+    window.toggleFavorite();
+    expect(sectionShown()).toBe(false);
+    expect(globalThis.maybeRequestConsent).toHaveBeenCalledTimes(1);
+  });
+
+  test('deleting the place on screen from the list turns its star off', () => {
+    currentSession = session();
+    window.toggleFavorite();
+    window.deleteFavorite(storedSection(FAVORITES_KEY)[0], { stopPropagation() {} });
+    expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(false);
+  });
+
+  test('opening a listed place turns its star on', () => {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([session({ id: 'a' })]));
+    window.renderFavoritesSection();
+    globalThis.restoreResult = (entry) => { currentSession = entry; };
+    document.querySelector('#favoritesList .history-item').click();
+    expect(document.getElementById('favoriteBtn').classList.contains('active')).toBe(true);
   });
 });
 

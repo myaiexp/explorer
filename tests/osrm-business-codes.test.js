@@ -30,6 +30,16 @@ describe('OSRM business codes are not an outage', () => {
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
 
+    test('a 500 is an outage even when its body holds an OSRM code', async () => {
+        const fetch = installOsrmBackendFetch({
+            selfHosted: () => jsonResponse({ code: 'NoRoute' }, { status: 500 }),
+            public: (u) => echoRoute(u),
+        });
+        await expect(globalThis.tryRoute(ROUTE_SUFFIX)).resolves.toBeTruthy();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(globalThis.isSelfHostedDown()).toBe(true);
+    });
+
     test('a 400 whose body is not an OSRM code still latches and falls back', async () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse('bad gateway', { status: 400 }),

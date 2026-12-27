@@ -149,6 +149,11 @@ describe('fetchCorridorJunctions', () => {
         expect(spy.mock.calls[0][2]).toBe(globalThis.POOL_TIMEOUT_MS);
     });
 
+    test('a 200 without a junctions list is an empty list, which the loop builder can iterate', async () => {
+        installCannedFetch(jsonResponse({}));
+        await expect(fetchCorridorJunctions(60, 24, 60.5, 24.5, 1, 7)).resolves.toEqual([]);
+    });
+
     test('throws a friendly error on non-ok response', async () => {
         installCannedFetch(jsonResponse({}, { status: 502 }));
         await expect(

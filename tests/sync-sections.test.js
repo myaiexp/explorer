@@ -63,7 +63,11 @@ describe('mergeSection last-write-wins', () => {
         expect(merged[0].destName).toBe('local');
     });
 
-    test('geometry-omitted server row does not wipe local polylines', async () => {
+    test.each([
+        ['without durations', {}, { routeDuration: 600, returnRouteDuration: 700 }],
+        ['with durations of its own', { routeDuration: 61, returnRouteDuration: 71 },
+            { routeDuration: 61, returnRouteDuration: 71 }],
+    ])('geometry-omitted server row %s does not wipe local polylines', async (_name, serverDurations, kept) => {
         // GET /:username returns metadata-only for old walks. Last-write-wins
         // on the whole row would replace local coords with null on every load.
         const coords = [[60, 25], [60.1, 25.1]];
@@ -76,16 +80,19 @@ describe('mergeSection last-write-wins', () => {
                     destName: 'local',
                     routeCoords: coords,
                     returnRouteCoords: ret,
+                    routeDuration: 600,
+                    returnRouteDuration: 700,
                 }]),
             },
             reply: accountBody({
-                visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server' })],
+                visits: [serverTrip({ updatedAt: '2024-06-01T00:00:00Z', destName: 'server', ...serverDurations })],
             }),
         }));
         const merged = storedSection('walk_visits');
         expect(merged[0].destName).toBe('server');
         expect(merged[0].routeCoords).toEqual(coords);
         expect(merged[0].returnRouteCoords).toEqual(ret);
+        expect(merged[0]).toMatchObject(kept);
     });
 
     test('light favorite payload does not wipe local polylines', async () => {

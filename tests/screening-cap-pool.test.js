@@ -6,9 +6,16 @@
 
 import { test, expect, beforeAll } from 'vitest';
 import { loadScripts } from './helpers/load.js';
+import { POOL_CAP } from '../junctions-cache/src/lib/pool.ts';
 
 beforeAll(() => {
     loadScripts('screening');
+});
+
+// A wider cap here would send more points to one OSRM /table call than the service
+// ever samples; a narrower one would throw away candidates it already sampled.
+test('the cap is the one the junctions service samples to', () => {
+    expect(globalThis.SCREENING_POOL_CAP).toBe(POOL_CAP);
 });
 
 test('capPool: array below cap returned unchanged (same identity)', () => {

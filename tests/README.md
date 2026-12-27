@@ -73,7 +73,7 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
 | `export.js` | `export-download.test.js`, `export.test.js` |
-| `history.js`, `favorites.js`, `saved-locations.js` | their own suites, `favorites-list.test.js` (rendered rows), `saved-locations-malformed-row.test.js`, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
+| `history.js`, `favorites.js`, `saved-locations.js` | their own suites, `favorites-list.test.js` (rendered rows), `history-list.test.js` (the list after a save or delete), `saved-locations-malformed-row.test.js`, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
 | `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` (record and undo), `visited-display.test.js` (counter and layer toggle) |
 | `visits-io.js` | `visits-import.test.js`, `visits-import-feedback.test.js` (toasts, reading the file), `export-download.test.js` (export contents, export → import round trip) |
 | `osrm.js` | `osrm.test.js`, `osrm-fallback.test.js`, `osrm-fallback-table.test.js` (the screening table), `osrm-business-codes.test.js` (an answer that is not an outage), `osrm-rate-limit.test.js` (429 from our own nginx) |

@@ -111,6 +111,16 @@ describe('encodeCourse', () => {
         expect(count(G.COURSE_POINT)).toBe(0);       // none supplied
     });
 
+    // A watch reads the course as unfinished without it.
+    test('the last message stops the timer at the time of the last record', () => {
+        const { messages } = parseFit(enc.encodeCourse({ name: 'Test', coords }));
+        const last = messages.at(-1);
+        expect(last.globalMesg).toBe(G.EVENT);
+        const lastRecord = messages.filter((m) => m.globalMesg === G.RECORD).at(-1);
+        expect(last.fields[253]).toEqual(lastRecord.fields[253]);
+        expect([last.fields[0][0], last.fields[1][0]]).toEqual([0, 4]);   // timer, stop_all
+    });
+
     test('record positions are semicircle-encoded coordinates', () => {
         const out = enc.encodeCourse({ name: 'Test', coords });
         const recs = parseFit(out).messages.filter((m) => m.globalMesg === G.RECORD);

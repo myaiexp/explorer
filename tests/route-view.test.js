@@ -252,3 +252,21 @@ describe('displayRoute', () => {
         expect(getCurrentSession().poiCategory).toBeNull();
     });
 });
+
+describe('displayRoute fills the result panel for its destination', () => {
+    const text = (id) => document.getElementById(id).textContent;
+
+    test('the panel opens with that place, its links, its marker and its star', () => {
+        displayed({ destName: 'Harju', destLat: 62.3, destLng: 25.9 });
+        displayed();
+
+        expect(document.getElementById('resultPanel').classList.contains('active')).toBe(true);
+        expect(text('destName')).toBe('Park');
+        expect(text('destCoords')).toBe('62.200000, 25.800000');
+        expect(new URL(document.getElementById('streetViewLink').href).searchParams.get('viewpoint'))
+            .toBe(`${DEST.lat},${DEST.lng}`);
+        expect(addStartMarker).toHaveBeenLastCalledWith(START.lat, START.lng, 'Jyväskylä');
+        expect(addDestMarker).toHaveBeenLastCalledWith(DEST.lat, DEST.lng, COLOR);
+        expect(updateFavoriteBtn).toHaveBeenCalledTimes(2);
+    });
+});

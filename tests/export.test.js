@@ -185,6 +185,14 @@ describe('confirmFITExport', () => {
         expect(document.getElementById('fitModal').classList.contains('active')).toBe(false);
     });
 
+    test('a route of two points is enough', async () => {
+        globalThis.getCurrentSession = () => sessionWith([[62.1, 25.7], [62.2, 25.8]]);
+        await confirmFITExport();
+        expect(errors).toEqual([]);
+        expect(FitEncoder.encodeCourse).toHaveBeenCalledTimes(1);
+        expect(download.name).toBe('park-x.fit');
+    });
+
     test('fetchElevations reject still downloads, with elevations null', async () => {
         globalThis.getCurrentSession = () => sessionWith(
             [[62.1, 25.7], [62.2, 25.8]],
