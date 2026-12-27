@@ -158,6 +158,20 @@ describe('getJunctionsAnchored past the budget box', () => {
             expect(junctionsMock).toHaveBeenLastCalledWith(wideBboxFromStart(start), 'default');
         });
 
+    test('a corridor too big for one answer does not mark the budget box as too big', async () => {
+        vi.useFakeTimers();
+        const fresh = await loadFresh(tmpCacheFile());
+        const { cache, junctionsMock } = fresh;
+        junctionsMock.mockRejectedValueOnce(fresh.tooLarge()).mockResolvedValueOnce([NEAR]);
+        await cache.getJunctionsAnchored(CLIENT, start, 'default', corridor);
+
+        // Marked, the box just fetched would be passed over for an hour.
+        const inside = { minLat: 60.175, minLng: 24.945, maxLat: 60.185, maxLng: 24.955 };
+        const again = await cache.getJunctionsAnchored(CLIENT, start, 'default', inside);
+        expect(again).toMatchObject({ cache: 'hit', points: [NEAR] });
+        expect(junctionsMock).toHaveBeenCalledTimes(2);
+    });
+
     test('any other failure is reported, not retried on the budget box', async () => {
         vi.useFakeTimers();
         const { cache, junctionsMock } = await loadFresh(tmpCacheFile());

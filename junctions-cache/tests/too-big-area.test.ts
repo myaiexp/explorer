@@ -84,8 +84,10 @@ describe('a budget box too big for one answer', () => {
 
     test('with a corridor that is too big as well is reported, after one try of each', async () => {
         const { junctionsMock, ask, errors } = await setup();
-        junctionsMock.mockImplementation(async () => { throw errors.tooLarge(); });
-        await expect(ask(EAST)).rejects.toThrow('too large');
+        const error = errors.tooLarge();
+        junctionsMock.mockRejectedValue(error);
+        // toBe: rejects.toThrow('too large') also passes on a rejection with undefined.
+        await expect(ask(EAST)).rejects.toBe(error);
         expect(junctionsMock).toHaveBeenCalledTimes(2);
     });
 
