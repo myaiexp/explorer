@@ -132,6 +132,24 @@ describe('POST /api/accounts', () => {
     const all = await db.select().from(schema.accounts);
     expect(all).toHaveLength(0);
   });
+
+  test('any other database failure is a logged 500, not a name collision', async () => {
+    const refused = Object.assign(new Error('connection terminated'), { code: '08006' });
+    const insertSpy = vi.spyOn(db, 'insert').mockReturnValue({
+      values: () => Promise.reject(refused),
+    } as unknown as ReturnType<typeof db.insert>);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const res = await app.request('/api/accounts', { method: 'POST' });
+      expect(res.status).toBe(500);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      expect(String(logged.mock.calls[0])).toContain('08006');
+    } finally {
+      insertSpy.mockRestore();
+      logged.mockRestore();
+    }
+  });
 });
 
 describe('ipFirstSeen storage', () => {

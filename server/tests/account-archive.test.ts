@@ -247,11 +247,25 @@ describe('GET /api/:username/archive/:section', () => {
       expect(res.status).toBe(400);
     });
 
+    test.each([1, ARCHIVE_PAGE_MAX_ROWS])('accepts limit %i, an end of the range', async (limit) => {
+      const account = await createTestAccount();
+      const page = await fetchPage(account, 'visits', `?limit=${limit}`);
+      expect(page).toEqual({ status: 200, body: { section: 'visits', rows: [], nextCursor: null } });
+    });
+
+    const STAMP = '2026-04-27T10:00:00.000000Z';
+    const cursorOf = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
     test.each([
       ['not-base64!!', 'malformed base64'],
       [Buffer.from('{"k":"nope"}').toString('base64url'), 'missing id'],
       [Buffer.from('not json').toString('base64url'), 'not JSON'],
       [Buffer.from('{"k":"whenever","i":"x"}').toString('base64url'), 'unparseable timestamp'],
+      [Buffer.from('null').toString('base64url'), 'JSON null'],
+      [cursorOf({ k: STAMP }), 'valid timestamp, missing id'],
+      [cursorOf({ k: STAMP, i: '' }), 'empty id'],
+      [cursorOf({ k: STAMP, i: 7 }), 'id that is not a string'],
+      [cursorOf({ k: [STAMP], i: 'x' }), 'timestamp that is not a string'],
     ])('rejects cursor %s (%s)', async (cursor) => {
       const account = await createTestAccount();
       const res = await sendAs(account, 'GET', `/archive/visits?cursor=${encodeURIComponent(cursor)}`);

@@ -100,6 +100,15 @@ describe('ipRateLimit', () => {
         ).toBe(429);
     });
 
+    test.each(['x-real-ip', 'x-forwarded-for'])('a %s that is no address is ignored, not used as a key', async (header) => {
+        const app = appWith(1);
+        const from = (value: string) => app.request('/x', { headers: { [header]: value } }, PROXY_ENV);
+        // Each junk value would otherwise have a budget of its own; they share the proxy's.
+        expect((await from('junk-one')).status).toBe(200);
+        expect((await from('junk-two')).status).toBe(429);
+        expect((await from('1'.repeat(46))).status).toBe(429);
+    });
+
     test('TRUSTED_PROXIES override honours XFF from a non-loopback proxy', async () => {
         const prev = process.env.TRUSTED_PROXIES;
         process.env.TRUSTED_PROXIES = '100.117.202.73';

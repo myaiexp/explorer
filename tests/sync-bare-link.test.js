@@ -51,3 +51,12 @@ describe.each([
         expect(localStorage.getItem('walk_visits')).toBe(visits);
     });
 });
+
+test('a bound device whose record has no token offers no link to copy', async () => {
+    await initSync({ stored: { walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) } });
+
+    // A link ending in #t=null would open nothing on the other device.
+    expect(window.WanderSync.getState()).toMatchObject({
+        state: 'accepted', username: 'rugged-pine-42', token: null, link: null,
+    });
+});

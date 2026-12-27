@@ -94,12 +94,22 @@ describe('importVisits — file plumbing', () => {
   test('valid JSON that is not an array gets its own message', async () => {
     // Distinct from the parse failure: the file parsed fine, it is just the wrong
     // shape — reporting "invalid JSON" here is the mislabeling the audit flagged.
-    await importText(JSON.stringify({ visits: [validRow()] }));
+    const event = await importText(JSON.stringify({ visits: [validRow()] }));
 
     expect(toasts).toEqual({
       ...NO_TOASTS, errors: ['Failed to import: expected a JSON array of walks.'],
     });
     expect(storedSection(VISITS_KEY)).toEqual([]);
+    expect(event.target.value).toBe('');
+  });
+
+  test('a JSON string is refused too, though it can be looped over like a list', async () => {
+    await importText(JSON.stringify('walks'));
+
+    expect(toasts).toEqual({
+      ...NO_TOASTS, errors: ['Failed to import: expected a JSON array of walks.'],
+    });
+    expect(renders).toBe(0);
   });
 
   test('no file selected is a silent no-op', () => {

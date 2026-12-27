@@ -118,3 +118,33 @@ describe('empty-result TTL', () => {
         expect(junctionsMock).toHaveBeenCalledTimes(1);
     });
 });
+
+// Production sets none of these variables, so the defaults are what runs there.
+describe('the default TTLs', () => {
+    const MINUTE = 60_000;
+    const DAY = 24 * 60 * MINUTE;
+
+    test.each([undefined, 'soon', '0', '-5'])('are 30 days, and 15 minutes for an empty result, with %s in the environment', async (value) => {
+        if (value !== undefined) {
+            process.env.CACHE_TTL_MS = value;
+            process.env.CACHE_EMPTY_TTL_MS = value;
+        }
+        vi.useFakeTimers();
+        const now = Date.now();
+        const entry = (age: number, junctions: unknown[]) => ({ junctions, cachedAt: now - age });
+        const road = [{ lat: 60.5, lng: 24.5 }];
+        const file = tmpCacheFile();
+        writeFileSync(file, JSON.stringify({
+            'full, 30 days': entry(30 * DAY, road),
+            'full, older': entry(30 * DAY + 1, road),
+            'empty, 15 minutes': entry(15 * MINUTE, []),
+            'empty, older': entry(15 * MINUTE + 1, []),
+        }));
+        const { cache, log } = await loadFresh(file);
+
+        await cache.loadCache();
+
+        expect(log).toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_pruned_on_load', pruned: 2 }));
+        expect(cache.cacheSize()).toBe(2);
+    });
+});
