@@ -122,9 +122,10 @@
         if (section === 'visits' || section === 'history') {
             return normalizeTripRows(section, serverRows);
         }
-        // savedLocations is {label, value} and a favorite is a bookmark (dest
-        // only, no start, no distance) — neither is a trip row, and running
-        // either through the trip gate would delete the whole section.
+        // The trip gate is for visits and history only. A saved location is
+        // {label, value}, so the gate would reject every one. A favorite needs
+        // only a destination to be usable, so the gate's start and distance
+        // requirement must not apply to it.
         if (section !== 'favorites') { return serverRows; }
         return serverRows.map(function (row) {
             if (!row || typeof row.payload !== 'object' || row.payload === null) { return row; }

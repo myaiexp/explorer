@@ -140,9 +140,9 @@ describe('cloud-synced trip rows go through normalizeVisit', () => {
     });
 
     test('favorites and savedLocations are untouched by the trip gate', async () => {
-        // Neither is a trip row: a favorite is a bookmark (dest only, no start,
-        // no distance) and a saved location is {label, value}. Running either
-        // through normalizeVisit would delete the whole section.
+        // A favorite needs only a destination to be usable, so the gate's start
+        // and distance requirement must not apply to it. A saved location is
+        // {label, value}, so normalizeVisit would reject every one.
         await initSync(boundPage({
             reply: accountBody({
                 favorites: [{ id: 'f1', payload: { destLat: 62, destLng: 25, destName: 'Lake' } }],

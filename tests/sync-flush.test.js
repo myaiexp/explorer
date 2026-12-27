@@ -4,10 +4,10 @@
  *
  * The worker has no public surface of its own (sync.js builds it and injects an
  * authenticated apiFetch + getUsername), so it is driven here through
- * WanderSync.mutate / init / _outbox. The assertions cover the pump together
+ * WanderSync.mutate / init. The assertions cover the pump together
  * with the outbox it drains: queue persistence, resume on startup, HTTP-status
  * handling and request paths. Backoff, drain order and the single-flight guard are
- * in sync-flush-backoff.test.js; consent/URL state lives in sync.test.js.
+ * in sync-flush-backoff.test.js.
  */
 
 import { describe, test, expect, vi } from 'vitest';
