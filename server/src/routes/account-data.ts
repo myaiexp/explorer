@@ -1,46 +1,52 @@
 // GET /:username — four-section account snapshot (cloud-backup read)
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
 import type { Db } from '../db.js';
-import { schema } from '../db.js';
 import { accountAuth } from '../middleware/auth.js';
 import { readRateLimit } from '../middleware/rate-limit.js';
-import { GET_SNAPSHOT_MAX_BYTES } from '../lib/limits.js';
-import { selectFavoriteSection } from '../lib/favorite-snapshot.js';
-import { estimateStoredSnapshotBytes } from '../lib/snapshot-size.js';
-import { selectTripSection } from '../lib/trip-snapshot.js';
+import { accountSnapshotJson } from '../lib/account-snapshot.js';
+import { createGate, GateFull, type GateLimits } from '../lib/concurrency-gate.js';
+import {
+  GET_SNAPSHOT_CONCURRENCY,
+  GET_SNAPSHOT_MAX_BYTES,
+  GET_SNAPSHOT_RETRY_SECONDS,
+  GET_SNAPSHOT_WAITING,
+} from '../lib/limits.js';
 
-export function accountDataRoutes(db: Db): Hono {
+// The limits are for tests; production uses the GET_SNAPSHOT_* ones.
+export function accountDataRoutes(
+  db: Db,
+  limits: GateLimits = { maxConcurrent: GET_SNAPSHOT_CONCURRENCY, maxWaiting: GET_SNAPSHOT_WAITING },
+): Hono {
   const app = new Hono();
+  const gate = createGate(limits);
 
   // GET /:username — return all four sections. IP rate limit runs first
-  // (throttles probing), then per-account token auth. Visit/history polylines
-  // and favorite payloads older than GET_GEOMETRY_KEEP are stripped so the
-  // init-path merge (sync.js Case 2) stays bounded. `?geometry=full` returns
-  // the archive only when the account stores under GET_SNAPSHOT_MAX_BYTES;
-  // otherwise 413 so Node never JSON-encodes a multi-GB fill.
+  // (throttles probing), then per-account token auth, then the gate, so only an
+  // account's owner can take a place in it. The newest rows keep their polylines and
+  // favorite payloads within GET_GEOMETRY_KEEP rows a section and one byte budget; the
+  // rest are stripped, never refused, because the client loads this on every visit
+  // (sync.js Case 2). `?geometry=full` strips nothing, and answers 413 when the
+  // account stores more than that budget.
   app.get('/:username', readRateLimit(), accountAuth(db), async (c) => {
     const username = c.req.param('username')!;
     const fullGeometry = c.req.query('geometry') === 'full';
 
-    if (fullGeometry) {
-      const bytes = await estimateStoredSnapshotBytes(db, username);
-      if (bytes > GET_SNAPSHOT_MAX_BYTES) {
-        return c.json(
-          { error: `Snapshot exceeds maximum size of ${GET_SNAPSHOT_MAX_BYTES} bytes` },
-          413,
-        );
-      }
+    let json: string | null;
+    try {
+      json = await gate(() => accountSnapshotJson(db, username, fullGeometry));
+    } catch (err) {
+      if (!(err instanceof GateFull)) throw err;
+      return c.json({ error: 'Server is busy' }, 503, {
+        'Retry-After': String(GET_SNAPSHOT_RETRY_SECONDS),
+      });
     }
-
-    const [visits, favorites, savedLocations, history] = await Promise.all([
-      selectTripSection(db, schema.visits, username, fullGeometry),
-      selectFavoriteSection(db, username, fullGeometry),
-      db.select().from(schema.savedLocations).where(eq(schema.savedLocations.username, username)),
-      selectTripSection(db, schema.history, username, fullGeometry),
-    ]);
-
-    return c.json({ visits, favorites, savedLocations, history });
+    if (json === null) {
+      return c.json(
+        { error: `Snapshot exceeds maximum size of ${GET_SNAPSHOT_MAX_BYTES} bytes` },
+        413,
+      );
+    }
+    return c.body(json, 200, { 'Content-Type': 'application/json' });
   });
 
   return app;

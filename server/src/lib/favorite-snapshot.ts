@@ -1,44 +1,39 @@
-// Geometry-aware favorites reads for GET /:username
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+// Favorites rows for GET /:username, as JSON text
+import { desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db.js';
 import { schema } from '../db.js';
-import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP } from './limits.js';
+import { FAVORITE_LIGHT_KEYS } from './limits.js';
+import { rowsJson } from './rows-json.js';
+import { MAX_NAME_LEN } from './validate-fields.js';
 
-// jsonb_build_object pairs from the bookmark-key whitelist. Keys are a fixed
-// const array (no user input), so sql.raw is the join, not a query parameter.
-const LIGHT_PAYLOAD_SQL = sql.raw(
-  `jsonb_strip_nulls(jsonb_build_object(${FAVORITE_LIGHT_KEYS.map((k) => `'${k}', payload->'${k}'`).join(', ')}))`,
-);
+// A light payload: the bookmark keys, where they hold a scalar no longer than a place
+// name may be. Payload values are not validated, so without that test a bookmark key
+// could carry the whole 512 KB. jsonb_each reads the payload once; `payload->key` would
+// decompress it again for every key.
+const LIGHT_PAYLOAD_SQL = sql`COALESCE((
+  SELECT jsonb_object_agg(key, value) FROM jsonb_each(${schema.favorites.payload})
+  WHERE key IN ${[...FAVORITE_LIGHT_KEYS]}
+    AND jsonb_typeof(value) IN ('string', 'number', 'boolean')
+    AND length(value #>> '{}') <= ${MAX_NAME_LEN}
+), '{}')::text`;
 
-// Newest GET_GEOMETRY_KEEP favorites (by updatedAt, id tie-break) keep their
-// stored JSONB; older rows are selected with only FAVORITE_LIGHT_KEYS so Node
-// never buffers a 10k × 512 KB fill on the init-path GET. `fullGeometry` is
-// `?geometry=full` — the cloud archive, gated by GET_SNAPSHOT_MAX_BYTES at the
-// route so this helper is not reached for an oversized dump.
-export async function selectFavoriteSection(db: Db, username: string, fullGeometry: boolean) {
-  const whereUser = eq(schema.favorites.username, username);
-  if (fullGeometry) {
-    return db.select().from(schema.favorites).where(whereUser);
-  }
-
-  const newest = await db
-    .select()
-    .from(schema.favorites)
-    .where(whereUser)
-    .orderBy(desc(schema.favorites.updatedAt), desc(schema.favorites.id))
-    .limit(GET_GEOMETRY_KEEP);
-
-  if (newest.length < GET_GEOMETRY_KEEP) return newest;
-
-  const older = await db
+// Every favorite, newest first. Rows outside wholeIds come back with a light payload.
+export async function selectFavoriteSection(
+  db: Pick<Db, 'select'>,
+  username: string,
+  wholeIds: string[] | 'all',
+): Promise<string> {
+  const { id, payload, updatedAt } = schema.favorites;
+  const rows = await db
     .select({
-      id: schema.favorites.id,
-      username: schema.favorites.username,
-      updatedAt: schema.favorites.updatedAt,
-      payload: sql`${LIGHT_PAYLOAD_SQL}`.as('payload'),
+      ...getTableColumns(schema.favorites),
+      payload:
+        wholeIds === 'all'
+          ? sql<string>`${payload}::text`
+          : sql<string>`CASE WHEN ${inArray(id, wholeIds)} THEN ${payload}::text ELSE ${LIGHT_PAYLOAD_SQL} END`,
     })
     .from(schema.favorites)
-    .where(and(whereUser, notInArray(schema.favorites.id, newest.map((r) => r.id))));
-
-  return [...newest, ...older];
+    .where(eq(schema.favorites.username, username))
+    .orderBy(desc(updatedAt), desc(id));
+  return rowsJson(rows, ['payload']);
 }

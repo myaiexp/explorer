@@ -29,22 +29,31 @@ export const MAX_IMPORT_BODY_BYTES = 5 * 1_048_576;
 // edit.
 export const MAX_ROWS_PER_SECTION = 10_000;
 
-// Newest N visit/history rows on GET /:username keep full polylines; older ones
-// are returned metadata-only so the init-path merge stays bounded. Twin of
+// At most the newest N rows of visits, history and favorites keep their polylines or
+// stored payload on GET /:username; older ones are returned metadata-only (favorites
+// rebuilt from FAVORITE_LIGHT_KEYS) so the init-path merge stays small. Twin of
 // storage.js VISIT_GEOMETRY_KEEP. tests/geometry-keep-parity.test.js fails RED
-// if these drift. The same window applies to favorite payloads:
-// newest N keep the stored JSONB, older ones are rebuilt from FAVORITE_LIGHT_KEYS
-// so a 10k × 512 KB fill cannot be serialized on the default GET. Writes are
-// also bounded by MAX_STORED_BYTES (cloud is still the archive, not a multi-GB
-// one). `?geometry=full` returns stored rows only when they total under
-// GET_SNAPSHOT_MAX_BYTES; otherwise 413.
+// if these drift.
 export const GET_GEOMETRY_KEEP = 50;
 
-// Uncompressed JSON-text budget for `?geometry=full`. Above this, GET 413s
-// rather than JSON-encoding the archive. Default GET never
-// consults this — it uses the keep window. 8 MiB is well under MemoryMax and
-// still covers a small account's archive dump; the client never sends the flag.
+// Uncompressed JSON-text budget for the rows GET /:username returns whole, shared by
+// all sections (lib/snapshot-budget.ts). GET_GEOMETRY_KEEP does not bound them: 50
+// favorites alone may hold 25 MB. Past it the default GET strips rows, and
+// `?geometry=full` answers 413. A 10 km walk's route is under 10 KB, so real accounts
+// reach the row count first.
 export const GET_SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
+
+// Snapshots built at once, for the whole process. The budget above leaves out the
+// metadata of stripped rows and the saved locations, which MAX_STORED_BYTES alone
+// bounds: 10,000 rows of long labels make a 35 MB response, and building twelve
+// of those at once killed the process under the unit's MemoryMax=512M.
+export const GET_SNAPSHOT_CONCURRENCY = 2;
+
+// Requests that may wait for a turn. The largest snapshot takes under a second
+// (22 at once took 9.5 s), so the last one in line is still answered before the
+// browser's 20 s abort. Past it, 503 with this Retry-After.
+export const GET_SNAPSHOT_WAITING = 20;
+export const GET_SNAPSHOT_RETRY_SECONDS = 5;
 
 // GET /:username/archive/:section — the cursor-paged escape hatch for an
 // archive too big for `?geometry=full`. The 413 is the

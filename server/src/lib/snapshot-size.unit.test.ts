@@ -198,7 +198,7 @@ describe('estimateStoredSnapshotBytes result-shape fallbacks', () => {
   it('a 0-byte estimate cannot trip the GET 413 gate', async () => {
     const bytes = await estimateStoredSnapshotBytes(fakeDb([{ bytes: 'nope' }]), 'u');
     expect(bytes).toBe(0);
-    // account-data.ts: if (bytes > GET_SNAPSHOT_MAX_BYTES) return 413
+    // account-snapshot.ts returns null, a 413, past GET_SNAPSHOT_MAX_BYTES
     expect(bytes > GET_SNAPSHOT_MAX_BYTES).toBe(false);
   });
 });

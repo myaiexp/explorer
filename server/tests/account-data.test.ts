@@ -12,6 +12,7 @@ import {
   sendAs,
 } from './helpers.js';
 import { schema } from '../src/db.js';
+import { ARCHIVE_SECTIONS } from '../src/lib/cloud-sections.js';
 import { GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
 installServerLifecycle();
@@ -30,10 +31,7 @@ describe('GET /api/:username', () => {
       history: unknown[];
     };
 
-    expect(body).toHaveProperty('visits');
-    expect(body).toHaveProperty('favorites');
-    expect(body).toHaveProperty('savedLocations');
-    expect(body).toHaveProperty('history');
+    expect(Object.keys(body).sort()).toEqual([...ARCHIVE_SECTIONS].sort());
 
     expect(body.visits).toHaveLength(1);
     expect(body.favorites).toHaveLength(0);

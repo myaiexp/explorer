@@ -31,14 +31,6 @@ describe('cloud-backup section names', () => {
       expect(src).toContain(`body.${name}`);
     }
   });
-
-  it('GET /:username returns every section', () => {
-    const src = readFileSync(join(ROOT, 'server/src/routes/account-data.ts'), 'utf8');
-    const m = src.match(/return c\.json\(\{ ([^}]+) \}\)/);
-    expect(m).toBeTruthy();
-    const keys = m![1].split(',').map((s) => s.trim()).filter(Boolean);
-    expect(new Set(keys)).toEqual(new Set(ARCHIVE_SECTIONS));
-  });
 });
 
 describe('SECTIONS', () => {

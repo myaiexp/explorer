@@ -119,12 +119,18 @@ client's flush worker honours.
   `pg_database_size` at most every 5 s). Past that, new accounts and writes that
   grow a row or an account get 507; reads, deletes and non-growing writes still
   work. See **When storage is full**.
-- Default `GET /api/:username` omits visit/history polylines and favorite route
-  geometry older than the newest 50 (`GET_GEOMETRY_KEEP`). The DB still stores
-  full rows up to `MAX_STORED_BYTES` — cloud is the archive.
-- `?geometry=full` returns the archive only when the account stores under 8 MiB
-  (`GET_SNAPSHOT_MAX_BYTES`); otherwise 413, so Node never JSON-encodes a
-  fill above the dump cap.
+- Default `GET /api/:username` returns every row, but visit/history polylines and
+  whole favorite payloads only for the newest: at most 50 a section
+  (`GET_GEOMETRY_KEEP`) and 8 MiB over all sections (`GET_SNAPSHOT_MAX_BYTES`, split by
+  `src/lib/snapshot-budget.ts`). The DB still stores full rows up to
+  `MAX_STORED_BYTES` — cloud is the archive.
+- `?geometry=full` strips nothing and answers 413 when the account stores more than
+  that same 8 MiB.
+- Both forms copy stored jsonb into the response as text. Parsing it in Node can take
+  over ten times its size: 8 MiB of `{}` in two parallel requests killed the service.
+- Two of these snapshots are built at a time (`GET_SNAPSHOT_CONCURRENCY`) and 20 more
+  requests wait; past that the answer is 503 with `Retry-After`. This is what bounds
+  the metadata of stripped rows, which can reach 35 MB for one account.
 
 ## What a failed request logs
 
