@@ -117,10 +117,12 @@ describe('stepBudgetMinutes', () => {
         expect(km().value).toBe('4.6');
     });
 
-    test('a filled minutes field steps from its own value', () => {
-        type(minutes(), '37');
-        stepBudgetMinutes(5);
-        expect(minutes().value).toBe('42');
-        expect(km().value).toBe('3.5');
-    });
+    // 39 minutes is 3.3 km, which converts back to 40.
+    test.each([['37', '42', '3.5'], ['39', '44', '3.7']])(
+        'a filled minutes field steps from its own value (%s)', (from, to, toKm) => {
+            type(minutes(), from);
+            stepBudgetMinutes(5);
+            expect(minutes().value).toBe(to);
+            expect(km().value).toBe(toKm);
+        });
 });

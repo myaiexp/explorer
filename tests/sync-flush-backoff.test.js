@@ -7,9 +7,10 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, mockFetch, parkRequest, drainFlushPump, flushMicrotasks,
-    expectNextSendAfter, setupAccepted, OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
+    expectNextSendAfter, setupAccepted, accountBody, OUTBOX_KEY, outbox, outboxOf, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 import { abortError } from './helpers/fetch-stub.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -226,5 +227,40 @@ describe('flush pump recovery and single-flight guard', () => {
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
         await drainFlushPump();
         expect(sentRoutes()).toEqual(['PUT /wander/api/rugged-pine-42/visits/uuid-1']);
+    });
+});
+
+// An answer that is not a server fault starts the 1 s, 2 s, 4 s ladder over.
+describe('the backoff ladder starts over', () => {
+    const PUT_UUID_2 = 'PUT /wander/api/rugged-pine-42/visits/uuid-2';
+    const FAULT = { status: 500 };
+
+    // Two faults, then `answer` to the third try of uuid-1.
+    async function climbThenAnswer(answer, routes) {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        installToastStubs();
+        await setupAccepted('rugged-pine-42');
+        mockFetch({ [PUT_UUID_1]: [FAULT, FAULT, answer, FAULT, { status: 204 }], ...routes });
+        window.WanderSync.mutate('visits', 'put', 'uuid-1', { id: 'uuid-1' });
+        await flushMicrotasks();
+        await expectNextSendAfter(1000);
+        await expectNextSendAfter(2000);
+    }
+
+    test('after an entry was dropped', async () => {
+        await climbThenAnswer({ status: 400 }, { [PUT_UUID_2]: [FAULT, { status: 204 }] });
+        window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
+        await flushMicrotasks();
+        await expectNextSendAfter(1000);
+        expect(outbox()).toEqual([]);
+    });
+
+    test('after a refused token, once the page is bound again', async () => {
+        await climbThenAnswer({ status: 401 }, { 'GET /wander/api/rugged-pine-42': accountBody() });
+        await window.WanderSync.init();
+        await flushMicrotasks();
+        await expectNextSendAfter(1000);
+        expect(outbox()).toEqual([]);
     });
 });

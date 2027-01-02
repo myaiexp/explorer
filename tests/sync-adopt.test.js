@@ -67,12 +67,13 @@ describe('WanderSync.init', () => {
         expect(storedSection('walk_visits').map((v) => v.id)).toEqual(['server-1']);
     });
 
-    // init Case 3 (no flag, empty storage, URL + token) — server 500. _token is
-    // set before the fetch; a non-ok GET must reset it to null, stay anonymous,
+    // init Case 3 (no flag, empty storage, URL + token) with a failing GET. _token is
+    // set before the fetch; the failure must reset it to null, stay anonymous,
     // populate nothing, and not throw.
-    test('Case 3: server 500 after the confirm resets token, stays anonymous, populates nothing', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);   // consent to adopt, then fetch 500s
-        await expect(initSync(linkPage({ reply: { status: 500 } }))).resolves.toBeUndefined();
+    test.each([[{ status: 500 }], ['OFFLINE']])('Case 3: %o after the confirm resets token, stays anonymous, populates nothing', async (reply) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(window, 'confirm').mockReturnValue(true);   // consent to adopt, then the fetch fails
+        await expect(initSync(linkPage({ reply }))).resolves.toBeUndefined();
         expect(window.WanderSync.getState()).toMatchObject({ state: 'anonymous', username: null, token: null });
         expect(localStorage.getItem('walk_visits')).toBeNull();
         expect(localStorage.getItem('walk_cloud_backup')).toBeNull();

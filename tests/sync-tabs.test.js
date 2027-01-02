@@ -114,6 +114,15 @@ describe('storage event', () => {
         expect(state().token).toBe('tok-rp42');
     });
 
+    test('a tab that had no account keeps its address, with the route in it', async () => {
+        await initSync({ hash: '#r=shared-route' });
+        okFetch();
+        const replaceState = vi.spyOn(history, 'replaceState');
+        otherTabStores(CREATED_RECORD_JSON);
+        expect(state()).toMatchObject(ACCOUNT_RECORD);
+        expect(replaceState).not.toHaveBeenCalled();
+    });
+
     test('a destroyed instance no longer listens', async () => {
         await initSync();
         const old = window.WanderSync;

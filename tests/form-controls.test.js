@@ -113,6 +113,15 @@ describe('Enter-to-generate', () => {
         expect(generateDestination).toHaveBeenCalled();
     });
 
+    test.each([['Ctrl', { ctrlKey: true }], ['Cmd', { metaKey: true }]])(
+        '%s with another key keeps its own meaning', (_name, modifier) => {
+            globalThis.generateDestination = vi.fn();
+            const e = new KeyboardEvent('keydown', { key: 'c', cancelable: true, ...modifier });
+            document.dispatchEvent(e);
+            expect(generateDestination).not.toHaveBeenCalled();
+            expect(e.defaultPrevented).toBe(false);
+        });
+
     test('plain Enter on document does not generate', () => {
         globalThis.generateDestination = vi.fn();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));

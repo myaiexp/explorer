@@ -204,6 +204,16 @@ describe('renderElevationChart', () => {
         expect(statsText()).toEqual(['10–30 m', '↑ 0 m', '↓ 20 m']);
     });
 
+    test('the line spans the chart from the lowest to the highest point, with the area below it', () => {
+        renderElevationChart([10, 30, 20], '#56B4E9');
+        const svg = container().querySelector('svg');
+        // viewBox 300 × 64, one unit of padding above and below.
+        expect(svg.querySelector('polyline').getAttribute('points'))
+            .toBe('0.0,63.0 150.0,1.0 300.0,32.0');
+        expect(svg.querySelector('path').getAttribute('d'))
+            .toMatch(/^M0,64 .*L150\.0,1\.0 L300\.0,32\.0 L300,64 Z$/);
+    });
+
     test('a flat series still renders (range fallback) with 0 gain and 0 loss', () => {
         renderElevationChart([15, 15, 15], '#E66100');
 
