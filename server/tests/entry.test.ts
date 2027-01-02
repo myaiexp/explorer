@@ -1,7 +1,7 @@
 // The two files systemd executes: src/index.ts (wander-api.service) and
-// src/check-storage.ts (wander-storage-check.service). Both load .env, which is
-// production, and open a pool as they are imported, so dotenv and createDb are
-// mocked here and no import can reach a database.
+// src/check-storage.ts (wander-storage-check.service). Both load .env, which names
+// the database with the real accounts, and open a pool as they are imported, so dotenv
+// and createDb are mocked here and no import can reach a database.
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 
 const mocks = vi.hoisted(() => ({

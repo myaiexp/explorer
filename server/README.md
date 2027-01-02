@@ -23,7 +23,7 @@ machine. `pnpm dev --env-database` opens the database `.env` names instead, whic
 holds real accounts: production on the VPS, a nightly copy of it on a session host.
 `pnpm start` runs the built server on that same `.env` database, with no guard.
 
-`pnpm db:migrate` targets `.env`'s `DATABASE_URL` — production — so it is
+`pnpm db:migrate` targets that same `.env` database, so it is
 guarded (`scripts/db-migrate.ts`): from a worktree it **refuses** a pending
 migration containing a destructive statement (drop, rename, truncate,
 `DELETE FROM`, `SET NOT NULL`, a type change) and points at `deploy`, which runs

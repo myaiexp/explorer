@@ -1,8 +1,9 @@
 // Runs a `pnpm` script from server/scripts as the command line does, with no database.
-// Each script reads server/.env, which is production, and then migrates, serves or drops
-// a database. The decisions are tested in src/lib; the scripts-*.test.ts suites pin that
-// each script acts on the answer it was given. dotenv, pg and the migrator are mocked for
-// whichever suite imports this file, so the suite must import its script dynamically.
+// Each script reads server/.env, which names the database with the real accounts, and then
+// migrates, serves or drops a database. The decisions are tested in src/lib; the
+// scripts-*.test.ts suites pin that each script acts on the answer it was given. dotenv,
+// pg and the migrator are mocked for whichever suite imports this file, so the suite must
+// import its script dynamically.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, vi } from 'vitest';

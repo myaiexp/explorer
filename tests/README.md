@@ -39,7 +39,7 @@ cd server && pnpm db:reset:test   # drop, replay every migration, stamp the jour
 
 The suite never migrates — it assumes the schema is already there. `tests/migrations.test.ts` is what stops that assumption going stale: it compares `drizzle.__drizzle_migrations` in the live test DB against `drizzle/meta/_journal.json` (same tags, same order, same sha256 per `.sql`), so a migration you generated but never applied to `wander_test` fails the suite instead of silently letting it assert against last month's columns.
 
-`db:reset:test` is the fix in both directions — after `pnpm db:generate`, and on a fresh box after `createdb wander_test` (owner `wander`). It goes through `resolveTestDatabaseUrl()`, so the same `_test`-suffix hard-throw that protects the per-test truncate protects the DROP. Plain `pnpm db:migrate` targets `.env`'s `DATABASE_URL` — **production** — and is the deploy chain's job, not a test step.
+`db:reset:test` is the fix in both directions — after `pnpm db:generate`, and on a fresh box after `createdb wander_test` (owner `wander`). It goes through `resolveTestDatabaseUrl()`, so the same `_test`-suffix hard-throw that protects the per-test truncate protects the DROP. Plain `pnpm db:migrate` targets the database `.env` names — **production** on the VPS, a nightly copy of it on a session host — and is the deploy chain's job, not a test step.
 
 ## localStorage is jsdom's, not Node's
 
@@ -72,7 +72,6 @@ Most 1:1 coverage files are `tests/<module>.test.js` (the cloud-backup modules `
 | `index.html` | `page-controls.test.js` (every button on the real page runs the function it should, and that function exists), `no-inline-script.test.js` (nothing the CSP's `script-src` would refuse), `element-ids.test.js` (every id and input name the scripts look up exists on the page) |
 | `app.js` | `app.test.js` (composition-root wiring; not a SCRIPT_DEPS key) |
 | `bbox.js` | `in-finland.test.js` |
-| `export.js` | `export-download.test.js`, `export.test.js` |
 | `history.js`, `favorites.js`, `saved-locations.js` | their own suites, `favorites-list.test.js` (rendered rows), `history-list.test.js` (the list after a save or delete), `saved-locations-malformed-row.test.js`, plus `stale-list-rows.test.js` (clicks on a row after another tab changed the stored list) |
 | `visited.js` | `mark-visited.test.js`, `visited-sync.test.js` (record and undo), `visited-display.test.js` (counter and layer toggle) |
 | `visits-io.js` | `visits-import.test.js`, `visits-import-feedback.test.js` (toasts, reading the file), `export-download.test.js` (export contents, export → import round trip) |

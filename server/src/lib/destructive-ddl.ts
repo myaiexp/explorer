@@ -1,12 +1,12 @@
 // Which migration DDL breaks the code that predates it — pure, no I/O.
 //
-// server/.env aims DATABASE_URL at the production `wander` database and Helm copies
-// that file into every worktree, so `pnpm db:migrate` from a worktree writes PROD's
-// schema while prod still runs master. Additive DDL is safe by construction (the running
-// code ignores a column it doesn't know about); the statements below are not — they
-// remove or narrow a surface the deployed code may still be using, so they must land
-// WITH the code that stopped using it. `src/lib/migrate-guard.ts` turns these findings
-// into a verdict.
+// server/.env names the production `wander` database on the VPS (a nightly copy of it on
+// a session host) and Helm copies that file into every worktree, so `pnpm db:migrate`
+// from a worktree on the VPS writes PROD's schema while prod still runs master. Additive
+// DDL is safe by construction (the running code ignores a column it doesn't know about);
+// the statements below are not — they remove or narrow a surface the deployed code may
+// still be using, so they must land WITH the code that stopped using it.
+// `src/lib/migrate-guard.ts` turns these findings into a verdict.
 //
 // The scan is deliberately conservative in ONE direction only: a false positive costs a
 // migration nothing but a slightly later application (deploy runs drizzle-kit

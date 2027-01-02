@@ -34,10 +34,12 @@ Self-hosted. `index.html` links `fonts/fonts.css?v=__COMMIT__`. The files (`font
 }
 ```
 
-Tinted backgrounds are semantic colours at `0.15` opacity, with no border:
+Badges and the delete button tint their background with a semantic colour at `0.15` opacity, with no border:
 
 - Badges: the badge's own colour (see Badges)
 - Delete button (`.history-delete`) on hover: `rgba(239, 68, 68, 0.15)`, with the `×` in `--error`
+
+The two result-action buttons (`.btn-visited`, `.btn-favorite`) have a border and tint at `0.1` (see Buttons).
 
 Status messages sit over the map, so they use the opaque mixes listed under Notifications instead.
 
@@ -251,6 +253,25 @@ The others have the same border and secondary text colour but `background: none`
 | `.overflow-btn`  | top bar         | 28 × 28px  | `6px`  | `--text`                       |
 | `.link-icon-btn` | result links    | 28 × 28px  | `4px`  | `--accent`                     |
 | `.btn-favorite`  | result actions  | 38px wide  | `6px`  | `#fbbf24`, also while `.active` |
+
+On hover `.icon-btn`, `.link-icon-btn` and `.btn-favorite` also take the hover colour on their border; `.overflow-btn` takes `--text-secondary` there. `.btn-favorite.active` (the destination is a favorite) keeps both, fills the star icon with `#fbbf24` and tints the background `rgba(251, 191, 36, 0.1)`.
+
+**Visited button** — `.btn-visited` is the main result action and fills the row beside `.btn-favorite`. It is a green outline, and solid green once the walk is recorded (`.marked`, set by `syncMarkVisitedBtn` in `result-panel.js`):
+
+```css
+.btn-visited {
+    flex: 1; padding: 8px;
+    background: none;
+    color: var(--success);
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    border-radius: var(--radius);
+    font-size: 13px; font-weight: 600;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.btn-visited:hover:not(:disabled) { background: rgba(34, 197, 94, 0.1); }
+.btn-visited.marked { background: var(--success); color: #fff; border-color: var(--success); }
+.btn-visited:disabled { opacity: 0.5; cursor: not-allowed; }
+```
 
 **Action row** — primary + ghost side by side:
 

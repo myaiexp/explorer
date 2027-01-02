@@ -1,10 +1,11 @@
 // May this `pnpm db:migrate` run? Pure — no I/O, no DB, no git, no clock.
 //
-// server/.env points DATABASE_URL at the production `wander` database, and Helm copies
-// that file verbatim into every worktree. So `drizzle-kit migrate` from a worktree
-// rewrites PROD's schema while prod still runs whatever is on master — a DROP applied
-// here breaks the deployed code and stays broken until that branch deploys. helm lived
-// this on 2026-08-22: four columns gone from a worktree, 25 minutes of HTTP 500.
+// server/.env names the `wander` database with the real accounts (production on the VPS,
+// a nightly copy of it on a session host), and Helm copies that file verbatim into every
+// worktree. So `drizzle-kit migrate` from a worktree on the VPS rewrites PROD's schema
+// while prod still runs whatever is on master — a DROP applied there breaks the deployed
+// code and stays broken until that branch deploys. helm lived this on 2026-08-22: four
+// columns gone from a worktree, 25 minutes of HTTP 500.
 //
 // No new pipeline is needed: deploy ALREADY runs `pnpm drizzle-kit migrate`
 // in ~/Projects/wander/server after its push, straight after the build. So
@@ -82,10 +83,10 @@ export function renderRefusal(
   lines.push('');
   lines.push(`✖  pnpm db:migrate refused: pending migrations contain destructive DDL and ${where}.`);
   lines.push('');
-  lines.push("   server/.env aims DATABASE_URL at the PRODUCTION wander database, and Helm copies");
-  lines.push('   it into every worktree — so migrating from here rewrites prod\'s schema while prod');
-  lines.push('   still runs the code on master. The dropped surface goes out from under it and stays');
-  lines.push('   that way until this branch deploys.');
+  lines.push('   server/.env names the wander database with the real accounts. On the VPS that is');
+  lines.push('   PRODUCTION: migrating from here rewrites its schema while it still runs the code on');
+  lines.push('   master, and the dropped surface stays gone until this branch deploys. On a session');
+  lines.push('   host it is a nightly copy, and the next refresh undoes the migration.');
   lines.push('');
 
   for (const m of offenders) {
