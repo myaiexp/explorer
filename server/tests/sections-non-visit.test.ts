@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
+  insertFavorite,
   insertTrip,
   installServerLifecycle,
   MISSING_ACCOUNT,
@@ -34,7 +35,7 @@ describe('favorites', () => {
   test('DELETE removes favorite', async () => {
     const account = await createTestAccount();
     const id = 'fav-del-1';
-    await db.insert(schema.favorites).values({ id, username: account.username, payload: { name: 'X' } });
+    await insertFavorite(account.username, id);
     const res = await sendAs(account, 'DELETE', `/favorites/${id}`);
     expect(res.status).toBe(204);
     const rows = await db.select().from(schema.favorites).where(eq(schema.favorites.id, id));
@@ -51,10 +52,9 @@ describe('favorites', () => {
     expect(res.status).toBe(401);
   });
 
-  // buildRow uses `body.payload !== undefined ? body.payload : body` — a wrapper
-  // key is optional, and its absence is a deliberate passthrough (the client PUTs
-  // the favorite object directly; see toggleFavorite). Pin both branches
-  // so a refactor can't silently change what gets persisted.
+  // validateFavoriteRow (src/lib/validate-rows.ts) stores the value under the payload
+  // key when the key is present, and rejects null there. Without the key it stores the
+  // whole body, because the client PUTs the favorite object directly (toggleFavorite).
   test('PUT favorites with a { payload } wrapper stores the wrapped value', async () => {
     const account = await createTestAccount();
     const id = 'fav-wrap';

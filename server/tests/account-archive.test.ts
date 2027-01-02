@@ -5,6 +5,7 @@ import {
   createTestAccount,
   dayStamp,
   db,
+  insertFavorite,
   insertTrip,
   installServerLifecycle,
   sendAs,
@@ -173,8 +174,8 @@ describe('GET /api/:username/archive/:section', () => {
   test('paginates favorites and savedLocations on updatedAt', async () => {
     const account = await createTestAccount();
     for (let i = 0; i < 3; i++) {
-      await db.insert(schema.favorites).values({
-        id: `f-${i}`, username: account.username, payload: { name: `p${i}` }, updatedAt: new Date(dayStamp(i)),
+      await insertFavorite(account.username, `f-${i}`, {
+        payload: { name: `p${i}` }, updatedAt: new Date(dayStamp(i)),
       });
       await db.insert(schema.savedLocations).values({
         id: `s-${i}`, username: account.username, label: `l${i}`, value: `v${i}`, updatedAt: new Date(dayStamp(i)),
@@ -205,9 +206,7 @@ describe('GET /api/:username/archive/:section', () => {
     const account = await createTestAccount();
     const updatedAt = sql`'2026-01-01T00:00:00.123456Z'::timestamptz`;
     for (const n of ['a', 'b', 'c', 'd']) {
-      await db.insert(schema.favorites).values({
-        id: `f-${n}`, username: account.username, payload: { name: n }, updatedAt,
-      });
+      await insertFavorite(account.username, `f-${n}`, { payload: { name: n }, updatedAt });
       await db.insert(schema.savedLocations).values({
         id: `s-${n}`, username: account.username, label: n, value: n, updatedAt,
       });

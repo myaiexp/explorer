@@ -1,8 +1,13 @@
 // GET /:username favorite-payload keep window + geometry=full size cap
 import { describe, test, expect } from 'vitest';
-import { sql } from 'drizzle-orm';
-import { createTestAccount, dayStamp, db, installServerLifecycle, sendAs } from './helpers.js';
-import { schema } from '../src/db.js';
+import {
+  createTestAccount,
+  dayStamp,
+  insertFavorite,
+  installServerLifecycle,
+  seedFatFavorites,
+  sendAs,
+} from './helpers.js';
 import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
 
 installServerLifecycle();
@@ -21,20 +26,6 @@ const FAT_PAYLOAD = {
 const SMALL_BLOB = 'x'.repeat(1_000);
 const SMALL_PAYLOAD = { ...FAT_PAYLOAD, blob: SMALL_BLOB };
 
-async function insertFavoriteWithPayload(
-  username: string,
-  id: string,
-  payload: Record<string, unknown>,
-  updatedAt: string,
-): Promise<void> {
-  await db.insert(schema.favorites).values({
-    id,
-    username,
-    payload,
-    updatedAt: new Date(updatedAt),
-  });
-}
-
 describe('GET /api/:username favorite payload budget', () => {
   test('light keys are bookmark scalars — no route geometry, no catch-all blob', () => {
     expect(FAVORITE_LIGHT_KEYS).toContain('destLat');
@@ -47,7 +38,7 @@ describe('GET /api/:username favorite payload budget', () => {
     const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 2;
     for (let i = 0; i < total; i++) {
-      await insertFavoriteWithPayload(account.username, `f-geo-${i}`, SMALL_PAYLOAD, dayStamp(i));
+      await insertFavorite(account.username, `f-geo-${i}`, { payload: SMALL_PAYLOAD, updatedAt: new Date(dayStamp(i)) });
     }
 
     const res = await sendAs(account, 'GET', '');
@@ -69,8 +60,8 @@ describe('GET /api/:username favorite payload budget', () => {
 
   test('a few favorites within both the row window and the byte budget keep every payload', async () => {
     const account = await createTestAccount();
-    await insertFavoriteWithPayload(account.username, 'f-few-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
-    await insertFavoriteWithPayload(account.username, 'f-few-2', FAT_PAYLOAD, '2026-04-02T10:00:00.000Z');
+    await insertFavorite(account.username, 'f-few-1', { payload: FAT_PAYLOAD, updatedAt: new Date('2026-04-01T10:00:00.000Z') });
+    await insertFavorite(account.username, 'f-few-2', { payload: FAT_PAYLOAD, updatedAt: new Date('2026-04-02T10:00:00.000Z') });
 
     const res = await sendAs(account, 'GET', '');
     const body = await res.json() as { favorites: Array<{ payload: Record<string, unknown> }> };
@@ -80,7 +71,7 @@ describe('GET /api/:username favorite payload budget', () => {
 
   test('?geometry=full with a small account still returns every favorite payload', async () => {
     const account = await createTestAccount();
-    await insertFavoriteWithPayload(account.username, 'f-full-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
+    await insertFavorite(account.username, 'f-full-1', { payload: FAT_PAYLOAD, updatedAt: new Date('2026-04-01T10:00:00.000Z') });
 
     const res = await sendAs(account, 'GET', '?geometry=full');
     expect(res.status).toBe(200);
@@ -91,12 +82,8 @@ describe('GET /api/:username favorite payload budget', () => {
 
   test('?geometry=full returns 413 when stored jsonb exceeds GET_SNAPSHOT_MAX_BYTES', async () => {
     const account = await createTestAccount();
-    // 25 × ~400 KB uncompressed JSON > 8 MiB, without going through drizzle row-by-row.
-    await db.execute(sql`
-      INSERT INTO favorites (id, username, payload)
-      SELECT 'fat-' || g::text, ${account.username}, jsonb_build_object('blob', repeat('x', 400000))
-      FROM generate_series(1, 25) AS g
-    `);
+    // 25 × ~400 KB uncompressed JSON > 8 MiB.
+    await seedFatFavorites(account.username, 25, 400_000);
 
     const res = await sendAs(account, 'GET', '?geometry=full');
     expect(res.status).toBe(413);

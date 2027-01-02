@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { getTableName, sql } from 'drizzle-orm';
 import {
   db,
+  insertFavorite,
   installServerLifecycle,
   makeVisit,
   sendAs,
@@ -73,7 +74,7 @@ describe('accounts from one address', () => {
 
   test('can still shrink a row past the budget, but not grow it', async () => {
     const account = await accountFrom('203.0.113.5');
-    await db.insert(schema.favorites).values({ id: 'a', username: account.username, payload: favorite(30_000) });
+    await insertFavorite(account.username, 'a', { payload: favorite(30_000) });
     expect(await putStatus(account, 'a', 31_000)).toBe(409);
     expect(await putStatus(account, 'a', 29_000)).toBe(204);
   });
@@ -131,7 +132,7 @@ describe('growth on disk that the text length does not show', () => {
 
   test('an import cannot ratchet past the budget through jsonb that outgrows its text', async () => {
     const account = await accountFrom('203.0.113.5');
-    await db.insert(schema.favorites).values({ id: 'a', username: account.username, payload: bulkyNumbers(4_000) });
+    await insertFavorite(account.username, 'a', { payload: bulkyNumbers(4_000) });
     const favorites = ['a', 'b', 'c'].map((id) => ({ id, payload: bulkyNumbers(4_000) }));
     expect((await send(account, 'POST', '/import', { favorites })).status).toBe(409);
     expect(await db.select().from(schema.favorites)).toHaveLength(1);
@@ -140,10 +141,8 @@ describe('growth on disk that the text length does not show', () => {
   test('an import of the same compressible data lands even past the budget', async () => {
     const account = await accountFrom('203.0.113.5');
     const other = await accountFrom('203.0.113.5');
-    await db.insert(schema.favorites).values([
-      { id: 'a', username: account.username, payload: repeats(40_000) },
-      { id: 'a', username: other.username, payload: favorite(30_000) },
-    ]);
+    await insertFavorite(account.username, 'a', { payload: repeats(40_000) });
+    await insertFavorite(other.username, 'a', { payload: favorite(30_000) });
     const res = await send(account, 'POST', '/import', { favorites: [{ id: 'a', payload: repeats(40_000) }] });
     expect(res.status).toBe(204);
   });
@@ -170,7 +169,7 @@ describe('import', () => {
 
   test('that shrinks the account lands even past the budget', async () => {
     const account = await accountFrom('203.0.113.5');
-    await db.insert(schema.favorites).values({ id: 'a', username: account.username, payload: favorite(40_000) });
+    await insertFavorite(account.username, 'a', { payload: favorite(40_000) });
     const res = await send(account, 'POST', '/import', { favorites: [{ id: 'a', payload: favorite(30_000) }] });
     expect(res.status).toBe(204);
   });

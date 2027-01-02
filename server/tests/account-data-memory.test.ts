@@ -2,7 +2,16 @@
 import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { createTestAccount, db, installServerLifecycle, insertTrip, insertTripsSql, sendAs } from './helpers.js';
+import {
+  createTestAccount,
+  db,
+  insertFavorite,
+  insertTrip,
+  insertTripsSql,
+  installServerLifecycle,
+  seedFatFavorites,
+  sendAs,
+} from './helpers.js';
 import { schema } from '../src/db.js';
 import { GET_SNAPSHOT_MAX_BYTES } from '../src/lib/limits.js';
 import { accountDataRoutes } from '../src/routes/account-data.js';
@@ -14,17 +23,6 @@ interface Snapshot {
   visits: TripRow[];
   history: TripRow[];
   favorites: Array<{ id: string; payload: Record<string, unknown> }>;
-}
-
-// `count` favorites of `bytes` blob characters each; fat-1 is the newest.
-async function seedFatFavorites(username: string, count: number, bytes: number): Promise<void> {
-  await db.execute(sql`
-    INSERT INTO favorites (id, username, payload, updated_at)
-    SELECT 'fat-' || g, ${username},
-           jsonb_build_object('destLat', 60, 'destName', 'Park', 'blob', repeat('x', ${bytes}::int)),
-           timestamptz '2026-06-01' - g * interval '1 day'
-    FROM generate_series(1, ${count}::int) AS g
-  `);
 }
 
 // `count` trips of 50,000 coordinate pairs (about 850 KB of jsonb text); fat-1 is the newest.
@@ -95,9 +93,7 @@ describe('GET /api/:username byte budget', () => {
   test('a light favorite carries only short scalars, whatever its bookmark keys hold', async () => {
     const account = await createTestAccount();
     await seedFatFavorites(account.username, 50, 10);
-    await db.insert(schema.favorites).values({
-      id: 'old',
-      username: account.username,
+    await insertFavorite(account.username, 'old', {
       updatedAt: new Date('2020-01-01'),
       payload: {
         destLat: 60.2, tripMode: 'round', routeDuration: null,
@@ -118,10 +114,7 @@ describe('GET /api/:username copies stored jsonb without parsing it', () => {
 
   test.each(['', '?geometry=full'] as const)('GET %s', async (query) => {
     const account = await createTestAccount();
-    await db.execute(sql`
-      INSERT INTO favorites (id, username, payload)
-      VALUES ('f', ${account.username}, ${`{"n": ${EXACT}}`}::jsonb)
-    `);
+    await insertFavorite(account.username, 'f', { payload: sql`${`{"n": ${EXACT}}`}::jsonb` });
     for (const table of [schema.visits, schema.history]) {
       await insertTripsSql(table, account.username, 1, {
         id: 't', routeCoords: `[${EXACT}]`, returnRouteCoords: `[${EXACT}]`,
