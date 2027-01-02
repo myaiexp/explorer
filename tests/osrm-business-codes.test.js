@@ -30,6 +30,16 @@ describe('OSRM business codes are not an outage', () => {
         expect(globalThis.isSelfHostedDown()).toBe(false);
     });
 
+    test('a table refused inside a 200 rejects without latching or asking public', async () => {
+        const fetch = installOsrmBackendFetch({
+            selfHosted: () => jsonResponse({ code: 'NoTable' }),
+        });
+        await expect(globalThis.screeningTableFn({ lat: 62, lng: 25 }, [{ lat: 62.1, lng: 25.1 }]))
+            .rejects.toThrow('NoTable');
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(globalThis.isSelfHostedDown()).toBe(false);
+    });
+
     test('a 500 is an outage even when its body holds an OSRM code', async () => {
         const fetch = installOsrmBackendFetch({
             selfHosted: () => jsonResponse({ code: 'NoRoute' }, { status: 500 }),

@@ -128,6 +128,13 @@ describe('row contents', () => {
         expectServerAccepts('favorites', out.upload);
     });
 
+    test('favorites: an unnamed place, saved with null fields, is uploaded', () => {
+        const row = { id: 'v1', destLat: 62.3, destLng: 25.3, destName: null, routeCoords: null };
+        const out = prepare('favorites', [row]);
+        expect(out).toMatchObject({ upload: [row], skipped: 0 });
+        expectServerAccepts('favorites', out.upload);
+    });
+
     test('favorites: a payload exactly at the size cap is uploaded', () => {
         const row = { id: 'f', destName: '' };
         row.destName = 'x'.repeat(MAX_FAVORITE_PAYLOAD_LEN - JSON.stringify(row).length);
@@ -221,6 +228,12 @@ describe('settleRows after a change', () => {
             ([a, b]) => [{ ...a, label: 'edited' }, b]);
         expect(out.local.map((row) => row.id)).toEqual(['a', out.ids[1]]);
         expect(out).toMatchObject({ puts: ['a'], deletes: [] });
+    });
+
+    test('a second copy of an uploaded row is put under an id of its own', () => {
+        const out = change([place('A', { id: 'a' })], ([a]) => [a, { ...a }]);
+        expect(out.local.map((row) => row.id)).toEqual(['a', expect.stringMatching(UUID)]);
+        expect(out).toMatchObject({ puts: [out.local[1].id], deletes: [] });
     });
 
     test('removing one of two identical rows deletes one', () => {

@@ -162,6 +162,14 @@ describe('WanderSync.requestConsent', () => {
         expect(result).toBe('accepted');
     });
 
+    test('cancelling that dialog is remembered, so the next save does not ask again', async () => {
+        seedSync();
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
+        await expect(window.WanderSync.requestConsent()).resolves.toBe('declined');
+        expect(window.WanderSync.getState().state).toBe('declined');
+        expect(consentRecord()).toEqual({ state: 'declined' });
+    });
+
     test('uses WanderSyncUI.showConsentToast when registered', async () => {
         seedSync();
         window.WanderSyncUI = {

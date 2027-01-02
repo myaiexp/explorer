@@ -52,6 +52,27 @@ describe('WanderSync.deleteAccount', () => {
         expect(replaceSpy).toHaveBeenCalledWith(null, '', '/wander/');
     });
 
+    test('a 401 disconnects a device whose record has no token', async () => {
+        await initSync({
+            stored: { walk_cloud_backup: JSON.stringify({ state: 'accepted', username: 'rugged-pine-42' }) },
+            routes: { 'DELETE /wander/api/rugged-pine-42': { status: 401 } },
+        });
+        await expect(window.WanderSync.deleteAccount()).resolves.toBe('disconnected');
+        expect(window.WanderSync.getState().state).toBe('anonymous');
+        expect(localStorage.getItem('walk_cloud_backup')).toBeNull();
+    });
+
+    test('a 401 that arrives after another tab disconnected is reported as disconnected', async () => {
+        await setupAccepted('rugged-pine-42');
+        const { started, release } = parkRequest({ method: 'DELETE' });
+        const deleting = window.WanderSync.deleteAccount();
+        await started;
+        localStorage.removeItem('walk_cloud_backup');
+        release({ status: 401 });
+        await expect(deleting).resolves.toBe('disconnected');
+        expect(window.WanderSync.getState().state).toBe('anonymous');
+    });
+
     test('a 401 to the token of a link still being loaded keeps the stored account', async () => {
         // An account switch holds the new link's token while it downloads, so the
         // refusal says nothing about the account in the record.

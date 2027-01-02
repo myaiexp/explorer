@@ -126,6 +126,15 @@ describe('findBestLoop', () => {
         expect(best.overlap).toBeNull();
     });
 
+    test.each(['outbound', 'return'])('a candidate whose %s leg alone failed is passed over, not fatal', async (leg) => {
+        const pool = [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }];
+        globalThis.buildJunctionLoop
+            .mockResolvedValueOnce({ ...usable(null), [leg]: null })
+            .mockResolvedValueOnce(usable(0.1));
+        const best = await globalThis.findBestLoop(60, 24, opts(pool));
+        expect(best.dest).toBe(pool[1]);
+    });
+
     test('empty pool builds nothing and returns null', async () => {
         const best = await globalThis.findBestLoop(60, 24, opts([]));
         expect(globalThis.buildJunctionLoop).not.toHaveBeenCalled();

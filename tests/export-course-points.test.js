@@ -27,12 +27,14 @@ async function exportedCues(session) {
     return encode.mock.calls[0][0].coursePoints.map((cue) => [cue.name, cue.index]);
 }
 
+let download;
+
 beforeEach(() => {
     vi.restoreAllMocks();
     installToastStubs();
     document.body.innerHTML = '<div id="fitModal"></div>';
     globalThis.fetchElevations = vi.fn(() => Promise.resolve(null));
-    installDownloadStub();
+    download = installDownloadStub();
 });
 
 describe('turn cues on a round trip that comes back along the same street', () => {
@@ -62,4 +64,14 @@ describe('turn cues on a round trip that comes back along the same street', () =
             returnRouteSteps: [step('depart', '', C, 1), step('turn', 'right', B, 1), step('arrive', '', A, 0)],
         })).toEqual([['turn right', 1]]);
     });
+});
+
+test('a one-way walk, which has no return leg at all, is exported with its own cues', async () => {
+    expect(await exportedCues({
+        routeCoords: [A, B, C],
+        routeSteps: [step('depart', '', A, 1), step('turn', 'left', B, 1), step('arrive', '', C, 0)],
+        returnRouteCoords: null,
+        returnRouteSteps: null,
+    })).toEqual([['turn left', 1]]);
+    expect(download.name).toBe('park.fit');
 });

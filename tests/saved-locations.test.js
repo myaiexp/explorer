@@ -94,6 +94,22 @@ describe('toggleSaveLocation: add/remove round trip', () => {
   });
 });
 
+test('a second address is saved next to the first, and removed without it', () => {
+  const home = { id: 'home', label: 'Home', value: 'Jyväskylä' };
+  localStorage.setItem(SAVED_LOCATIONS_KEY, JSON.stringify([home]));
+  document.getElementById('location').value = 'Tampere';
+  window.updateSaveLocationBtn();
+  expect(starFill()).toBe('none');
+
+  window.toggleSaveLocation();
+  expect(storedSection(SAVED_LOCATIONS_KEY).map((row) => row.value)).toEqual(['Jyväskylä', 'Tampere']);
+  expect(deleteCalls).toEqual([]);
+
+  window.toggleSaveLocation();
+  expect(storedSection(SAVED_LOCATIONS_KEY)).toEqual([home]);
+  expect(deleteCalls).toEqual([{ section: 'savedLocations', id: 'sl-new' }]);
+});
+
 test('deleting the location in the input from the list unfills the star', () => {
   document.getElementById('location').value = 'Jyväskylä';
   window.toggleSaveLocation();

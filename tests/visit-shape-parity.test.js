@@ -167,6 +167,8 @@ describe('shared date vectors', () => {
         ['minutes only, no zone', '2026-04-27T10:00', true],
         ['the timestamptz text the API sends back', '2026-04-27 10:00:00.123+00', true],
         ['leap day', '2024-02-29T00:00:00Z', true],
+        ['month 13', '2026-13-01', false],
+        ['hour 25', '2026-04-27T25:00:00Z', false],
         // Everything below Date.parse accepts in V8, and Postgres refuses.
         ['30 February', '2026-02-30', false],
         ['30 February with a time', '2026-02-30T10:00:00Z', false],

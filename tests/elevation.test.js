@@ -81,7 +81,7 @@ describe('fetchElevations', () => {
     // route over 100 vertices. The cap is a hard API limit, so it is pinned here
     // across the whole shape of n rather than at one sample length.
     test.each([100, 101, 161, 199, 200, 201, 397, 500, 3000, 16000])(
-        'a %i-vertex route sends at most 100 coordinates to Open-Meteo',
+        'a %i-vertex route sends at most 100 coordinates to Open-Meteo, its last one included',
         async (n) => {
             const long = Array.from({ length: n }, (_, i) => [60 + i * 0.001, 24.9]);
             const fetchMock = installElevationFetch();
@@ -90,6 +90,7 @@ describe('fetchElevations', () => {
             const { lats, lngs } = sentPoints(fetchMock);
             expect(lats.length).toBeLessThanOrEqual(100);
             expect(lngs).toHaveLength(lats.length);
+            expect(lats.at(-1)).toBe(long.at(-1)[0].toFixed(4));
         },
     );
 
@@ -207,11 +208,20 @@ describe('renderElevationChart', () => {
     test('the line spans the chart from the lowest to the highest point, with the area below it', () => {
         renderElevationChart([10, 30, 20], '#56B4E9');
         const svg = container().querySelector('svg');
-        // viewBox 300 × 64, one unit of padding above and below.
+        // One unit of padding above and below.
+        expect(svg.getAttribute('viewBox')).toBe('0 0 300 64');
         expect(svg.querySelector('polyline').getAttribute('points'))
             .toBe('0.0,63.0 150.0,1.0 300.0,32.0');
         expect(svg.querySelector('path').getAttribute('d'))
             .toMatch(/^M0,64 .*L150\.0,1\.0 L300\.0,32\.0 L300,64 Z$/);
+    });
+
+    test('the area is filled with a gradient in the route color', () => {
+        renderElevationChart([10, 30, 20], '#56B4E9');
+        const svg = container().querySelector('svg');
+        const [, id] = svg.querySelector('path').getAttribute('fill').match(/^url\(#(.+)\)$/);
+        const gradient = svg.querySelector(`[id="${id}"]`);
+        expect([...gradient.children].map((stop) => stop.getAttribute('stop-color'))).toEqual(['#56B4E9', '#56B4E9']);
     });
 
     test('a flat series still renders (range fallback) with 0 gain and 0 loss', () => {

@@ -70,8 +70,12 @@ describe('pickBetterLoop', () => {
         expect(picked.overlap).toBe(1);
     });
 
-    test('only B ok → B', () => {
-        const picked = globalThis.pickBetterLoop(null, null, shared, far);
+    test.each([
+        ['', null, null],
+        [', even if A has a leftover way out', shared, null],
+        [', even if A has a leftover way back', null, shared],
+    ])('only B ok → B%s', (_leftover, outA, backA) => {
+        const picked = globalThis.pickBetterLoop(outA, backA, shared, far);
         expect(picked.outbound).toBe(shared);
         expect(picked.return).toBe(far);
         expect(picked.overlap).toBe(0);

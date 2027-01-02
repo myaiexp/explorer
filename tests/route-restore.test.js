@@ -67,6 +67,7 @@ describe('restoreResult — re-display must not persist', () => {
     expect(args.outbound.distance).toBe(3000);
     expect(args.ret.distance).toBe(3000);
     expect(args.outbound.coords).toEqual([[62.1, 25.7], [62.2, 25.8]]);
+    expect(args.ret.coords).toEqual([[62.2, 25.8], [62.1, 25.7]]);
   });
 
   test('forwards entry.poiCategory so restore does not inherit the live form', () => {
@@ -109,15 +110,20 @@ describe('restoreResult — re-display must not persist', () => {
     expect(shownTotals()).toMatchObject({ totalWalkKm: 6, estimated: false });
   });
 
-  test('a one-way entry with no return geometry keeps a null return leg', () => {
+  test.each([
+    ['saved on this device', { routeDistance: 6 }],
+    ['from the cloud, which stores only the total', { routeDistance: undefined }],
+  ])('a one-way entry %s keeps a null return leg', (_source, stored) => {
     restoreResult(sampleEntry({
       tripMode: 'one-way',
       returnRouteCoords: null,
       returnRouteDistance: undefined,
       returnRouteDuration: undefined,
+      ...stored,
     }));
 
     expect(displayRouteCalls[0].ret).toBeNull();
+    expect(shownTotals()).toMatchObject({ totalWalkKm: 6, estimated: false });
   });
 
   test('entries with no stored coords still re-display without persisting', () => {
