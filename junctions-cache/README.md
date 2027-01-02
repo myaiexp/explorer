@@ -52,7 +52,7 @@ pnpm typecheck       # tsc over src + tests via tsconfig.test.json
 
 `post(fetch, path, body, { raw, headers, client })` is the one POST helper; `client` is the TCP peer address, for tests with more than one client. `expectBudget(limit, send)` checks that a route answers exactly `limit` 200s and then a 429; `spendBudget(count, send, status)` is the first half alone, for a test that ends some other way.
 
-The suites that call `cache.ts` directly load it with `loadFresh` from `tests/helpers/cache-fixtures.ts`; the `cache*.test.ts` files leave fake timers off so the persistence tests can drive the real debounce.
+The suites that call `cache.ts` directly load it with `loadFresh` from `tests/helpers/cache-fixtures.ts`, which is also the one place the tests write the on-disk snapshot format and a bbox cache key (`snapshotFile`, `snapshotKeys`, `BBOX_KEY`); the `cache*.test.ts` files leave fake timers off so the persistence tests can drive the real debounce.
 
 ## Abuse controls
 

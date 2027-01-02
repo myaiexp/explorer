@@ -1,12 +1,11 @@
 // @vitest-environment node
 // Tests for the store bounds in junctions-cache/src/cache-store.ts — the entry and point caps, and pruning on load.
-// Node env (not the repo-root jsdom default): these tests use node:fs, which
+// Node env (not the repo-root jsdom default): the snapshot helpers use node:fs, which
 // jsdom stubs out under vite7.
 
 import { describe, test, expect, vi } from 'vitest';
-import { writeFileSync, readFileSync } from 'node:fs';
 import { installIsolatedLifecycle, tmpCacheFile } from './helpers/isolated-app.js';
-import { BBOX, CLIENT, loadFresh, waitFor } from './helpers/cache-fixtures.js';
+import { BBOX, BBOX_KEY, CLIENT, loadFresh, snapshotFile, snapshotKeys, waitFor } from './helpers/cache-fixtures.js';
 
 // Mock the Overpass boundary so these tests are deterministic and never hit the
 // network. Mock log to keep test output clean and to assert the prune event.
@@ -121,14 +120,10 @@ describe('max-points cap (oldest-first eviction)', () => {
 
 describe('loadCache pruning (TTL + cap on the snapshot)', () => {
     test('drops entries past the TTL on load, keeps fresh ones, and shrinks the file', async () => {
-        const file = tmpCacheFile();
-        const freshKey = 'c|60.000,24.000,61.000,25.000|default';
-        const staleKey = 'c|10.000,10.000,11.000,11.000|default';
-        const now = Date.now();
-        writeFileSync(file, JSON.stringify({
-            [freshKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: now },
-            [staleKey]: { junctions: [{ lat: 10.5, lng: 10.5 }], cachedAt: now - 40 * 24 * 60 * 60 * 1000 }, // 40d old
-        }));
+        const file = snapshotFile({
+            [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }] },
+            stale: { junctions: [{ lat: 10.5, lng: 10.5 }], cachedAt: Date.now() - 40 * 24 * 60 * 60 * 1000 }, // 40d old
+        });
         const { cache, log } = await loadFresh(file);
 
         await cache.loadCache();
@@ -136,20 +131,17 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         expect(cache.cacheSize()).toBe(1);            // stale one pruned in memory
         expect(log).toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_pruned_on_load', pruned: 1 }));
         // The debounced save shrinks the on-disk snapshot to just the fresh key.
-        await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === 1);
-        expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([freshKey]);
+        await waitFor(() => snapshotKeys(file).length === 1);
+        expect(snapshotKeys(file)).toEqual([BBOX_KEY]);
     });
 
     test('enforces the point budget on load, keeping the newest by cachedAt', async () => {
         process.env.CACHE_MAX_POINTS = '3';
-        const file = tmpCacheFile();
         const now = Date.now();
-        const oldKey = 'c|10.000,10.000,11.000,11.000|default';
-        const newKey = 'c|60.000,24.000,61.000,25.000|default';
-        writeFileSync(file, JSON.stringify({
-            [oldKey]: { junctions: [{ lat: 10, lng: 10 }, { lat: 10.1, lng: 10.1 }], cachedAt: now - 1000 },
-            [newKey]: { junctions: [{ lat: 60.5, lng: 24.5 }, { lat: 60.6, lng: 24.6 }], cachedAt: now },
-        }));
+        const file = snapshotFile({
+            older: { junctions: [{ lat: 10, lng: 10 }, { lat: 10.1, lng: 10.1 }], cachedAt: now - 1000 },
+            [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }, { lat: 60.6, lng: 24.6 }], cachedAt: now },
+        });
         const { cache } = await loadFresh(file);
 
         await cache.loadCache();
@@ -157,19 +149,16 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         expect(cache.cacheSize()).toBe(1);
         const r = await cache.getJunctions(CLIENT, BBOX, 'default');
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }, { lat: 60.6, lng: 24.6 }] });
-        await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === 1);
+        await waitFor(() => snapshotKeys(file).length === 1);
     });
 
     test('enforces the entry cap on load, keeping the newest by cachedAt', async () => {
         process.env.CACHE_MAX_ENTRIES = '1';
-        const file = tmpCacheFile();
         const now = Date.now();
-        const oldKey = 'c|10.000,10.000,11.000,11.000|default';
-        const newKey = 'c|60.000,24.000,61.000,25.000|default';
-        writeFileSync(file, JSON.stringify({
-            [oldKey]: { junctions: [{ lat: 10.5, lng: 10.5 }], cachedAt: now - 1000 },
-            [newKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: now },
-        }));
+        const file = snapshotFile({
+            older: { junctions: [{ lat: 10.5, lng: 10.5 }], cachedAt: now - 1000 },
+            [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: now },
+        });
         const { cache } = await loadFresh(file);
 
         await cache.loadCache();
@@ -180,13 +169,11 @@ describe('loadCache pruning (TTL + cap on the snapshot)', () => {
         expect(r).toEqual({ cache: 'hit', points: [{ lat: 60.5, lng: 24.5 }] });
         // Drain the prune-on-load save (real timer) so its debounced write can't
         // leak past this test into a later one.
-        await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === 1);
+        await waitFor(() => snapshotKeys(file).length === 1);
     });
 
     test('a snapshot fully within the TTL and cap is not pruned (no cache_pruned_on_load)', async () => {
-        const file = tmpCacheFile();
-        const key = 'c|60.000,24.000,61.000,25.000|default';
-        writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
+        const file = snapshotFile({ [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }] } });
         const { cache, log } = await loadFresh(file);
 
         await cache.loadCache();
@@ -206,16 +193,15 @@ describe('the default caps', () => {
         ['1,000,000 points', [1, 999_999, 1], 2],
     ])('are %s', async (_name, sizes, kept) => {
         const now = Date.now();
-        const file = tmpCacheFile();
-        writeFileSync(file, JSON.stringify(Object.fromEntries(sizes.map((size, i) => (
-            [`entry ${i}`, { junctions: zeros(size), cachedAt: now - i }])))));
+        const file = snapshotFile(Object.fromEntries(sizes.map((size, i) => (
+            [`entry ${i}`, { junctions: zeros(size), cachedAt: now - i }]))));
         const { cache, log } = await loadFresh(file);
 
         await cache.loadCache();
 
         expect(cache.cacheSize()).toBe(kept);
         // Drain the prune-on-load save, so its write cannot outlive the temp dir.
-        await waitFor(() => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length === kept);
+        await waitFor(() => snapshotKeys(file).length === kept);
         expect(log).toHaveBeenCalledWith('INFO', expect.objectContaining({ event: 'cache_pruned_on_load', pruned: 1 }));
     });
 });

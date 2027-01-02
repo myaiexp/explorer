@@ -7,7 +7,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { chmodSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { installIsolatedLifecycle, tmpCacheFile, tmpDir } from './helpers/isolated-app.js';
-import { BBOX, CLIENT, loadFresh, waitFor } from './helpers/cache-fixtures.js';
+import { BBOX, BBOX_KEY, CLIENT, loadFresh, snapshotFile, snapshotKeys, waitFor } from './helpers/cache-fixtures.js';
 
 // Mock the Overpass boundary so persistence tests are deterministic and
 // never hit the network. Mock log to keep test output clean and to assert the
@@ -46,11 +46,7 @@ describe('loadCache', () => {
     });
 
     test('a valid snapshot is loaded into the store and served as a hit', async () => {
-        const file = tmpCacheFile();
-        const key = 'c|60.000,24.000,61.000,25.000|default'; // BBOX's key
-        // cachedAt must be recent: loadCache now applies the TTL, so a 1970-era
-        // placeholder would be pruned as stale before the assertions run.
-        writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
+        const file = snapshotFile({ [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }] } });
         const { cache, junctionsMock, log } = await loadFresh(file);
 
         await cache.loadCache();
@@ -67,9 +63,8 @@ describe('loadCache', () => {
     // be dropped on load AND surfaced via a WARN naming the count.
     test('corrupt individual entries are dropped, not stored, and a WARN names the count', async () => {
         const file = tmpCacheFile();
-        const goodKey = 'c|60.000,24.000,61.000,25.000|default';
         writeFileSync(file, JSON.stringify({
-            [goodKey]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() }, // recent → survives the load TTL
+            [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() }, // recent → survives the load TTL
             'bad:junctions-not-array': { junctions: 'nope', cachedAt: 1 },
             'bad:missing-cachedAt': { junctions: [] },
             'bad:cachedAt-not-number': { junctions: [], cachedAt: 'soon' },
@@ -92,11 +87,7 @@ describe('loadCache', () => {
     // Guards the byte-for-byte happy path: a clean snapshot must not emit a
     // spurious cache_entries_dropped WARN.
     test('a fully valid snapshot drops nothing and logs no cache_entries_dropped WARN', async () => {
-        const file = tmpCacheFile();
-        const key = 'c|60.000,24.000,61.000,25.000|default';
-        // cachedAt must be recent: loadCache now applies the TTL, so a 1970-era
-        // placeholder would be pruned as stale before the assertions run.
-        writeFileSync(file, JSON.stringify({ [key]: { junctions: [{ lat: 60.5, lng: 24.5 }], cachedAt: Date.now() } }));
+        const file = snapshotFile({ [BBOX_KEY]: { junctions: [{ lat: 60.5, lng: 24.5 }] } });
         const { cache, log } = await loadFresh(file);
 
         await cache.loadCache();
@@ -132,7 +123,7 @@ describe('saveCache (driven via a getJunctions miss)', () => {
 
         // The on-disk JSON is exactly the stored entry.
         const onDisk = JSON.parse(readFileSync(file, 'utf8'));
-        expect(onDisk['c|60.000,24.000,61.000,25.000|default'].junctions).toEqual([{ lat: 60.5, lng: 24.5 }]);
+        expect(onDisk[BBOX_KEY].junctions).toEqual([{ lat: 60.5, lng: 24.5 }]);
 
         // Roundtrip: a brand-new module reading the same file serves a hit.
         const fresh = await loadFresh(file);
@@ -212,8 +203,7 @@ describe('bumpAndSave', () => {
         await waitFor(() => existsSync(file));         // window elapses → the coalesced write lands
         expect(saves()).toBe(1);                       // both misses produced exactly one save
 
-        const onDisk = JSON.parse(readFileSync(file, 'utf8'));
-        expect(Object.keys(onDisk)).toHaveLength(2);   // the single snapshot holds both entries
+        expect(snapshotKeys(file)).toHaveLength(2);   // the single snapshot holds both entries
     });
 
     test('a failed snapshot write is logged and does not stick, so a later miss still saves', async () => {
@@ -239,7 +229,6 @@ describe('bumpAndSave', () => {
             chmodSync(dir, 0o755);
         }
 
-        const onDisk = JSON.parse(readFileSync(file, 'utf8'));
-        expect(Object.keys(onDisk)).toHaveLength(2);
+        expect(snapshotKeys(file)).toHaveLength(2);
     });
 });

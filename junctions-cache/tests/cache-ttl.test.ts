@@ -2,9 +2,8 @@
 // Tests for the entry TTLs in junctions-cache/src/cache-store.ts — expiry on read, and the short TTL for empty results.
 
 import { describe, test, expect, vi } from 'vitest';
-import { writeFileSync } from 'node:fs';
 import { installIsolatedLifecycle, tmpCacheFile } from './helpers/isolated-app.js';
-import { BBOX, CLIENT, loadFresh } from './helpers/cache-fixtures.js';
+import { BBOX, CLIENT, loadFresh, snapshotFile } from './helpers/cache-fixtures.js';
 
 // Mock the Overpass boundary so these tests are deterministic and never hit the
 // network. Mock log to keep test output clean.
@@ -94,15 +93,13 @@ describe('empty-result TTL', () => {
         vi.useFakeTimers();
         process.env.CACHE_TTL_MS = String(60_000);
         process.env.CACHE_EMPTY_TTL_MS = String(5_000);
-        const file = tmpCacheFile();
-        const { cache } = await loadFresh(file);
-
         // A snapshot written 6s ago: past the empty TTL, well inside the full one.
         const cachedAt = Date.now() - 6_000;
-        writeFileSync(file, JSON.stringify({
-            'a,b,c,d|default': { junctions: [], cachedAt },
-            'e,f,g,h|default': { junctions: [{ lat: 1, lng: 1 }], cachedAt },
+        const { cache } = await loadFresh(snapshotFile({
+            empty: { junctions: [], cachedAt },
+            full: { junctions: [{ lat: 1, lng: 1 }], cachedAt },
         }));
+
         await cache.loadCache();
 
         expect(cache.cacheSize()).toBe(1);   // the empty row pruned on load, the full one kept
@@ -133,13 +130,12 @@ describe('the default TTLs', () => {
         const now = Date.now();
         const entry = (age: number, junctions: unknown[]) => ({ junctions, cachedAt: now - age });
         const road = [{ lat: 60.5, lng: 24.5 }];
-        const file = tmpCacheFile();
-        writeFileSync(file, JSON.stringify({
+        const file = snapshotFile({
             'full, 30 days': entry(30 * DAY, road),
             'full, older': entry(30 * DAY + 1, road),
             'empty, 15 minutes': entry(15 * MINUTE, []),
             'empty, older': entry(15 * MINUTE + 1, []),
-        }));
+        });
         const { cache, log } = await loadFresh(file);
 
         await cache.loadCache();
