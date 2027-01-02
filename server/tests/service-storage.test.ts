@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createTestAccount,
   db,
+  insertFavorite,
   insertTestVisit,
   makeVisit,
   resetServerState,
@@ -66,7 +67,7 @@ describe('past the service ceiling', () => {
 
   test('growth on disk is refused even when the text is no longer than before', async () => {
     const blob = 'a'.repeat(40_000);
-    await db.insert(schema.favorites).values({ id: 'f', username: account.username, payload: { blob } });
+    await insertFavorite(account.username, 'f', { payload: { blob } });
     const random = Array.from({ length: 40_000 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
     expect((await send('PUT', '/favorites/f', { blob: random })).status).toBe(507);
     const res = await send('POST', '/import', { favorites: [{ id: 'f', payload: { blob: random } }] });

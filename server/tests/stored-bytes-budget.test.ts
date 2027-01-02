@@ -6,9 +6,11 @@ import {
   db,
   installServerLifecycle,
   createTestAccount,
+  insertFavorite,
   insertTestVisit,
   insertTripsSql,
   makeVisit,
+  seedFatFavorites,
   sendAs,
   storedIds,
   VISIT_BODY,
@@ -30,14 +32,8 @@ function bytesOf(result: unknown): number {
 
 installServerLifecycle();
 
-async function fillStoredBytes(username: string, id = 'fat-fill'): Promise<void> {
-  // Bypass PUT row/payload caps so the account sits on the stored-bytes budget.
-  // jsonb_build_object('blob', repeat('x', N)) is N plus a few wrapper bytes.
-  await db.execute(sql`
-    INSERT INTO favorites (id, username, payload)
-    VALUES (${id}, ${username}, jsonb_build_object('blob', repeat('x', ${MAX_STORED_BYTES})))
-  `);
-}
+// Puts the account on the stored-bytes budget with one favorite, fat-1.
+const fillStoredBytes = (username: string) => seedFatFavorites(username, 1, MAX_STORED_BYTES);
 
 describe('stored byte estimate matches postgres', () => {
   test('a PUT polyline\'s storedJsonbBytes equals octet_length(::text)', async () => {
@@ -108,7 +104,7 @@ describe('stored byte estimate matches postgres', () => {
       { table: schema.favorites, row: { id: 'same-id', username: account.username, payload: { b: 'ä'.repeat(50), aa: 1 } } },
       { table: schema.savedLocations, row: { id: 'same-id', username: account.username, label: 'Home', value: '60,25' } },
     ];
-    await db.insert(schema.favorites).values({ id: 'x', username: other.username, payload: { n: 'theirs' } });
+    await insertFavorite(other.username, 'x', { payload: { n: 'theirs' } });
 
     const sizes: number[] = [];
     for (const { table, row } of rows) {
@@ -134,20 +130,20 @@ describe('PUT per-account stored-bytes budget', () => {
     expect(body.error).toMatch(/stored size/i);
     expect(body.error).toMatch(String(MAX_STORED_BYTES));
 
-    expect((await storedIds(account.username)).favorites).toEqual(['fat-fill']);
+    expect((await storedIds(account.username)).favorites).toEqual(['fat-1']);
   });
 
   test('still replaces an over-budget row with a smaller payload', async () => {
     const account = await createTestAccount();
     await fillStoredBytes(account.username);
 
-    const res = await sendAs(account, 'PUT', '/favorites/fat-fill', { destName: 'tiny' });
+    const res = await sendAs(account, 'PUT', '/favorites/fat-1', { destName: 'tiny' });
     expect(res.status).toBe(204);
 
     const [row] = await db
       .select()
       .from(schema.favorites)
-      .where(and(eq(schema.favorites.username, account.username), eq(schema.favorites.id, 'fat-fill')));
+      .where(and(eq(schema.favorites.username, account.username), eq(schema.favorites.id, 'fat-1')));
     expect(row.payload).toEqual({ destName: 'tiny' });
   });
 

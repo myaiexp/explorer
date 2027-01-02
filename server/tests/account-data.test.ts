@@ -4,7 +4,7 @@ import {
   createTestAccount,
   dayStamp,
   db,
-  insertTestFavorite,
+  insertFavorite,
   insertTestVisit,
   insertTrip,
   installServerLifecycle,
@@ -128,7 +128,7 @@ describe('GET /api/:username', () => {
   test('returns all sections with data', async () => {
     const account = await createTestAccount();
     await insertTestVisit(account.username, 'v-fetch-1');
-    await insertTestFavorite(account.username, 'f-fetch-1');
+    await insertFavorite(account.username, 'f-fetch-1');
     await db.insert(schema.savedLocations).values({ id: 'sl-fetch-1', username: account.username, label: 'Home', value: '60,25' });
     await insertTrip(schema.history, account.username, 'h-fetch-1');
 

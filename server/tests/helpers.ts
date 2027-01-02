@@ -1,6 +1,6 @@
 // Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders and readers.
 import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
-import type { PgColumn } from 'drizzle-orm/pg-core';
+import type { PgColumn, PgInsertValue } from 'drizzle-orm/pg-core';
 import { beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { createDb } from '../src/db.js';
@@ -157,18 +157,38 @@ export async function insertTestVisit(username: string, id = 'test-visit-1'): Pr
   await insertTrip(schema.visits, username, id);
 }
 
-export async function insertTestFavorite(username: string, id = 'test-fav-1'): Promise<void> {
+// Overrides are plain values, or SQL for one JavaScript would round.
+type FavoriteOverrides = Partial<Omit<PgInsertValue<typeof schema.favorites>, 'id' | 'username'>>;
+
+export async function insertFavorite(
+  username: string,
+  id: string,
+  overrides: FavoriteOverrides = {},
+): Promise<void> {
   await db.insert(schema.favorites).values({
     id,
     username,
     payload: { name: 'Test Place', lat: 60.0, lng: 25.0 },
+    ...overrides,
   });
+}
+
+// `count` favorites of `bytes` blob characters each, built inside Postgres, so neither
+// the PUT caps nor a request body limits their size; fat-1 is the newest.
+export async function seedFatFavorites(username: string, count: number, bytes: number): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO favorites (id, username, payload, updated_at)
+    SELECT 'fat-' || g, ${username},
+           jsonb_build_object('destLat', 60, 'destName', 'Park', 'blob', repeat('x', ${bytes}::int)),
+           timestamptz '2026-06-01' - g * interval '1 day'
+    FROM generate_series(1, ${count}::int) AS g
+  `);
 }
 
 // One row in every section, so a test can prove exactly which ones survive.
 export async function seedAllSections(username: string): Promise<void> {
   await insertTestVisit(username, 'seed-visit');
-  await insertTestFavorite(username, 'seed-fav');
+  await insertFavorite(username, 'seed-fav');
   await db.insert(schema.savedLocations).values({ id: 'seed-sl', username, label: 'Seed', value: '60,25' });
   await insertTrip(schema.history, username, 'seed-hist');
 }
