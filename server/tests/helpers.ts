@@ -1,5 +1,6 @@
 // Shared integration-test fixtures — the guarded wander_test DB, the app, and account/row seeders and readers.
-import { eq } from 'drizzle-orm';
+import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { createDb } from '../src/db.js';
@@ -113,16 +114,43 @@ export function dayStamp(i: number): string {
   return new Date(Date.UTC(2026, 0, i + 1)).toISOString();
 }
 
+type TripTable = typeof schema.visits | typeof schema.history;
+
 // The columns visits and history share.
 type TripOverrides = Partial<Omit<typeof schema.history.$inferInsert, 'id' | 'username'>>;
 
 export async function insertTrip(
-  table: typeof schema.visits | typeof schema.history,
+  table: TripTable,
   username: string,
   id: string,
   overrides: TripOverrides = {},
 ): Promise<void> {
   await db.insert(table).values({ ...makeVisit(id), username, ...overrides });
+}
+
+// Trips built inside Postgres, for rows too many or too large to send from here, or
+// holding a value JavaScript would round. The required columns come from VISIT_BODY.
+// `columns` adds to or replaces them: a plain value, or SQL that may use the row number
+// `g`, which runs from 1 to `count`. Each is cast to its column's type.
+export async function insertTripsSql<T extends TripTable>(
+  table: T,
+  username: string,
+  count: number,
+  columns: { id: SQL | string } & { [K in keyof T['$inferInsert']]?: SQL | string | number },
+): Promise<void> {
+  const tableColumns = getTableColumns(table) as Record<string, PgColumn>;
+  const cells = Object.entries({ ...VISIT_BODY, ...columns, username }).map(([key, value]) => {
+    const column = tableColumns[key];
+    return {
+      name: sql.identifier(column.name),
+      value: sql`CAST(${value} AS ${sql.raw(column.getSQLType())})`,
+    };
+  });
+  await db.execute(sql`
+    INSERT INTO ${table} (${sql.join(cells.map((c) => c.name), sql`, `)})
+    SELECT ${sql.join(cells.map((c) => c.value), sql`, `)}
+    FROM generate_series(1, ${count}::int) AS g
+  `);
 }
 
 export async function insertTestVisit(username: string, id = 'test-visit-1'): Promise<void> {

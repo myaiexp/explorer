@@ -17,6 +17,10 @@ const FAT_PAYLOAD = {
   blob: FAT_BLOB,
 };
 
+// Small enough that a whole keep window of them is far below GET_SNAPSHOT_MAX_BYTES.
+const SMALL_BLOB = 'x'.repeat(1_000);
+const SMALL_PAYLOAD = { ...FAT_PAYLOAD, blob: SMALL_BLOB };
+
 async function insertFavoriteWithPayload(
   username: string,
   id: string,
@@ -39,11 +43,11 @@ describe('GET /api/:username favorite payload budget', () => {
     expect(FAVORITE_LIGHT_KEYS).not.toContain('blob');
   });
 
-  test('omits fat keys on favorites older than GET_GEOMETRY_KEEP, keeps them on the newest', async () => {
+  test('with bytes to spare, the newest GET_GEOMETRY_KEEP favorites keep their fat keys and older ones lose them', async () => {
     const account = await createTestAccount();
     const total = GET_GEOMETRY_KEEP + 2;
     for (let i = 0; i < total; i++) {
-      await insertFavoriteWithPayload(account.username, `f-geo-${i}`, FAT_PAYLOAD, dayStamp(i));
+      await insertFavoriteWithPayload(account.username, `f-geo-${i}`, SMALL_PAYLOAD, dayStamp(i));
     }
 
     const res = await sendAs(account, 'GET', '');
@@ -54,18 +58,16 @@ describe('GET /api/:username favorite payload budget', () => {
     expect(body.favorites).toHaveLength(total);
 
     const byId = Object.fromEntries(body.favorites.map((f) => [f.id, f]));
-    const newest = byId[`f-geo-${total - 1}`];
-    expect(newest.payload).toMatchObject({ destName: 'Fat park', routeCoords: COORDS });
-    expect(newest.payload?.blob).toBe(FAT_BLOB);
+    const oldestKept = total - GET_GEOMETRY_KEEP;
+    expect(byId[`f-geo-${total - 1}`].payload).toEqual(SMALL_PAYLOAD);
+    expect(byId[`f-geo-${oldestKept}`].payload).toEqual(SMALL_PAYLOAD);
 
-    const oldest = byId['f-geo-0'];
-    expect(oldest.payload).toMatchObject({ destLat: 60.2, destLng: 25.2, destName: 'Fat park' });
-    expect(oldest.payload).not.toHaveProperty('routeCoords');
-    expect(oldest.payload).not.toHaveProperty('blob');
-    expect(JSON.stringify(oldest.payload || {}).length).toBeLessThan(500);
+    const light = { destLat: 60.2, destLng: 25.2, destName: 'Fat park' };
+    expect(byId[`f-geo-${oldestKept - 1}`].payload).toEqual(light);
+    expect(byId['f-geo-0'].payload).toEqual(light);
   });
 
-  test('a favorites section at or under GET_GEOMETRY_KEEP keeps every payload', async () => {
+  test('a few favorites within both the row window and the byte budget keep every payload', async () => {
     const account = await createTestAccount();
     await insertFavoriteWithPayload(account.username, 'f-few-1', FAT_PAYLOAD, '2026-04-01T10:00:00.000Z');
     await insertFavoriteWithPayload(account.username, 'f-few-2', FAT_PAYLOAD, '2026-04-02T10:00:00.000Z');

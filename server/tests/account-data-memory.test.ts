@@ -2,7 +2,7 @@
 import { describe, test, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { createTestAccount, db, installServerLifecycle, insertTrip, sendAs } from './helpers.js';
+import { createTestAccount, db, installServerLifecycle, insertTrip, insertTripsSql, sendAs } from './helpers.js';
 import { schema } from '../src/db.js';
 import { GET_SNAPSHOT_MAX_BYTES } from '../src/lib/limits.js';
 import { accountDataRoutes } from '../src/routes/account-data.js';
@@ -28,14 +28,16 @@ async function seedFatFavorites(username: string, count: number, bytes: number):
 }
 
 // `count` trips of 50,000 coordinate pairs (about 850 KB of jsonb text); fat-1 is the newest.
-async function seedFatTrips(table: 'visits' | 'history', username: string, count: number): Promise<void> {
-  await db.execute(sql`
-    INSERT INTO ${sql.identifier(table)}
-      (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance, route_coords)
-    SELECT 'fat-' || g, ${username}, timestamptz '2026-06-01' - g * interval '1 day', 60, 25, 60, 25, 5,
-           ('[' || rtrim(repeat('[60.12, 25.12], ', 50000), ', ') || ']')::jsonb
-    FROM generate_series(1, ${count}::int) AS g
-  `);
+async function seedFatTrips(
+  table: typeof schema.visits | typeof schema.history,
+  username: string,
+  count: number,
+): Promise<void> {
+  await insertTripsSql(table, username, count, {
+    id: sql`'fat-' || g`,
+    date: sql`timestamptz '2026-06-01' - g * interval '1 day'`,
+    routeCoords: sql`'[' || rtrim(repeat('[60.12, 25.12], ', 50000), ', ') || ']'`,
+  });
 }
 
 const withRoute = (rows: TripRow[]) => rows.filter((r) => r.routeCoords !== null).map((r) => r.id);
@@ -59,8 +61,8 @@ describe('GET /api/:username byte budget', () => {
 
   test('the sections share one budget, and each keeps its newest routes', async () => {
     const account = await createTestAccount();
-    await seedFatTrips('visits', account.username, 8);
-    await seedFatTrips('history', account.username, 8);
+    await seedFatTrips(schema.visits, account.username, 8);
+    await seedFatTrips(schema.history, account.username, 8);
     await seedFatFavorites(account.username, 8, 500_000);
 
     const res = await sendAs(account, 'GET', '');
@@ -79,11 +81,11 @@ describe('GET /api/:username byte budget', () => {
     await insertTrip(schema.visits, account.username, 'small', {
       date: '2026-01-01T00:00:00Z', routeCoords: [[60, 25], [60.1, 25.1]],
     });
-    await db.execute(sql`
-      INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance, route_coords)
-      VALUES ('huge', ${account.username}, '2026-02-01', 60, 25, 60, 25, 5,
-              to_jsonb(repeat('x', ${GET_SNAPSHOT_MAX_BYTES}::int)))
-    `);
+    await insertTripsSql(schema.visits, account.username, 1, {
+      id: 'huge',
+      date: '2026-02-01T00:00:00Z',
+      routeCoords: sql`to_jsonb(repeat('x', ${GET_SNAPSHOT_MAX_BYTES}::int))`,
+    });
 
     const body = await (await sendAs(account, 'GET', '')).json() as Snapshot;
     expect(body.visits).toHaveLength(2);
@@ -120,13 +122,10 @@ describe('GET /api/:username copies stored jsonb without parsing it', () => {
       INSERT INTO favorites (id, username, payload)
       VALUES ('f', ${account.username}, ${`{"n": ${EXACT}}`}::jsonb)
     `);
-    for (const table of ['visits', 'history']) {
-      await db.execute(sql`
-        INSERT INTO ${sql.identifier(table)}
-          (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance, route_coords, return_route_coords)
-        VALUES ('t', ${account.username}, '2026-02-01', 60, 25, 60, 25, 5,
-                ${`[${EXACT}]`}::jsonb, ${`[${EXACT}]`}::jsonb)
-      `);
+    for (const table of [schema.visits, schema.history]) {
+      await insertTripsSql(table, account.username, 1, {
+        id: 't', routeCoords: `[${EXACT}]`, returnRouteCoords: `[${EXACT}]`,
+      });
     }
 
     const res = await sendAs(account, 'GET', query);

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestAccount, db, resetServerState } from './helpers.js';
 import { checkStorage, databaseBytes } from '../src/lib/service-storage.js';
-import { MAX_SERVICE_BYTES, SERVICE_WARN_BYTES } from '../src/lib/limits.js';
+import { MAX_SERVICE_BYTES, MAX_SOURCE_BYTES, SERVICE_WARN_BYTES } from '../src/lib/limits.js';
 
 const deployFile = (name: string) =>
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../deploy', name), 'utf8');
@@ -25,7 +25,7 @@ describe('checkStorage', () => {
   });
 
   test('warns while there is still room for several sources to fill up', () => {
-    expect(SERVICE_WARN_BYTES).toBe(MAX_SERVICE_BYTES / 2);
+    expect(MAX_SERVICE_BYTES - SERVICE_WARN_BYTES).toBeGreaterThanOrEqual(4 * MAX_SOURCE_BYTES);
   });
 });
 

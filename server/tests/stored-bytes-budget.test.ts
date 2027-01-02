@@ -7,6 +7,7 @@ import {
   installServerLifecycle,
   createTestAccount,
   insertTestVisit,
+  insertTripsSql,
   makeVisit,
   sendAs,
   storedIds,
@@ -170,13 +171,13 @@ describe('PUT per-account stored-bytes budget', () => {
   test('visit text alone can fill the budget', async () => {
     const account = await createTestAccount();
     // 9,000 rows of maximum-length CJK text: about 87 MB with no jsonb at all.
-    await db.execute(sql`
-      INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance,
-                          dest_name, start_label, trip_mode, poi_category)
-      SELECT 'v' || g::text, ${account.username}, now(), 60, 25, 60, 25, 1,
-             repeat('公', 2000), repeat('公', 500), repeat('公', 500), repeat('公', 500)
-      FROM generate_series(1, 9000) AS g
-    `);
+    await insertTripsSql(schema.visits, account.username, 9000, {
+      id: sql`'v' || g`,
+      destName: sql`repeat('公', 2000)`,
+      startLabel: sql`repeat('公', 500)`,
+      tripMode: sql`repeat('公', 500)`,
+      poiCategory: sql`repeat('公', 500)`,
+    });
 
     const res = await sendAs(account, 'PUT', '/visits/one-more', VISIT_BODY);
     expect(res.status).toBe(409);

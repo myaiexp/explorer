@@ -204,7 +204,7 @@ describe('GET /api/:username geometry-light snapshot', () => {
     expect(body.visits.every((v) => JSON.stringify(v.routeCoords) === JSON.stringify(COORDS))).toBe(true);
   });
 
-  test('a section at or under GET_GEOMETRY_KEEP keeps every polyline', async () => {
+  test('a few visits within both the row window and the byte budget keep every polyline', async () => {
     const account = await createTestAccount();
     await insertTrip(schema.visits, account.username, 'v-few-1', { date: '2026-04-01T10:00:00.000Z', ...GEOMETRY });
     await insertTrip(schema.visits, account.username, 'v-few-2', { date: '2026-04-02T10:00:00.000Z', ...GEOMETRY });

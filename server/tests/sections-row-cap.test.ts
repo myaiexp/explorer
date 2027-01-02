@@ -4,10 +4,10 @@ import { eq, and, sql } from 'drizzle-orm';
 import {
   createTestAccount,
   db,
+  insertTripsSql,
   installServerLifecycle,
   sendAs,
   storedIds,
-  VISIT_BODY,
 } from './helpers.js';
 import { schema } from '../src/db.js';
 import { MAX_ROWS_PER_SECTION } from '../src/lib/limits.js';
@@ -17,11 +17,7 @@ installServerLifecycle();
 
 describe('PUT per-section row cap', () => {
   async function fillVisits(username: string, n: number): Promise<void> {
-    await db.execute(sql`
-      INSERT INTO visits (id, username, date, start_lat, start_lng, dest_lat, dest_lng, distance)
-      SELECT 'cap-' || g::text, ${username}, ${VISIT_BODY.date}::timestamptz, 60, 25, 60.1, 25.1, 5
-      FROM generate_series(1, ${n}) AS g
-    `);
+    await insertTripsSql(schema.visits, username, n, { id: sql`'cap-' || g` });
   }
 
   test('rejects a new visit once the section is at MAX_ROWS_PER_SECTION', async () => {
