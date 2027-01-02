@@ -86,6 +86,14 @@ describe('a row saved while the link is loading', () => {
         expect(writes()).toEqual([]);
     });
 
+    test('a walk whose id the account uses in another section is still uploaded', async () => {
+        const finish = openLink();
+        save('walk_history', 'history', mine);
+        await finish(accountBody({ visits: [{ ...theirs, id: mine.id }] }));
+        expect(ids('walk_history')).toEqual(['mine']);
+        expect(writes()).toEqual(['PUT history/mine']);
+    });
+
     test.each([
         ['the download fails', (finish) => finish({ status: 500 })],
         ['the account cannot be bound', (finish) => {

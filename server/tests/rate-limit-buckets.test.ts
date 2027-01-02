@@ -172,6 +172,20 @@ describe('sweepStaleBuckets — bounded memory', () => {
     // 59 more pass before the 60/username cap trips again.
     expect(await countStatus(61, () => write('cap-a', ip), 204)).toBe(60);
   });
+
+  test('the cap counts a key by its last request, not its first', async () => {
+    vi.useFakeTimers();
+    const ip = '203.0.113.21';
+    await spendBudget(60, () => write('lru-a', ip), 204);
+    vi.advanceTimersByTime(10);
+    await write('lru-b', ip);
+    vi.advanceTimersByTime(10);
+    expect((await write('lru-a', ip)).status).toBe(429);
+
+    expect(sweepStaleBuckets(Date.now(), 1)).toBe(1);
+    // Dropped instead of lru-b, the key would start over with a full budget.
+    expect((await write('lru-a', ip)).status).toBe(429);
+  });
 });
 
 // The cap used to be applied only by the 5-minute sweeper, so a

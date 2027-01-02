@@ -188,6 +188,16 @@ describe('consent answered in another tab while the toast is open', () => {
         expectAcceptedMenu('rugged-pine-42');
     });
 
+    // The record already says declined, so the timer's decline() changes nothing
+    // that would close the toast.
+    test('reopened after a decline and left alone, it closes as declined', async () => {
+        window.WanderSync.decline();
+        const pending = globalThis.showConsentToast();
+        vi.advanceTimersByTime(30000);
+        expect(toastEl()).toBeNull();
+        await expect(pending).resolves.toBe('declined');
+    });
+
     test('reopened from the menu after a decline, it stays open until answered', async () => {
         window.WanderSync.decline();
         const pending = globalThis.showConsentToast();

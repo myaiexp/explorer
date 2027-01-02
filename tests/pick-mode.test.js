@@ -98,6 +98,14 @@ describe('togglePickMode — start location required', () => {
         expect(successes).toHaveLength(1);
     });
 
+    test('after leaving it, the next toggle arms it again', () => {
+        togglePickMode();
+        togglePickMode();
+        togglePickMode();
+        expect(clickHandlers).toEqual([handlePickClick]);
+        expect(pickBtn().textContent).toBe('Cancel');
+    });
+
     test('a second toggle exits pick mode and detaches the handler', () => {
         togglePickMode();
         togglePickMode();

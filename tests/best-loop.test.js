@@ -80,6 +80,17 @@ describe('findBestLoop', () => {
         expect(best.dest).toBe(ranked[0]);
     });
 
+    test.each([
+        ['counts the attempts when there are several candidates', 3,
+            ['Building route… (attempt 1/3)', 'Building route… (attempt 2/3)', 'Building route… (attempt 3/3)']],
+        ['names no attempt for a single candidate', 1, ['Building route…']],
+    ])('progress %s', async (_name, count, messages) => {
+        globalThis.buildJunctionLoop.mockResolvedValue(usable(0.9));
+        const o = opts(Array.from({ length: count }, (_, i) => ({ lat: i, lng: i })));
+        await globalThis.findBestLoop(60, 24, o);
+        expect(o.onProgress.mock.calls.flat()).toEqual(messages);
+    });
+
     test('a measured overlap is preferred over an earlier null (unknown) overlap', async () => {
         const pool = [{ lat: 1, lng: 1, name: 'null-loop' }, { lat: 2, lng: 2, name: 'real-loop' }];
         globalThis.buildJunctionLoop

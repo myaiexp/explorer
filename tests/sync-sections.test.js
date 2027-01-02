@@ -151,6 +151,20 @@ describe('mergeSection last-write-wins', () => {
         expect(merged[0].returnRouteCoords).toEqual(coords);
     });
 
+    test('a newer server route replaces the local one, both legs', async () => {
+        const local = [[60, 25], [60.1, 25.1]];
+        const server = { routeCoords: [[61, 26], [61.1, 26.1]], returnRouteCoords: [[61.1, 26.1], [61, 26]] };
+        await initSync(boundPage({
+            stored: {
+                walk_visits: JSON.stringify([{
+                    id: '1', updatedAt: '2024-06-01T00:00:00Z', routeCoords: local, returnRouteCoords: local,
+                }]),
+            },
+            reply: accountBody({ visits: [serverTrip({ updatedAt: '2024-06-02T00:00:00Z', ...server })] }),
+        }));
+        expect(storedSection('walk_visits')).toMatchObject([server]);
+    });
+
     test('account switch: different stored username wipes local sections before load', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         await initSync(switchPage({

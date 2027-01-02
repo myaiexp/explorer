@@ -251,6 +251,19 @@ describe('displayRoute', () => {
         displayed({ poiCategory: null });
         expect(getCurrentSession().poiCategory).toBeNull();
     });
+
+    // generate.js and route-restore.js save the returned session to history; their
+    // suites fake displayRoute, so what it returns is only checked here.
+    test.each(['one-way', 'round'])('returns the session on screen, with its trip mode (%s)', (tripMode) => {
+        const session = displayed({ tripMode });
+        expect(session).toBe(getCurrentSession());
+        expect(session).toMatchObject({ tripMode, destName: 'Park', destLat: DEST.lat });
+    });
+
+    test('draws the distance circles around the start', () => {
+        displayed({ straightMax: 2, straightMin: 0.5 });
+        expect(addRadiusCircles).toHaveBeenCalledExactlyOnceWith(START.lat, START.lng, 2, 0.5);
+    });
 });
 
 describe('displayRoute fills the result panel for its destination', () => {

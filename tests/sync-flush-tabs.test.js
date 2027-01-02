@@ -10,6 +10,7 @@ import {
     installSyncLifecycle, drainFlushPump, expectNextSendAfter, setupAccepted, okFetch, parkRequest,
     OUTBOX_KEY, outbox, sentRoutes,
 } from './helpers/sync-harness.js';
+import { installToastStubs } from './helpers/toast-stubs.js';
 
 installSyncLifecycle();
 
@@ -71,6 +72,26 @@ describe('queue changed by another tab while a request is in flight', () => {
     });
 });
 
+describe('row deleted while its put is in flight', () => {
+    // The refused put keeps its payload, because its local row is already gone. Sent
+    // again after the delete, it would bring the walk back in the cloud.
+    test('a put refused for lack of space is not sent again after the delete', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        installToastStubs();
+        await setupAccepted('rugged-pine-42');
+        const { release } = parkRequest();
+        window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
+        await drainFlushPump();
+
+        window.WanderSync.mutate('visits', 'delete', 'x');
+        release({ status: 409 });
+        await drainFlushPump();
+
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, `DELETE ${VISITS}x`]);
+        expect(outbox()).toEqual([]);
+    });
+});
+
 describe('cross-tab flush lock', () => {
     afterEach(() => { delete navigator.locks; });
 
@@ -94,6 +115,25 @@ describe('cross-tab flush lock', () => {
         await drainFlushPump();
         expect(sentRoutes()).toEqual([`PUT ${VISITS}y`]);
         expect(outbox()).toEqual([]);
+    });
+
+    test('a queue emptied during the wait sends nothing, and the next change still goes out', async () => {
+        await setupAccepted('rugged-pine-42');
+        const lock = Promise.withResolvers();
+        installLocks(vi.fn((name, cb) => lock.promise.then(cb)));
+        okFetch();
+        window.WanderSync.mutate('visits', 'put', 'x', { id: 'x' });
+        const drained = window.WanderSync._outbox.whenDrained();
+        await drainFlushPump();
+
+        otherTabRemovesHead();
+        lock.resolve();
+        await drained;
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        window.WanderSync.mutate('visits', 'put', 'y', { id: 'y' });
+        await drainFlushPump();
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}y`]);
     });
 
     test('holds the lock until the request has been answered', async () => {

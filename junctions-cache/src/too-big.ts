@@ -13,6 +13,11 @@ export function markTooBig(key: string): void {
     markedUntil.set(key, now + REMEMBER_MS);
 }
 
+// How many areas are remembered, for the test that old marks do not pile up.
+export function tooBigMarks(): number {
+    return markedUntil.size;
+}
+
 export function isKnownTooBig(key: string): boolean {
     return (markedUntil.get(key) ?? 0) > Date.now();
 }

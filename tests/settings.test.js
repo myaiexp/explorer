@@ -168,6 +168,12 @@ describe('any → any_poi one-time migration', () => {
         localStorage.setItem(SETTINGS_KEY, '{not json');
         expect(() => restoreSettings()).not.toThrow();
         expect(readForm()).toEqual(DEFAULTS);
+
+        // Picked after the corrupt value was replaced: a choice, not the old default.
+        applyForm({ ...DEFAULTS, poiType: 'any' });
+        saveSettings();
+        restoreSettings();
+        expect(stored().poiType).toBe('any');
     });
 
     // A browser that has never used the app has nothing to migrate, but must

@@ -231,9 +231,9 @@ describe('GET /junctions — query-string anchors refused', () => {
         expect(junctionsMock).not.toHaveBeenCalled();
     });
 
-    test('a partial start query (only startLat) is refused the same way', async () => {
+    test.each(['startLat=60.2', 'startLng=24.2', 'maxKm=10'])('%s alone is refused the same way', async (param) => {
         const { fetch, junctionsMock } = await loadServer();
-        const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}&startLat=60.2`);
+        const { status, body } = await get(fetch, `/junctions?bbox=${OK_BBOX}&${param}`);
         expect(status).toBe(400);
         expect(body.error).toMatch(/POST body/);
         expect(junctionsMock).not.toHaveBeenCalled();

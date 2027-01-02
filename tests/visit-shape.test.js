@@ -78,6 +78,7 @@ describe('normalizeVisit — rows it accepts', () => {
     expect(normalizeVisit(validRow({ routeCoords: 'nope' }), NOW).routeCoords).toBeNull();
     expect(normalizeVisit(validRow({ routeCoords: [[62.2]] }), NOW).routeCoords).toBeNull();
     expect(normalizeVisit(validRow({ routeCoords: [[62.2, 'x']] }), NOW).routeCoords).toBeNull();
+    expect(normalizeVisit(validRow({ routeCoords: [[62.2, 25.7, 110]] }), NOW).routeCoords).toBeNull();
     expect(normalizeVisit(validRow({ routeCoords: [] }), NOW).routeCoords).toBeNull();
     expect(normalizeVisit(validRow({ routeCoords: [[62.2, 25.7], [999, 25.8]] }), NOW).routeCoords)
       .toBeNull();
