@@ -1,4 +1,4 @@
-// GET /:username favorite-payload keep window + geometry=full size cap
+// GET /:username — favorite keep window and order, the exact snapshot byte budget, and the geometry=full 413
 import { describe, test, expect } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import {

@@ -166,7 +166,6 @@ describe('PUT per-account stored-bytes budget', () => {
 
   test('visit text alone can fill the budget', async () => {
     const account = await createTestAccount();
-    // 9,000 rows of maximum-length CJK text: about 87 MB with no jsonb at all.
     await insertTripsSql(schema.visits, account.username, 9000, {
       id: sql`'v' || g`,
       destName: sql`repeat('公', 2000)`,
