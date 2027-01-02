@@ -206,6 +206,17 @@ describe('bumpAndSave', () => {
         expect(snapshotKeys(file)).toHaveLength(2);   // the single snapshot holds both entries
     });
 
+    test('a miss after a finished save is saved too', async () => {
+        const file = tmpCacheFile();
+        const { cache, junctionsMock } = await loadFresh(file);
+        junctionsMock.mockResolvedValue([{ lat: 60.5, lng: 24.5 }]);
+
+        await cache.getJunctions(CLIENT, BBOX, 'default');
+        await waitFor(() => snapshotKeys(file).length === 1);
+        await cache.getJunctions(CLIENT, { minLat: 61, minLng: 25, maxLat: 62, maxLng: 26 }, 'default');
+        await waitFor(() => snapshotKeys(file).length === 2);
+    });
+
     test('a failed snapshot write is logged and does not stick, so a later miss still saves', async () => {
         const dir = tmpDir();
         const file = join(dir, 'cache.json');

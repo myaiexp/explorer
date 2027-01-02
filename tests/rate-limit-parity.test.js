@@ -32,7 +32,8 @@
  * into this root (hono-less) test.
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ipRateLimit } from '../junctions-cache/src/rate-limit.ts';
+import { clientIp, clientNetwork, ipRateLimit } from '../junctions-cache/src/rate-limit.ts';
+import { clientIp as serverClientIp, clientNetwork as serverClientNetwork } from '../server/src/lib/client-ip.ts';
 import { readRateLimit, resetRateLimiter } from '../server/src/middleware/rate-limit.ts';
 
 // A remote nginx both cores trust through TRUSTED_PROXIES (set in beforeEach),
@@ -145,6 +146,8 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
         vi.setSystemTime(1500);
         expect((await drive(junctions, JIP)).blocked).toBe(false);
         expect((await drive(server, SIP)).blocked).toBe(false);
+        expect((await drive(junctions, JIP)).blocked).toBe(true);
+        expect((await drive(server, SIP)).blocked).toBe(true);
     });
 
     test('behind a trusted proxy, both key on the LAST X-Forwarded-For hop', async () => {
@@ -185,6 +188,31 @@ describe('rate-limiter core parity: server ↔ junctions-cache', () => {
         // Dotted IPv4-mapped stays the full address, so it is not the /64 above.
         expect((await drive(junctions, undefined, TRUSTED_PEER, mapped)).blocked).toBe(false);
         expect((await drive(server, undefined, TRUSTED_PEER, mapped)).blocked).toBe(false);
+    });
+
+    // null: the address is its own key. Only `::ffff:` and five zero groups before
+    // it make an IPv4-mapped address, so each group is broken once.
+    test.each([
+        ['203.0.113.9', null, null],
+        ['::ffff:203.0.113.9', null, null],
+        ['::ffff:cb00:7109', null, null],
+        ['0:0:0:0:0:ffff:cb00:7109', null, null],
+        ['1:0:0:0:0:ffff:cb00:7109', '1:0:0:0::/64', '1:0:0::/48'],
+        ['0:1:0:0:0:ffff:cb00:7109', '0:1:0:0::/64', '0:1:0::/48'],
+        ['0:0:1:0:0:ffff:cb00:7109', '0:0:1:0::/64', '0:0:1::/48'],
+        ['0:0:0:1:0:ffff:cb00:7109', '0:0:0:1::/64', '0:0:0::/48'],
+        ['0:0:0:0:1:ffff:cb00:7109', '0:0:0:0::/64', '0:0:0::/48'],
+        ['::1', '0:0:0:0::/64', '0:0:0::/48'],
+        ['2001:DB8::', '2001:db8:0:0::/64', '2001:db8:0::/48'],
+        ['1:2:3:4:5:6:7:8', '1:2:3:4::/64', '1:2:3::/48'],
+        ['1:2:3:4', null, null],
+        ['1::2::3', null, null],
+        ['1:2:3:4:5:6:7:8:9', null, null],
+        ['12345::1', null, null],
+    ])('both key %s on %s, and its network on %s', (ip, key, network) => {
+        const { c } = makeCtx(undefined, TRUSTED_PEER, ip);
+        expect([clientIp(c), serverClientIp(c)]).toEqual([key ?? ip, key ?? ip]);
+        expect([clientNetwork(c), serverClientNetwork(c)]).toEqual([network ?? ip, network ?? ip]);
     });
 
     test('both give one /48 the same number of own /64 budgets, then one shared budget', async () => {

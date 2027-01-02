@@ -124,6 +124,16 @@ describe.each(LISTS)('$section: × on a row rendered before another tab wrote', 
     expect(stored()).toEqual([first]);
   });
 
+  test('of two rows that differ only in their id, deletes the one clicked', () => {
+    store([make('a', 1), make('b', 1)]);
+    render();
+
+    clickDelete(1);
+
+    expect(stored().map((r) => r.id)).toEqual(['a']);
+    expect(mutations).toEqual([{ section, op: 'delete', id: 'b' }]);
+  });
+
   test('finds a row by id after its other fields changed', () => {
     const [a, b] = [make('a', 1), make('b', 2)];
     store([a, b]);

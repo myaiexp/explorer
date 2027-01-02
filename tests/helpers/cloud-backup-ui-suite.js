@@ -17,8 +17,11 @@ export let warnings;
 export function installCloudBackupUiSuite() {
     installSyncLifecycle();
 
+    let registered;
     beforeAll(() => {
+        delete window.WanderSyncUI;
         loadScripts('cloud-backup-ui');
+        registered = window.WanderSyncUI;
     });
 
     beforeEach(() => {
@@ -32,8 +35,8 @@ export function installCloudBackupUiSuite() {
             '<button id="deleteCloudDataBtn" style="display:none"></button>';
         globalThis.closeOverflowMenuIfOpen = vi.fn();
         // harness deletes WanderSyncUI each test so the toast hook doesn't
-        // intercept requestConsent in other suites; re-bind the real one.
-        window.WanderSyncUI = { showConsentToast: globalThis.showConsentToast };
+        // intercept requestConsent in other suites; put back what the script registered.
+        window.WanderSyncUI = registered;
         vi.useFakeTimers();
     });
 }

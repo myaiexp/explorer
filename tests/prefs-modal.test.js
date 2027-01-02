@@ -89,6 +89,9 @@ describe('swatch grid', () => {
         expect(buttons.map((b) => b.title)).toEqual(COLORS.map((c) => c.name));
         expect(buttons[0].classList.contains('active')).toBe(true);
         expect(buttons[1].classList.contains('active')).toBe(false);
+        // The color is all a swatch shows; the label is all a screen reader gets.
+        expect(buttons.map((b) => b.style.background)).toEqual(['rgb(230, 97, 0)', 'rgb(86, 180, 233)']);
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Route color: Coral', 'Route color: Sky']);
     });
 
     test('clicking a swatch calls setRouteColor/applyRouteColor and marks .active', () => {

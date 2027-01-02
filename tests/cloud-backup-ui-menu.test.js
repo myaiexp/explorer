@@ -12,6 +12,12 @@ import {
 
 installCloudBackupUiSuite();
 
+test('Enable closes the menu and asks for consent in the toast', () => {
+    globalThis.enableCloudBackup();
+    expect(globalThis.closeOverflowMenuIfOpen).toHaveBeenCalled();
+    expect(document.getElementById('cloudConsentToast')).not.toBeNull();
+});
+
 // ── copyBackupLink ───────────────────────────────────────────────────────────
 
 describe('copyBackupLink', () => {
@@ -116,6 +122,8 @@ describe('updateSyncMenu', () => {
     }
 
     test('accepted shows copy-link and delete, hides enable, paints username', () => {
+        stubState('anonymous');
+        updateSyncMenu();
         stubState('accepted', 'rugged-pine-42');
         updateSyncMenu();
         expectAcceptedMenu('rugged-pine-42');

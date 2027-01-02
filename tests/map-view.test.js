@@ -11,6 +11,7 @@
  * getVisits is a call-time global, stubbed per test.
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installLeafletStub } from './helpers/leaflet-stub.js';
 import { loadScripts } from './helpers/load.js';
 import { validRow } from './helpers/visit-row.js';
 
@@ -18,56 +19,7 @@ const DEFAULT_COLOR = '#E66100';
 
 const ROUTE = [[62.24, 25.75], [62.28, 25.8]];
 
-function layer(type, extra = {}) {
-    return {
-        type,
-        ...extra,
-        addTo(target) {
-            target.addLayer(this);
-            return this;
-        },
-        bindPopup(html) {
-            this.popup = html;
-            return this;
-        },
-        setStyle(style) {
-            this.options = { ...this.options, ...style };
-            return this;
-        },
-        setIcon(icon) {
-            this.icon = icon;
-            return this;
-        },
-    };
-}
-
-function container() {
-    const layers = new Set();
-    return {
-        addLayer(l) { layers.add(l); },
-        removeLayer(l) { layers.delete(l); },
-        clearLayers() { layers.clear(); },
-        layers() { return [...layers]; },
-        ofType(type) { return [...layers].filter((l) => l.type === type); },
-    };
-}
-
 let warn;
-
-function installLeafletStub() {
-    const pointLayer = (type) => (latlng, options) => layer(type, { latlng, options: { ...options } });
-    globalThis.L = {
-        tileLayer: (url, options) => layer('tileLayer', { url, options }),
-        map: () => ({ ...container(), setView() { return this; } }),
-        control: { layers: () => layer('control') },
-        layerGroup: () => layer('layerGroup', container()),
-        polyline: (coords, options) => layer('polyline', { coords, options: { ...options } }),
-        circleMarker: pointLayer('circleMarker'),
-        marker: pointLayer('marker'),
-        circle: pointLayer('circle'),
-        divIcon: (options) => options,
-    };
-}
 
 beforeEach(() => {
     localStorage.clear();
@@ -80,6 +32,17 @@ beforeEach(() => {
 
 afterEach(() => {
     warn.mockRestore();
+});
+
+test('the map starts on OpenStreetMap and offers the satellite layer', () => {
+    const [control] = map.ofType('control');
+    expect(Object.keys(control.bases)).toEqual(['OpenStreetMap', 'Satellite']);
+    expect(control.bases.Satellite.url).toContain('World_Imagery');
+    expect(map.ofType('tileLayer')).toEqual([control.bases.OpenStreetMap]);
+});
+
+test('the start is drawn as the "you are here" dot', () => {
+    expect(addStartMarker(62.24, 25.75, 'Home').options.icon.className).toBe('user-here-dot');
 });
 
 describe('renderVisitedLayer', () => {
