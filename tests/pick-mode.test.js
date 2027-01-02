@@ -3,10 +3,10 @@
  *
  * pick-mode bypasses #generateBtn, so rejectIfBuilding must run BEFORE
  * exitPickMode: a click during a build stays armed instead of being swallowed
- * with the mode. Collaborators (map, resolveStart, buildAndDisplay, loading
- * mutex, result panel) are resolved as globals at call time; this suite stubs
- * them — pick-mode has no SCRIPT_DEPS entry. The trip-mode read
- * (route-options.js) is real.
+ * with the mode. Collaborators are resolved as globals at call time, and
+ * pick-mode has no SCRIPT_DEPS entry, so this suite supplies them: map,
+ * resolveStart, buildAndDisplay, setCurrentSession and the toasts are stubs;
+ * loading.js (the build mutex) and route-options.js (the trip-mode read) are real.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';

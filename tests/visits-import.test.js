@@ -2,11 +2,9 @@
  * Tests for what visits-io.js's applyImportedVisits lets into storage and the
  * outbox: the merge contract, malformed rows, and failures.
  *
- * These pin an audit fix: unvalidated rows used to be written to localStorage
- * and queued for upload before anything looked at them; a row missing
- * distance/startLat then threw in renderVisitedLayer, which also runs at
- * app.js's top level — so every later page load aborted part-way through init
- * with no in-app recovery.
+ * Every row is checked before anything is written to localStorage or queued for
+ * upload, so a malformed row is never stored where later page loads would read it
+ * and never reaches the cloud backup.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';

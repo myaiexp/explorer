@@ -6,10 +6,10 @@
  * free identifier (showWarning) resolves to the stub installed on globalThis,
  * mirroring what index.html wires at runtime.
  *
- * These pin the audit fix: #generateBtn being disabled was the ONLY concurrency
- * guard, and Enter / Ctrl+Enter / the surprise button / a pick-mode map click /
- * the spread slider all reach a build without touching it. Two overlapping builds
- * interleave over the Leaflet layers, the current session and the history store.
+ * Disabling #generateBtn is not enough of a guard: Enter / Ctrl+Enter / the
+ * surprise button / a pick-mode map click / the spread slider all reach a build
+ * without touching it. Two overlapping builds would interleave
+ * over the Leaflet layers, the current session and the history store.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';

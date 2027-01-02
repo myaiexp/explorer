@@ -8,11 +8,8 @@
  * (updateSaveLocationBtn) are real (SCRIPT_DEPS); buildAndDisplay / toast /
  * session / the stored saved locations are faked.
  *
- * These pin the audit cleanup: restoreFromHash's parse used to sit inside a
- * try/catch whose catch was unreachable (URLSearchParams/split/Number/isNaN have
- * no failure mode here), which forced the parsed values through a staging object
- * to escape the block. The early returns below are — and always were — the whole
- * malformed-link handling, so these cover every shape the catch pretended to.
+ * Nothing in restoreFromHash's parse throws, so its early returns are the whole
+ * malformed-link handling; the malformed-link cases below cover each shape.
  * Out-of-Finland coords are not malformed — they surface the same user-facing
  * error as resolveStart. copyRouteLink's clipboard path is covered here too.
  */

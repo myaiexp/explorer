@@ -3,8 +3,9 @@
  * The spread reroute end to end over the real form reader, dispatch and loop
  * builders, with only fetch and the map layer faked: each reroute must ask for
  * the junctions its own envelope and road preset need. spread-control.test.js
- * covers the control itself (debounce, session rewrite, failures) over a faked
- * buildRouteForMode, which cannot see what reaches junctions-cache.
+ * (slider and stepper debounce) and spread-reroute.test.js (session rewrite,
+ * failures) fake buildRouteForMode, so they cannot see what reaches
+ * junctions-cache.
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadScripts } from './helpers/load.js';

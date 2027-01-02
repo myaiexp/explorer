@@ -96,9 +96,9 @@ describe('accountCreationRateLimit — IP account bucket (10/hour)', () => {
 });
 
 describe('token-bucket smoothing — no double-rate burst at the window boundary', () => {
-  // The exact finding scenario: drain the bucket at T≈59s, then at T=60s the old
-  // fixed-window code would grant a full 60-token reset → 120 reqs in <2s. A token
-  // bucket only accrues limit/window per ms, so the boundary grants ~1 token, not 60.
+  // Drain the bucket at T=59s, then cross T=60s: a fixed window would grant a full
+  // 60-token reset there → 120 reqs in <2s. A token bucket only accrues
+  // limit/window per ms, so the boundary grants ~1 token, not 60.
   test('draining at T=59s then crossing T=60s grants ~1 token, not a full reset', async () => {
     vi.useFakeTimers();
     const username = 'burst';

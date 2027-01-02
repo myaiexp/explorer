@@ -2,10 +2,8 @@
  * Tests for what a visits import tells the user: applyImportedVisits' toast, and
  * importVisits' FileReader/error plumbing.
  *
- * These pin an audit fix: one try block wrapped parse, persist, sync, consent,
- * toast and both re-renders, so ANY failure was reported as "invalid JSON file"
- * and swallowed with no console trace, hiding that a partial import had already
- * happened.
+ * Only a file that fails to parse is reported as "invalid JSON file". A later
+ * failure must not be, because rows may already have been stored by then.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -93,7 +91,7 @@ describe('importVisits — file plumbing', () => {
 
   test('valid JSON that is not an array gets its own message', async () => {
     // Distinct from the parse failure: the file parsed fine, it is just the wrong
-    // shape — reporting "invalid JSON" here is the mislabeling the audit flagged.
+    // shape, so "invalid JSON" would be untrue.
     const event = await importText(JSON.stringify({ visits: [validRow()] }));
 
     expect(toasts).toEqual({

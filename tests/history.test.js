@@ -7,7 +7,7 @@
  * stubs installed on globalThis below — the same collaborators index.html wires
  * up at runtime — once helpers/load.js has evaluated it. storage.js is real.
  *
- * These pin the audit fix: the HISTORY_MAX cap must mirror to the cloud (delete
+ * The HISTORY_MAX cap must mirror to the cloud (delete
  * the aged-off ids) instead of being local-only, or the server table grows without
  * bound per account and the next init merge resurrects the capped entries.
  */

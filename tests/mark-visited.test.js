@@ -7,11 +7,10 @@
  * scripts; helpers/load.js evaluates them so their free identifiers resolve to
  * the fakes helpers/route-view-suite.js installs on globalThis.
  *
- * These pin the audit fix: the button used to be set imperatively at each call
- * site, so opening a history entry after marking a route visited left the
- * 'Visited! (undo)' label over a session with no visitId. toggleVisited
- * picks undo or record by visitId, so that click took the RECORD branch and
- * silently recorded the restored route as an extra walk.
+ * The label has to follow the session's visitId because toggleVisited picks undo
+ * or record by it: a 'Visited! (undo)' label left over a session with no visitId,
+ * such as a history entry opened after marking a route visited, would make the
+ * click record the restored route as an extra walk.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';

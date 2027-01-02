@@ -187,7 +187,7 @@ describe('runOverpassQuery — local-first with public fallback', () => {
 
 // ── getStatusWaitSec (observed via the overpass_retry wait_sec log field) ────
 // Note: it parses the /status endpoint *body* ("Slot available after: …, in N
-// seconds"), not the Retry-After header (the finding's phrasing).
+// seconds"), not the Retry-After header.
 //
 // Public-path only now: the probe is never reached from a local retry, so every
 // case here trips the latch first.

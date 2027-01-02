@@ -115,8 +115,8 @@ describe('toggleVisited — undo', () => {
 
     expect(storedSection(VISITS_KEY)).toHaveLength(0);
     expect(session.visitId).toBeNull();
-    // Full create/undo transition in order — the exact sequence the audit
-    // flagged: a put followed by a delete carrying the same id.
+    // The full create/undo transition: one put, then one delete carrying the
+    // same id.
     expect(putCalls).toHaveLength(1);
     expect(deleteCalls).toHaveLength(1);
     expect(deleteCalls[0]).toEqual({ section: 'visits', id: String(visitId) });

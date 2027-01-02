@@ -5,12 +5,9 @@
  * visit-shape.js is a non-module browser script that assigns onto globalThis;
  * helpers/load.js evaluates it in the current realm.
  *
- * These pin the audit fix: importVisits used to accept any JSON array, persist it,
- * queue it for upload, and only then hand it to renderVisitedLayer — which
- * dereferenced visit.distance.toFixed(1) and fed visit.startLat straight to
- * Leaflet. One bad row therefore threw AFTER being durably stored, and because
- * renderVisitedLayer also runs at app.js's top level it kept throwing on every
- * later page load, aborting the rest of init with no in-app way out.
+ * Both gates matter because renderVisitedLayer also runs at app.js's top level:
+ * a stored row that made it throw would abort the rest of init on every page
+ * load, with no in-app way out.
  */
 
 import { describe, test, expect, beforeAll } from 'vitest';

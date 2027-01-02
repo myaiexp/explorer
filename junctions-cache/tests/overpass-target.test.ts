@@ -56,7 +56,7 @@ describe('overpass target selection', () => {
         expect(isLocalDown()).toBe(true);
         vi.advanceTimersByTime(LOCAL_DOWN_LATCH_MS + 1);
         expect(isLocalDown()).toBe(false);
-        // Re-latching restarts the full window rather than extending nothing.
+        // An expired latch can be set again, and _resetLatch clears a live one.
         markLocalDown();
         expect(isLocalDown()).toBe(true);
         _resetLatch();
