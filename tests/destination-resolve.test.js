@@ -70,12 +70,14 @@ describe('resolveCandidatePool', () => {
         expect(r.candidatePool).toHaveLength(15);
     });
 
-    test('poi: empty result → "No matching places found" message', async () => {
+    test('poi: empty result → random fallback with "No matching places found" message', async () => {
         globalThis.fetchPOIsInRadius.mockResolvedValue([]);
         const onProgress = vi.fn();
-        await globalThis.resolveCandidatePool(60, 24, {
+        const r = await globalThis.resolveCandidatePool(60, 24, {
             ...base, routingStrategy: 'poi', rawLocationType: 'park', onProgress });
         expect(onProgress).toHaveBeenCalledWith('No matching places found nearby, using random point…');
+        expect(r.candidatePool).toHaveLength(15);
+        expect(r.dest).toBe(r.candidatePool[0]);
     });
 
     // Stale settings restore a poiType with no matching <option>, so the select

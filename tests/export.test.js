@@ -58,8 +58,12 @@ describe('mergeRouteCoords', () => {
         expect(merged[2]).toEqual(edge[0]);
     });
 
-    test('no-dup concat keeps both legs intact', () => {
-        const other = [[62.21, 25.81], [62.1, 25.7]];
+    test.each([
+        ['both ways', [62.21, 25.81]],
+        ['in latitude alone', [62.21, 25.8]],
+        ['in longitude alone', [62.2, 25.81]],
+    ])('no-dup concat keeps both legs intact when the join differs %s', (_how, first) => {
+        const other = [first, [62.1, 25.7]];
         expect(mergeRouteCoords(out, other)).toEqual([...out, ...other]);
     });
 
@@ -149,9 +153,11 @@ describe('openFITModal', () => {
         expect(errors).toEqual([]);
     });
 
-    test('Escape closes an open modal', () => {
+    test('Escape closes an open modal, another key does not', () => {
         globalThis.getCurrentSession = () => ({ destName: 'Park' });
         openFITModal();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(document.getElementById('fitModal').classList.contains('active')).toBe(true);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         expect(document.getElementById('fitModal').classList.contains('active')).toBe(false);
     });
@@ -191,6 +197,15 @@ describe('confirmFITExport', () => {
         expect(errors).toEqual([]);
         expect(FitEncoder.encodeCourse).toHaveBeenCalledTimes(1);
         expect(download.name).toBe('park-x.fit');
+    });
+
+    test('an unnamed destination is exported as Wander route', async () => {
+        globalThis.getCurrentSession = () => ({
+            ...sessionWith([[62.1, 25.7], [62.2, 25.8]]), destName: null,
+        });
+        await confirmFITExport();
+        expect(FitEncoder.encodeCourse.mock.calls[0][0].name).toBe('Wander route');
+        expect(download.name).toBe('wander-route.fit');
     });
 
     test('fetchElevations reject still downloads, with elevations null', async () => {

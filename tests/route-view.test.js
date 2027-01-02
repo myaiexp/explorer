@@ -42,6 +42,15 @@ describe('updateDurationBadges', () => {
         expect(document.getElementById('walkBadge').textContent).toBe('🚶 ~30 min');
         expect(document.getElementById('walkBadge').style.display).toBe('inline-block');
     });
+
+    test('an estimate after a measured route takes the old times off the panel', () => {
+        const badges = ['walkBadge', 'bikeBadge', 'carBadge'].map(id => document.getElementById(id));
+        updateDurationBadges(7, 5400, 'round');
+        expect(badges.map(el => el.textContent)).toEqual(['🚶 ~90 min', '🚲 ~28 min', '🚗 ~12 min']);
+
+        updateDurationBadges(7, 5400, 'round', { estimated: true });
+        expect(badges.map(el => el.style.display)).toEqual(['none', 'none', 'none']);
+    });
 });
 
 describe('buildDirectionsUrl', () => {

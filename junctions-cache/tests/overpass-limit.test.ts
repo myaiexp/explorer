@@ -163,7 +163,7 @@ describe('the per-client share', () => {
         await late.finish();
     });
 
-    test('a client at its share is refused, and a failed fetch gives its place back', async () => {
+    test('a client at its share is refused, and a failed fetch gives back its one place', async () => {
         const d = deferred<string>();
         const failing = mod.runWithOverpassSlot('a', () => d.promise);
         const rest = Array.from({ length: mod.MAX_PER_CLIENT - 1 }, () => hold('a'));
@@ -174,6 +174,8 @@ describe('the per-client share', () => {
         d.reject(new Error('boom'));
         await expect(failing).rejects.toThrow('boom');
         const readmitted = hold('a');
+        // One place came back, not the whole share.
+        await expect(mod.runWithOverpassSlot('a', refused)).rejects.toThrow(mod.ClientShareError);
         for (const h of [...rest, readmitted]) await h.finish();
         expect(readmitted.ran()).toBe(true);
         expect([mod.overpassInFlight(), mod.overpassQueued()]).toEqual([0, 0]);

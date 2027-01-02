@@ -143,6 +143,8 @@ describe('restoreFromHash', () => {
     ['missing dest', '#s=62.1,25.7'],
     ['missing start', '#d=62.2,25.8'],
     ['non-numeric coords', '#s=abc,def&d=62.2,25.8'],
+    ['non-numeric start latitude alone', '#s=abc,25.7&d=62.2,25.8'],
+    ['non-numeric dest', '#s=62.1,25.7&d=abc,def'],
     // Number('') is 0 — a half-empty pair must not restore as lng 0.
     ['half-empty coord pair', '#s=62.1,&d=62.2,25.8'],
     ['single-value coord', '#s=62.1&d=62.2,25.8'],

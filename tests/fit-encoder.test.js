@@ -8,7 +8,8 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    installFitEncoderSuite, enc, internals, CP, crc16arc_ref, readU16LE, readI32LE, readU32LE,
+    installFitEncoderSuite, enc, internals, CP, crc16arc_ref, u8a, readU16LE, readI32LE,
+    readU32LE,
 } from './helpers/fit-encoder-suite.js';
 
 installFitEncoderSuite();
@@ -119,6 +120,15 @@ describe('encodeCourse', () => {
         const lastRecord = messages.filter((m) => m.globalMesg === G.RECORD).at(-1);
         expect(last.fields[253]).toEqual(lastRecord.fields[253]);
         expect([last.fields[0][0], last.fields[1][0]]).toEqual([0, 4]);   // timer, stop_all
+    });
+
+    test.each([
+        ['Harju', 'Harju'],
+        [undefined, 'Wander route'],
+    ])('a course named %s is listed on the watch as %s', (name, listed) => {
+        const { messages } = parseFit(enc.encodeCourse({ name, coords }));
+        const field = messages.find((m) => m.globalMesg === G.COURSE).fields[5];
+        expect(new TextDecoder().decode(u8a(field)).replace(/\0+$/, '')).toBe(listed);
     });
 
     test('record positions are semicircle-encoded coordinates', () => {

@@ -7,8 +7,8 @@
 
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import {
-    installSyncLifecycle, drainFlushPump, expectNextSendAfter, setupAccepted, okFetch, parkRequest,
-    OUTBOX_KEY, outbox, sentRoutes,
+    installSyncLifecycle, drainFlushPump, expectNextSendAfter, setupAccepted, mockFetch, okFetch, parkRequest,
+    OUTBOX_KEY, outbox, sentRequests, sentRoutes,
 } from './helpers/sync-harness.js';
 import { installToastStubs } from './helpers/toast-stubs.js';
 
@@ -72,6 +72,27 @@ describe('queue changed by another tab while a request is in flight', () => {
     });
 });
 
+describe('row changed again while its put is in flight', () => {
+    // Landing retires the older entries queued for the row, never the newer ones.
+    test.each([
+        ['an edit', ['visits', 'put', 'x', { id: 'x', v: 2 }], `PUT ${VISITS}x`],
+        ['a delete', ['visits', 'delete', 'x'], `DELETE ${VISITS}x`],
+    ])('%s is still sent after the put lands', async (_what, change, route) => {
+        await setupAccepted('rugged-pine-42');
+        const { release } = parkRequest();
+        window.WanderSync.mutate('visits', 'put', 'x', { id: 'x', v: 1 });
+        await drainFlushPump();
+
+        window.WanderSync.mutate(...change);
+        release();
+        await drainFlushPump();
+
+        expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, route]);
+        expect(sentRequests().at(-1).body).toEqual(change[3]);
+        expect(outbox()).toEqual([]);
+    });
+});
+
 describe('row deleted while its put is in flight', () => {
     // The refused put keeps its payload, because its local row is already gone. Sent
     // again after the delete, it would bring the walk back in the cloud.
@@ -88,6 +109,27 @@ describe('row deleted while its put is in flight', () => {
         await drainFlushPump();
 
         expect(sentRoutes()).toEqual([`PUT ${VISITS}x`, `DELETE ${VISITS}x`]);
+        expect(outbox()).toEqual([]);
+    });
+});
+
+describe('row changed again while its put is held for lack of space', () => {
+    test('a newer put the server rejects leaves the held one to be retried', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        installToastStubs();
+        await setupAccepted('rugged-pine-42');
+        mockFetch({
+            [`PUT ${VISITS}x`]: [{ status: 409 }, { status: 400 }, { status: 204 }],
+            [`DELETE ${VISITS}old`]: { status: 204 },
+        });
+        window.WanderSync.mutate('visits', 'put', 'x', { id: 'x', v: 1 });
+        window.WanderSync.mutate('visits', 'put', 'x', { id: 'x', v: 2 });
+        await drainFlushPump();
+        expect(outbox().map(e => e.data)).toEqual([{ id: 'x', v: 1 }]);
+
+        window.WanderSync.mutate('visits', 'delete', 'old');
+        await drainFlushPump();
+        expect(sentRequests().at(-1)).toMatchObject({ method: 'PUT', body: { id: 'x', v: 1 } });
         expect(outbox()).toEqual([]);
     });
 });

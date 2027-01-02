@@ -24,6 +24,13 @@ beforeEach(() => {
     download = installDownloadStub();
 });
 
+test('triggerDownload saves the data through a link it then frees', async () => {
+    globalThis.triggerDownload('data', 'Park', 'gpx', 'application/gpx+xml');
+    expect(await download.blob.text()).toBe('data');
+    expect(download.blob.type).toBe('application/gpx+xml');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:stub');
+});
+
 describe('triggerDownload filename resolution', () => {
     test('sanitizes name → <slug>.<ext> when no explicit filename', () => {
         globalThis.triggerDownload('data', 'Wander Route!!', 'gpx', 'application/gpx+xml');

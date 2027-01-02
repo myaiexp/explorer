@@ -248,10 +248,21 @@ describe('the backoff ladder starts over', () => {
         await expectNextSendAfter(2000);
     }
 
-    test('after an entry was dropped', async () => {
-        await climbThenAnswer({ status: 400 }, { [PUT_UUID_2]: [FAULT, { status: 204 }] });
+    test.each([
+        ['landed', 204, []],
+        ['was dropped', 400, []],
+        ['was held for lack of space', 409, ['uuid-1']],
+    ])('after an entry %s', async (_what, status, left) => {
+        await climbThenAnswer({ status }, { [PUT_UUID_2]: [FAULT, { status: 204 }] });
         window.WanderSync.mutate('visits', 'put', 'uuid-2', { id: 'uuid-2' });
         await flushMicrotasks();
+        await expectNextSendAfter(1000);
+        expect(outbox().map(e => e.id)).toEqual(left);
+    });
+
+    test('after a 429, once its wait is over', async () => {
+        await climbThenAnswer({ status: 429, headers: { 'Retry-After': '30' } });
+        await expectNextSendAfter(30000);
         await expectNextSendAfter(1000);
         expect(outbox()).toEqual([]);
     });

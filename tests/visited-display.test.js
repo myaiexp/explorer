@@ -53,7 +53,7 @@ describe('updateVisitedCounter', () => {
 describe('toggleVisitedLayer', () => {
   const btn = () => document.getElementById('toggleVisitedLayerBtn');
 
-  test('first click hides the layer; second shows it again', () => {
+  test('first click hides the layer, the second shows it, the third hides it again', () => {
     toggleVisitedLayer();
     expect(map.removeLayer).toHaveBeenCalledOnce();
     expect(map.removeLayer).toHaveBeenCalledWith(visitedLayerGroup);
@@ -64,5 +64,9 @@ describe('toggleVisitedLayer', () => {
     expect(visitedLayerGroup.addTo).toHaveBeenCalledOnce();
     expect(visitedLayerGroup.addTo).toHaveBeenCalledWith(map);
     expect(btn().textContent).toBe('Hide visited routes');
+
+    toggleVisitedLayer();
+    expect(map.removeLayer).toHaveBeenCalledTimes(2);
+    expect(btn().textContent).toBe('Show visited routes');
   });
 });

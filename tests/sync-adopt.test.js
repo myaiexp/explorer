@@ -7,7 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import {
     installSyncLifecycle, drainFlushPump, serverTrip, initSync, acceptedRecord, accountBody,
-    OTHER_ACCOUNT, OUTBOX_KEY, outboxOf, linkPage, switchPage, sentRoutes, storedSection, consentRecord,
+    OTHER_ACCOUNT, OUTBOX_KEY, outboxOf, linkPage, switchPage, sentRoutes, storedSection, consentRecord, onStateChange,
 } from './helpers/sync-harness.js';
 
 installSyncLifecycle();
@@ -99,6 +99,23 @@ describe('WanderSync.init', () => {
         expect(window.WanderSync.getState()).toMatchObject({
             state: 'accepted', username: 'rugged-pine-42', token: 'tok-rp42',
         });
+    });
+
+    test('a bound device with no walks is told which account it would leave', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        await initSync(switchPage({ stored: { walk_visits: '[]', walk_history: '[]' } }));
+        expect(confirmSpy.mock.calls[0][0]).toContain('Switching to account mossy-fern-7 from rugged-pine-42');
+    });
+
+    test.each([
+        ['an empty device', linkPage],
+        ['a device bound to another account', switchPage],
+    ])('%s redraws once the account\'s rows are stored', async (_name, page) => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const drawn = [];
+        onStateChange(() => drawn.push(storedSection('walk_visits').map(v => v.id)));
+        await initSync(page({ reply: accountBody({ visits: [serverTrip({ id: 'server-1' })] }) }));
+        expect(drawn).toContainEqual(['server-1']);
     });
 
     // Every prompt that can bind this browser to a link's account has to say what

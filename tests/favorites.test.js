@@ -117,16 +117,16 @@ describe('sameFavoriteDest: matches by dest coords at 6-decimal precision', () =
     expect(deleteCalls).toEqual([{ section: 'favorites', id: 'p' }]);
   });
 
-  test('a dest differing at the 6th decimal itself (or coarser) is a distinct favorite (toggle adds a second entry)', () => {
-    // 62.123456 vs 62.123457 differ in the 6th decimal digit itself — no
-    // rounding ambiguity, toFixed(6) disagrees, so these are different dests.
-    expect((62.123456).toFixed(6)).toBe('62.123456');
-    expect((62.123457).toFixed(6)).toBe('62.123457');
-
-    currentSession = session({ id: 'q', destLat: 62.123456, destLng: 25 });
+  // 62.123456 and 62.123457 differ in the 6th decimal digit itself — no rounding
+  // ambiguity, toFixed(6) disagrees, so these are different dests.
+  test.each([
+    ['latitude', { destLat: 62.123456, destLng: 25 }, { destLat: 62.123457, destLng: 25 }],
+    ['longitude', { destLat: 62, destLng: 25.123456 }, { destLat: 62, destLng: 25.123457 }],
+  ])('a dest whose %s alone differs at the 6th decimal is a distinct favorite (toggle adds a second entry)', (_axis, one, other) => {
+    currentSession = session({ id: 'q', ...one });
     window.toggleFavorite(); // adds #1
 
-    currentSession = session({ id: 'r', destLat: 62.123457, destLng: 25 });
+    currentSession = session({ id: 'r', ...other });
     window.toggleFavorite(); // adds #2 — distinct destination, no match found
 
     expect(storedSection(FAVORITES_KEY)).toHaveLength(2);

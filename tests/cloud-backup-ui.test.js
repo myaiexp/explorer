@@ -188,6 +188,14 @@ describe('consent answered in another tab while the toast is open', () => {
         expectAcceptedMenu('rugged-pine-42');
     });
 
+    test('a state change that answers nothing leaves the question open', async () => {
+        const pending = globalThis.showConsentToast();
+        window.dispatchEvent(new CustomEvent('wander-sync-state-change'));
+        expect(toastEl()).not.toBeNull();
+        button('Decline').click();
+        await expect(pending).resolves.toBe('declined');
+    });
+
     // The record already says declined, so the timer's decline() changes nothing
     // that would close the toast.
     test('reopened after a decline and left alone, it closes as declined', async () => {
