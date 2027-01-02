@@ -197,8 +197,10 @@ describe('encodeRouteHash', () => {
     expect(encodeRouteHash()).toBeUndefined();
   });
 
-  test('round-trips through restoreFromHash', async () => {
-    globalThis.getCurrentSession = () => SESSION;
+  // 'round' is also what a link without a mode restores as, so only the one-way
+  // case fails when the encoder loses the mode.
+  test.each(['round', 'one-way'])('a %s route round-trips through restoreFromHash', async (tripMode) => {
+    globalThis.getCurrentSession = () => ({ ...SESSION, tripMode });
     const hash = encodeRouteHash();
     expect(hash).toContain('n=Harju');
 
@@ -207,6 +209,7 @@ describe('encodeRouteHash', () => {
     const [startLat, startLng, destLat, destLng, opts] = built[0];
     expect([startLat, startLng, destLat, destLng]).toEqual([62.1, 25.7, 62.2, 25.8]);
     expect(opts.destName).toBe('Harju');
+    expect(opts.tripMode).toBe(tripMode);
   });
 
   test('a destination without a name is shared without one, not as "null"', () => {
