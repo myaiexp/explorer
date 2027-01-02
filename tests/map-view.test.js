@@ -23,7 +23,6 @@ function layer(type, extra = {}) {
         type,
         ...extra,
         addTo(target) {
-            this.parent = target;
             target.addLayer(this);
             return this;
         },
@@ -45,7 +44,6 @@ function layer(type, extra = {}) {
 function container() {
     const layers = new Set();
     return {
-        _layers: layers,
         addLayer(l) { layers.add(l); },
         removeLayer(l) { layers.delete(l); },
         clearLayers() { layers.clear(); },
@@ -54,56 +52,21 @@ function container() {
     };
 }
 
-let leaflet;
 let warn;
 
 function installLeafletStub() {
-    const map = {
-        ...container(),
-        setView(center, zoom) {
-            this.center = center;
-            this.zoom = zoom;
-            return this;
-        },
-    };
-    const created = { polylines: [], markers: [], circles: [], circleMarkers: [], layerGroups: [] };
+    const pointLayer = (type) => (latlng, options) => layer(type, { latlng, options: { ...options } });
     globalThis.L = {
         tileLayer: (url, options) => layer('tileLayer', { url, options }),
-        map: () => map,
-        control: { layers: (bases) => layer('control', { bases }) },
-        layerGroup: () => {
-            const group = { type: 'layerGroup', ...container() };
-            group.addTo = function addTo(target) {
-                this.parent = target;
-                target.addLayer(this);
-                return this;
-            };
-            created.layerGroups.push(group);
-            return group;
-        },
-        polyline: (coords, options) => {
-            const l = layer('polyline', { coords, options: { ...options } });
-            created.polylines.push(l);
-            return l;
-        },
-        circleMarker: (latlng, options) => {
-            const l = layer('circleMarker', { latlng, options: { ...options } });
-            created.circleMarkers.push(l);
-            return l;
-        },
-        marker: (latlng, options) => {
-            const l = layer('marker', { latlng, options: { ...options } });
-            created.markers.push(l);
-            return l;
-        },
-        circle: (latlng, options) => {
-            const l = layer('circle', { latlng, options: { ...options } });
-            created.circles.push(l);
-            return l;
-        },
-        divIcon: (opts) => ({ type: 'divIcon', ...opts }),
+        map: () => ({ ...container(), setView() { return this; } }),
+        control: { layers: () => layer('control') },
+        layerGroup: () => layer('layerGroup', container()),
+        polyline: (coords, options) => layer('polyline', { coords, options: { ...options } }),
+        circleMarker: pointLayer('circleMarker'),
+        marker: pointLayer('marker'),
+        circle: pointLayer('circle'),
+        divIcon: (options) => options,
     };
-    leaflet = { map, created };
 }
 
 beforeEach(() => {
@@ -173,6 +136,22 @@ describe('renderVisitedLayer', () => {
         expect(visitedLayerGroup.ofType('circleMarker')).toHaveLength(2);
         expect(visitedLayerGroup.ofType('polyline')).toHaveLength(1);
     });
+
+    test('rings the start, pins the destination and draws each leg where it was walked', () => {
+        const back = [[62.28, 25.8], [62.26, 25.7], [62.24, 25.75]];
+        const visit = validRow({ routeCoords: ROUTE, returnRouteCoords: back });
+        globalThis.getVisits = () => [visit];
+        renderVisitedLayer();
+
+        const markers = visitedLayerGroup.ofType('circleMarker');
+        const start = markers.find((m) => m.popup.includes(visit.startLabel));
+        const dest = markers.find((m) => m.popup.includes('4.2 km'));
+        expect(start.latlng).toEqual([visit.startLat, visit.startLng]);
+        expect(start.options.fillColor).toBe('#fff');
+        expect(dest.latlng).toEqual([visit.destLat, visit.destLng]);
+        expect(dest.options.fillColor).toBe(DEFAULT_COLOR);
+        expect(visitedLayerGroup.ofType('polyline').map((l) => l.coords)).toEqual([ROUTE, back]);
+    });
 });
 
 describe('drawRoutePair', () => {
@@ -182,8 +161,8 @@ describe('drawRoutePair', () => {
         const all = drawRoutePair({ coords: outbound }, { coords: ret }, DEFAULT_COLOR);
 
         expect(all).toEqual([...outbound, ...ret]);
-        const lines = leaflet.map.ofType('polyline');
-        expect(lines).toHaveLength(4);
+        const lines = map.ofType('polyline');
+        expect(lines.map((l) => l.coords)).toEqual([outbound, outbound, ret, ret]);
         expect(lines.filter((l) => l.options.weight === 10)).toHaveLength(2);
         expect(lines.filter((l) => l.options.weight === 3.5)).toHaveLength(2);
         expect(lines.every((l) => l.options.color === DEFAULT_COLOR)).toBe(true);
@@ -192,16 +171,45 @@ describe('drawRoutePair', () => {
     test('a missing return leg draws only the outbound glow', () => {
         const outbound = [[62.1, 25.7], [62.2, 25.8]];
         expect(drawRoutePair({ coords: outbound }, null, DEFAULT_COLOR)).toEqual(outbound);
-        expect(leaflet.map.ofType('polyline')).toHaveLength(2);
+        expect(map.ofType('polyline')).toHaveLength(2);
     });
 });
 
 describe('addStartMarker', () => {
+    test('puts the marker at the start', () => {
+        addStartMarker(62.1, 25.7, 'here');
+        expect(map.ofType('marker').map((m) => m.latlng)).toEqual([[62.1, 25.7]]);
+    });
+
     // The label can come from a shared backup, so it is another account's text.
     test('escapes HTML in the start-label popup', () => {
         const { popup } = addStartMarker(62.1, 25.7, '<img src=x onerror=alert(1)>');
         expect(popup).toContain('&lt;img src=x onerror=alert(1)&gt;');
         expect(popup).not.toContain('<img');
+    });
+});
+
+describe('addDestMarker', () => {
+    test('puts the pin at the destination', () => {
+        addDestMarker(62.2, 25.8, DEFAULT_COLOR);
+        expect(map.ofType('marker').map((m) => m.latlng)).toEqual([[62.2, 25.8]]);
+    });
+});
+
+describe('addRadiusCircles', () => {
+    // Limits are in km; Leaflet takes a circle's radius in metres. Only the outer circle is filled.
+    const OUTER = { latlng: [62.1, 25.7], radius: 5000, filled: true };
+    const INNER = { latlng: [62.1, 25.7], radius: 1000, filled: false };
+
+    test.each([
+        ['both limits', 5, 1, [OUTER, INNER]],
+        ['a zero minimum', 5, 0, [OUTER]],
+        ['a zero maximum', 0, 1, [INNER]],
+    ])('%s: one circle per non-zero limit, around the start', (_name, max, min, expected) => {
+        addRadiusCircles(62.1, 25.7, max, min);
+        const drawn = map.ofType('circle').map(({ latlng, options }) => (
+            { latlng, radius: options.radius, filled: options.fillOpacity > 0 }));
+        expect(drawn).toEqual(expected);
     });
 });
 
@@ -215,7 +223,6 @@ describe('clearMap / clearRouteLines', () => {
 
     test('clearRouteLines removes only the polylines, keeping markers and circles', () => {
         drawSession();
-        const map = leaflet.map;
         expect(map.ofType('polyline')).toHaveLength(2);
         expect(map.ofType('marker')).toHaveLength(2);
         expect(map.ofType('circle')).toHaveLength(2);
@@ -233,7 +240,6 @@ describe('clearMap / clearRouteLines', () => {
         drawSession();
         clearMap();
 
-        const map = leaflet.map;
         expect(map.ofType('polyline')).toHaveLength(0);
         expect(map.ofType('marker')).toHaveLength(0);
         expect(map.ofType('circle')).toHaveLength(0);
@@ -244,7 +250,7 @@ describe('clearMap / clearRouteLines', () => {
 
 describe('base tile layers', () => {
     test('the OSM layer sends its tiles the origin as Referer, and never the path', () => {
-        const osm = leaflet.map.ofType('tileLayer')
+        const osm = map.ofType('tileLayer')
             .find((l) => l.url.includes('tile.openstreetmap.org'));
         expect(osm).toBeDefined();
         // OSM serves a "403r Access blocked" tile to Referer-less requests.
@@ -284,10 +290,10 @@ describe('applyRouteColor', () => {
 
         expect(getVisits).toHaveBeenCalledTimes(1);   // the visited walks are redrawn too
 
-        for (const line of leaflet.map.ofType('polyline')) {
+        for (const line of map.ofType('polyline')) {
             expect(line.options.color).toBe('#56B4E9');
         }
-        expect(leaflet.map.ofType('marker').some((m) => m.icon?.html?.includes('#56B4E9'))).toBe(true);
-        expect(leaflet.map.ofType('polyline')).toHaveLength(2);
+        expect(map.ofType('marker').some((m) => m.icon?.html?.includes('#56B4E9'))).toBe(true);
+        expect(map.ofType('polyline')).toHaveLength(2);
     });
 });

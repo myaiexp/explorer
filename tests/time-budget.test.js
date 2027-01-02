@@ -57,10 +57,8 @@ describe('minutes → km', () => {
         expect(km().value).toBe('3');
     });
 
-    test('a non-numeric or non-positive minutes value leaves km alone', () => {
-        type(minutes(), '-10');
-        expect(km().value).toBe('5');
-        type(minutes(), '0');
+    test.each(['abc', '-10', '0'])('a non-numeric or non-positive minutes value (%s) leaves km alone', (value) => {
+        type(minutes(), value);
         expect(km().value).toBe('5');
     });
 
@@ -95,9 +93,9 @@ describe('km → minutes', () => {
         expect(minutes().value).toBe('');
     });
 
-    test('a cleared or invalid km leaves minutes alone mid-edit', () => {
+    test.each(['', 'abc', '0', '-1'])('a cleared or invalid km (%j) leaves minutes alone mid-edit', (value) => {
         type(minutes(), '60');
-        type(km(), '');
+        type(km(), value);
         expect(minutes().value).toBe('60');
     });
 });

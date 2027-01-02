@@ -144,10 +144,15 @@ describe('POST /junctions — start-anchored', () => {
 });
 
 describe('POST /junctions — rate limit shares the GET bucket', () => {
-    test('the 61st POST 429s', async () => {
+    test('60 requests of either method spend it: the next POST and the next GET both 429', async () => {
         const { fetch, junctionsMock } = await loadServer();
         junctionsMock.mockResolvedValue([{ lat: 60.2, lng: 24.2 }]);
-        await expectBudget(60, () => post(fetch, '/junctions', { bbox: OK_BBOX }));
+        const sendPost = () => post(fetch, '/junctions', { bbox: OK_BBOX });
+        const sendGet = () => fetch(new Request(`http://localhost/junctions?bbox=${OK_BBOX}`));
+
+        // Alternating, so request 61 is a POST that has sent only 30 of its own.
+        await expectBudget(60, (i) => (i % 2 === 0 ? sendPost() : sendGet()));
+        expect((await sendGet()).status).toBe(429);
     });
 });
 
