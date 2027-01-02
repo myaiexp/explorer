@@ -117,11 +117,13 @@ describe('getJunctionsAnchored past the budget box', () => {
             { minLat: 60.161, minLng: 24.923, maxLat: 60.243, maxLng: 25.085 }, 'winter');
     });
 
+    // Inside the box on every side; each case moves one edge out of it.
+    const inside: Bbox = { minLat: 60.16, minLng: 24.93, maxLat: 60.18, maxLng: 24.95 };
     test.each([
-        ['south', { ...corridor, minLat: 60.1 }],
-        ['west', { ...corridor, minLng: 24.8 }],
-        ['north', { minLat: 60.16, minLng: 24.93, maxLat: 60.25, maxLng: 24.95 }],
-        ['east', { minLat: 60.16, minLng: 24.93, maxLat: 60.18, maxLng: 25.1 }],
+        ['south', { ...inside, minLat: 60.1 }],
+        ['west', { ...inside, minLng: 24.8 }],
+        ['north', { ...inside, maxLat: 60.25 }],
+        ['east', { ...inside, maxLng: 25.1 }],
     ])('one edge past the box (%s) is enough to leave it', async (_edge, requested: Bbox) => {
         vi.useFakeTimers();
         const { cache, junctionsMock } = await loadFresh(tmpCacheFile());
