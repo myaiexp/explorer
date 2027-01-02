@@ -1,14 +1,20 @@
 // GET /:username favorite-payload keep window + geometry=full size cap
 import { describe, test, expect } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
 import {
   createTestAccount,
   dayStamp,
+  db,
   insertFavorite,
+  insertTripsSql,
   installServerLifecycle,
   seedFatFavorites,
   sendAs,
 } from './helpers.js';
-import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP } from '../src/lib/limits.js';
+import { schema } from '../src/db.js';
+import { FAVORITE_LIGHT_KEYS, GET_GEOMETRY_KEEP, GET_SNAPSHOT_MAX_BYTES } from '../src/lib/limits.js';
+import { estimateStoredSnapshotBytes } from '../src/lib/snapshot-size.js';
+import { MAX_NAME_LEN } from '../src/lib/validate-fields.js';
 
 installServerLifecycle();
 
@@ -95,5 +101,47 @@ describe('GET /api/:username favorite payload budget', () => {
     expect(light.status).toBe(200);
     const lightBody = await light.json() as { favorites: unknown[] };
     expect(lightBody.favorites).toHaveLength(25);
+  });
+});
+
+describe('GET /api/:username at the exact byte budget', () => {
+  // One visit whose text and jsonb columns measure `bytes` together.
+  async function seedVisitOf(username: string, bytes: number): Promise<void> {
+    const text = (length: number) => sql`to_jsonb(repeat('x', ${length}::int))`;
+    await insertTripsSql(schema.visits, username, 1, { id: 'edge', routeCoords: text(0) });
+    const rest = bytes - await estimateStoredSnapshotBytes(db, username);
+    await db.update(schema.visits).set({ routeCoords: text(rest) }).where(eq(schema.visits.username, username));
+    expect(await estimateStoredSnapshotBytes(db, username)).toBe(bytes);
+  }
+
+  test.each([
+    ['a row that fills it is returned whole', 0, true, 200],
+    ['a row one byte over it is stripped', 1, false, 413],
+  ] as const)('%s', async (_name, over, whole, fullStatus) => {
+    const account = await createTestAccount();
+    await seedVisitOf(account.username, GET_SNAPSHOT_MAX_BYTES + over);
+
+    const { visits } = await (await sendAs(account, 'GET', '')).json() as { visits: Array<{ routeCoords: unknown }> };
+    expect(visits).toHaveLength(1);
+    expect(visits[0]!.routeCoords !== null).toBe(whole);
+    expect((await sendAs(account, 'GET', '?geometry=full')).status).toBe(fullStatus);
+  });
+});
+
+describe('GET /api/:username favorites list', () => {
+  test('is newest first, and a stripped favorite keeps names up to the stored limit', async () => {
+    const account = await createTestAccount();
+    const names = { destName: 'x'.repeat(MAX_NAME_LEN), startLabel: 'y'.repeat(MAX_NAME_LEN + 1) };
+    await insertFavorite(account.username, 'oldest', { payload: names, updatedAt: new Date('2025-01-01') });
+    for (let i = 0; i < GET_GEOMETRY_KEEP; i++) {
+      await insertFavorite(account.username, `f-${i}`, { payload: {}, updatedAt: new Date(dayStamp(i)) });
+    }
+
+    const { favorites } = await (await sendAs(account, 'GET', '')).json() as {
+      favorites: Array<{ id: string; payload: Record<string, unknown> }>;
+    };
+    const newestFirst = Array.from({ length: GET_GEOMETRY_KEEP }, (_, i) => `f-${GET_GEOMETRY_KEEP - 1 - i}`);
+    expect(favorites.map((f) => f.id)).toEqual([...newestFirst, 'oldest']);
+    expect(favorites.at(-1)!.payload).toEqual({ destName: names.destName });
   });
 });
