@@ -7,9 +7,9 @@ import { generateUsername } from './username.js';
 import adjectives from './wordlists/adjectives.js';
 import nouns from './wordlists/nouns.js';
 
-// Must stay in lockstep with `var USERNAME_RE` in sync.js — parseUrlUsername
-// rejects any minted name that does not match, so the backup link cannot be
-// adopted. The client regex is not importable (IIFE, no build step).
+// Must stay in lockstep with `var USERNAME_RE` in sync.js — parseUrlAccount
+// (sync-init.js) rejects any minted name that does not match, so the backup link
+// cannot be adopted. The client regex is not importable (IIFE, no build step).
 const USERNAME_RE = /^[a-z]+-[a-z]+-\d{1,2}$/;
 const WORD_RE = /^[a-z]+$/;
 

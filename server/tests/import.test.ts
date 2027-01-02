@@ -141,9 +141,9 @@ describe('POST /api/:username/import', () => {
   });
 
   // The client (sync.js) stores favorites FLAT — {id, destLat, destName, …} with no
-  // `payload` wrapper — and bulk-imports them verbatim. import must accept the flat
-  // shape (mirroring the per-row PUT's `payload = body.payload ?? body`), or every
-  // favorite is silently dropped on account creation.
+  // `payload` wrapper — and bulk-imports them verbatim. Import validates with the same
+  // validateFavoriteRow (src/lib/validate-rows.ts) as the per-row PUT: a row without a
+  // payload key is stored whole, and one with the key stores its value, null rejected.
   test('imports flat favorites (no payload wrapper) by wrapping the whole row', async () => {
     const account = await createTestAccount();
     const flatFav = { id: 'f-flat-1', destLat: 60.1, destLng: 24.9, destName: 'Park', distance: 3 };
